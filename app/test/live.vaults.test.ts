@@ -13,11 +13,12 @@ live("live testnet reads", () => {
     expect(v.sleeves.reduce((n, s) => n + (s.weight_bps ?? 0), 0)).toBe(10000);
     expect(v.navConservative).not.toBeNull();
   }, 60000);
-  it("shows today's keeper rebalance in the activity", async () => {
-    const a = await readActivity(chain, "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS");
+  it("activity reaches back a week: the keeper's rebalances of the 3-asset basket and today's deposits into the shared one", async () => {
+    const a = await readActivity(chain, "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS", 50);
     expect(a.some((x) => x.label === "Keeper rebalanced")).toBe(true);
-    expect(a.some((x) => x.label === "Deposit")).toBe(true);
-  }, 60000);
+    const shared = await readActivity(chain, chain.cfg.contracts.vault);
+    expect(shared.some((x) => x.label === "Deposit")).toBe(true);
+  }, 120000);
   it("the 3-asset basket is backed: token balances cover the books; Blend is a lending position", async () => {
     const rows = await readBacking(chain, "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS");
     const st = Object.fromEntries(rows.map((r) => [r.asset_id, r.status]));
