@@ -6,7 +6,7 @@ entry only in the commit that fixes it.
 
 Fixed: #1 (device rule could propose a recovery) - 24 Nov 2026, smart-account `RecoveryRequiresRecoveryRule`.
 Fixed: #2 (no recovery if every passkey is lost) - 1 Dec 2026: guardian recovery proven end to end on testnet, finish included, on old-code (CDG4NITV…, tx cf3ecc7c…) and fixed-code (CAE5P7SI…, tx 1a5c9fb2…) accounts; the finish call pays ~10 XLM code-TTL rent on testnet (relayer cap 12 XLM).
-Fixed (1 Dec 2026, found by the app's regression run): the keeper's storage-rent renewal failed on every tick once vaults shared ledger entries (the RPC rejects duplicate keys), so no vault was renewed; users then paid the TTL extension (a redeem asked 4.1 XLM). Keys are now deduplicated (keeper test_rent.py); all 12 baskets renewed. Follow-up: alert on `rent-error` (watchdog) so a silent failure cannot recur.
+Fixed (1 Dec 2026, found by the app's regression run): the keeper's storage-rent renewal failed on every tick once vaults shared ledger entries (the RPC rejects duplicate keys), so no vault was renewed; users then paid the TTL extension (a redeem asked 4.1 XLM). Keys are now deduplicated (keeper test_rent.py); all 12 baskets renewed. Follow-up done 1 Dec: the watchdog now checks vault code lifetime, watches every factory basket and alarms at 15 days (keeper renews at 20); email delivery still waits on the SMTP app password.
 Fixed: #3 (policy hash placeholder admin, band 500 vs 200) - 24 Nov 2026, `signer.onchain_terms` + real `owner`.
 **Rolled out 26 Nov 2026 02:48 UTC:** the testnet account factory now deploys the fixed WASM `284b9a9e…` (verified =
 local build of `9ceeaea`; new account CAMZMFZQ… runs it). Accounts created before keep the old WASM (no upgrade path
@@ -19,8 +19,11 @@ by design) - on mainnet every account will be created with the fixed code.
 
 Also noted (not bugs, product gaps):
 - Keeper plans are all-or-nothing: one leg the market cannot take (e.g. a thin EURC pool) also blocks legs that need no
-  market (Blend supply). Seen 26 Nov on vault CBVTIMFS... (Blend 0 % for that reason). Better: plan the feasible legs,
-  skip only the refused one (the vault's post-trade check still guards every band).
+  market (Blend supply). Seen 26 Nov on vault CBVTIMFS... (Blend 0 % for that reason). **Checked 1 Dec: not fixable in the
+  keeper** - the vault's post-trade check requires EVERY holding to end inside its band, so a plan that skips the EURC
+  leg (leaving EURC at 0 % vs 34 %) is rejected whole. A fix needs a contract rule change ("each holding ends in band OR
+  strictly closer to its target than before, never crossing it") - a redesign of the safety check itself; plan + red
+  tests first, not rushed. Watch: on mainnet, deep markets make this rare.
 - Euro-currency vaults need a EUR-based price feed on chain (the NAV oracle is USDC-based; the factory refuses
   other vault currencies). Until then a mostly-euro thesis stays in a USDC vault with the reason shown.
 - Testnet Soroswap USDC/EURC depth is demo-scale (~240 EURC after the owner's faucet EURC was added on 25 Nov 2026): the keeper refuses
