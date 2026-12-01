@@ -88,3 +88,18 @@ export function factsJson(cfg: { contracts: Record<string, string> }) {
 }
 
 export const explorerLink = explorer;
+
+export interface BackingRow { asset_id: string; contract_address: string; booked: bigint; held: bigint | null; status: "backed" | "short" | "lending" }
+
+/** What the basket's books say it holds vs what each token contract says it
+ * actually holds. Lending (Blend) positions are bTokens inside the pool: shown
+ * as booked, and the basket re-measures them after every trade. */
+export function backingRows(sleeves: { asset_id: string; contract_address: string; current_balance: bigint }[],
+                            held: Record<string, bigint>, lending: Set<string>): BackingRow[] {
+  return sleeves.map((s) => {
+    const booked = BigInt(s.current_balance);
+    if (lending.has(s.contract_address)) return { asset_id: s.asset_id, contract_address: s.contract_address, booked, held: null, status: "lending" };
+    const h = held[s.contract_address] ?? 0n;
+    return { asset_id: s.asset_id, contract_address: s.contract_address, booked, held: h, status: h >= booked ? "backed" : "short" };
+  });
+}
