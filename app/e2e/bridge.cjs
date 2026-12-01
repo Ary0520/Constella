@@ -40,6 +40,13 @@ const { APP, launch, signedIn, text } = require("./lib.cjs");
   await page.fill("#amt", process.env.AMOUNT || "1");
   if (process.env.FAST === "0") await page.click("text=Standard");
   await page.click('[data-act="bring"]');
+  if (process.env.RESUME === "1") {
+    // Close the page while Circle is confirming; reopening must finish (deposit included).
+    await page.waitForFunction(() => /Circle confirms[^]*now/.test(document.querySelector("[data-steps]")?.textContent || ""), null, { timeout: 120000 });
+    await page.goto(new URL("/bring", APP).href);
+    await page.waitForFunction(() => /started earlier/.test(document.body.textContent) || document.querySelector('[role="status"]'), null, { timeout: 60000 });
+    console.log("RESUMED AFTER RELOAD");
+  }
   await page.waitForSelector('[role="status"], [role="alert"]', { timeout: 45 * 60_000 });
   const out = await text(page, '[role="status"], [role="alert"]');
   console.log("RESULT:", out);
