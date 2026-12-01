@@ -1546,3 +1546,80 @@ fn golden_events_vault() {
         "CAPS_LOWERED", "SLEEVES_UPDATED", "VAULT_PAUSED", "VAULT_UNPAUSED", "UPGRADE_PROPOSED", "UPGRADE_CANCELLED",
         "POLICY_BOUND"]);
 }
+
+// -------------------------------------------------------------------------
+// OPEN-ISSUES #5 / decision D-T: a pause is an emergency brake, not a trap.
+// It lasts at most MAX_PAUSE_SECONDS (7 days) and then ends by itself; after any
+// pause ends (expired or lifted) a new one is refused for EXIT_WINDOW_SECONDS
+// (7 days), so holders always get a real chance to leave.
+// -------------------------------------------------------------------------
+mod pause_limits {
+    use super::*;
+    const T0: u64 = 1_000_000;
+    const DAY: u64 = 86_400;
+
+    fn funded() -> TestContext {
+        let ctx = setup_test_context();
+        ctx.numeraire_admin.mint(&ctx.alice, &100_0000000);
+        ctx.vault_client.deposit(&50_0000000, &ctx.alice, &ctx.alice, &ctx.alice);
+        ctx
+    }
+
+    #[test]
+    fn a_pause_ends_by_itself_after_seven_days() {
+        let ctx = funded();
+        ctx.vault_client.pause();
+        let st = ctx.vault_client.pause_state();
+        assert_eq!(st.paused_until, T0 + MAX_PAUSE_SECONDS);
+        ctx.env.ledger().set_timestamp(T0 + MAX_PAUSE_SECONDS - 1);
+        assert!(ctx.vault_client.is_paused());
+        assert_eq!(ctx.vault_client.try_redeem(&10_0000000, &ctx.alice, &ctx.alice, &ctx.alice).unwrap_err().unwrap(),
+                   VaultError::VaultPaused.into());
+        ctx.env.ledger().set_timestamp(T0 + MAX_PAUSE_SECONDS);
+        assert!(!ctx.vault_client.is_paused(), "exits reopen without anyone acting");
+        ctx.vault_client.redeem(&10_0000000, &ctx.alice, &ctx.alice, &ctx.alice);
+    }
+
+    #[test]
+    fn no_new_pause_during_the_exit_window_after_expiry() {
+        let ctx = funded();
+        ctx.vault_client.admin_pause();
+        let end = T0 + MAX_PAUSE_SECONDS;
+        ctx.env.ledger().set_timestamp(end + 1);
+        assert_eq!(ctx.vault_client.try_pause().unwrap_err().unwrap(), VaultError::PauseCooldown.into());
+        assert_eq!(ctx.vault_client.try_admin_pause().unwrap_err().unwrap(), VaultError::PauseCooldown.into());
+        ctx.env.ledger().set_timestamp(end + EXIT_WINDOW_SECONDS);
+        ctx.vault_client.pause();
+        assert!(ctx.vault_client.is_paused());
+    }
+
+    #[test]
+    fn lifting_a_pause_early_starts_the_exit_window_now() {
+        let ctx = funded();
+        ctx.vault_client.pause();
+        ctx.env.ledger().set_timestamp(T0 + DAY);
+        ctx.vault_client.unpause();
+        assert!(!ctx.vault_client.is_paused());
+        assert_eq!(ctx.vault_client.pause_state().next_pause_allowed, T0 + DAY + EXIT_WINDOW_SECONDS);
+        ctx.env.ledger().set_timestamp(T0 + DAY + EXIT_WINDOW_SECONDS - 1);
+        assert_eq!(ctx.vault_client.try_pause().unwrap_err().unwrap(), VaultError::PauseCooldown.into());
+        ctx.env.ledger().set_timestamp(T0 + DAY + EXIT_WINDOW_SECONDS);
+        ctx.vault_client.pause();
+    }
+
+    #[test]
+    fn a_pause_cannot_be_extended_while_active() {
+        let ctx = funded();
+        ctx.vault_client.pause();
+        ctx.env.ledger().set_timestamp(T0 + 6 * DAY);
+        assert_eq!(ctx.vault_client.try_pause().unwrap_err().unwrap(), VaultError::PauseCooldown.into());
+        assert_eq!(ctx.vault_client.try_admin_pause().unwrap_err().unwrap(), VaultError::PauseCooldown.into());
+        assert_eq!(ctx.vault_client.pause_state().paused_until, T0 + MAX_PAUSE_SECONDS);
+    }
+
+    #[test]
+    fn the_limits_are_seven_days_each() {
+        assert_eq!(MAX_PAUSE_SECONDS, 7 * DAY);
+        assert_eq!(EXIT_WINDOW_SECONDS, 7 * DAY);
+    }
+}
