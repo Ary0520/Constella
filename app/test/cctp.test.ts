@@ -58,3 +58,22 @@ describe("the burn the user signs", () => {
     expect(contractToBytes32(CCTP.stellar.forwarder)).toBe("0x" + Buffer.from(StrKey.decodeContract(CCTP.stellar.forwarder)).toString("hex"));
   });
 });
+
+describe("a transfer in flight survives closing the page", () => {
+  it("is remembered with its basket until finished, and ignores garbage", async () => {
+    const { pendingBridge } = await import("../src/core/cctp");
+    const { memoryStore } = await import("../src/core/accounts");
+    const kv = memoryStore();
+    const p = pendingBridge(kv);
+    expect(p.load()).toBeNull();
+    const tx = "0x" + "ab".repeat(32);
+    p.save({ source: "base-sepolia", tx, basket: PASSKEY_ACCOUNT, owner: G });
+    expect(p.load()).toEqual({ source: "base-sepolia", tx, basket: PASSKEY_ACCOUNT, owner: G });
+    p.clear();
+    expect(p.load()).toBeNull();
+    for (const bad of ["{", "null", '{"source":"polygon","tx":"0x1"}', JSON.stringify({ source: "base-sepolia", tx: "0x12", owner: G })]) {
+      kv.setItem("constella-app-bridge", bad);
+      expect(p.load(), bad).toBeNull();
+    }
+  });
+});
