@@ -45,6 +45,9 @@ env = {
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
+    # Every basket the factories created; alarm at 15 days (keeper renews at 20).
+    "WATCHDOG_FACTORIES": ",".join(v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")),
+    "WATCHDOG_TTL_MIN_DAYS": "15",
     "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",
