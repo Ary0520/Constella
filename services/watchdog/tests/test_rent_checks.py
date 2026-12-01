@@ -5,6 +5,14 @@ every basket the factories created, not only a fixed list."""
 from constella_watchdog.checks import check_vault
 from constella_watchdog.main import vaults_to_watch
 
+
+class FakeAddr:
+    """What scval.to_native returns for an address: an object with .address
+    (str() of it is a debug repr, not the strkey - the live bug of 1 Dec)."""
+    def __init__(self, a): self.address = a
+    def __str__(self): return f"<Address {self.address}>"
+
+
 V = "CD2NXS6SELXXLZLE4AWHG7QWSY3ZQBJZYTDQDR3CI6BS5I6EQVIJK63R"
 
 
@@ -38,7 +46,7 @@ def test_every_factory_basket_is_watched_once():
     def read(c, fn, *a):
         if fn == "vault_count":
             return counts[c]
-        return f"C{c}V{int(a[0].u32.uint32)}"
+        return FakeAddr(f"C{c}V{int(a[0].u32.uint32)}")
     got = vaults_to_watch(read, [V, "CCF1V0"], ["CF1", "CF2"])
     assert got == [V, "CCF1V0", "CCF1V1", "CCF2V0"]
 
