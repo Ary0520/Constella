@@ -21,6 +21,8 @@ Configuration (environment only - the secret is never logged):
   SPONSOR_ACCOUNT_FUNCTIONS ("propose_recovery,cancel_recovery": on accounts the
   fee-sponsor proves via a trusted account factory; empty = off), RECOVERY_REGISTRY_ID
   (enables /recovery/finish), RECOVERY_STATE_FILE (guardian approvals; /data/recovery.json),
+  BRIDGE_ENABLED=1 (/bridge/complete: CCTP into Stellar; the CctpForwarder must be whitelisted on the
+  fee-sponsor), BRIDGE_STATE_FILE (/data/bridge.json),
   RELAYER_FN_MAX_FEE ("add_device:30000000": per-function caps for calls that
   create storage), ACCOUNTS_PER_DAY (200), ACCOUNT_MAX_FEE_STROOPS (30_000_000: an account
   deployment pays its storage rent), RELAYER_TRUST_PROXY=1 (use X-Forwarded-For's first
@@ -44,6 +46,7 @@ from .accounts import RateLimiter, parse_owner_key
 from .faucet import Faucet, parse_address
 from .pairing import Pairing
 from .recovery import RecoveryMailbox
+from .bridge import Bridge
 from .gateway import Rejected
 from .relayer import Relayer
 
@@ -107,7 +110,7 @@ def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimi
 def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimiter | None = None,
                  trust_proxy: bool = False, cors_origin: str | None = None, faucet: "Faucet | None" = None,
                  pairing: Pairing | None = None, recovery: "RecoveryMailbox | None" = None,
-                 recovery_registry: str | None = None):
+                 recovery_registry: str | None = None, bridge: "Bridge | None" = None):
     pairing = pairing or Pairing()
     # Comma-separated allow-list of browser origins (the console, the app).
     cors_allowed = frozenset(o.strip().rstrip("/") for o in (cors_origin or "").split(",") if o.strip())
@@ -165,6 +168,8 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                     return self._reply(200, pairing.join(body.get("code"), body.get("device_key"), body.get("name")))
                 if self.path == "/pair/status":
                     return self._reply(200, pairing.status(body.get("code")))
+                if self.path == "/bridge/complete" and bridge is not None:
+                    return self._reply(200, bridge.complete(body.get("source_domain"), body.get("tx_hash")))
                 if self.path.startswith("/recovery/") and recovery is not None:
                     if self.path == "/recovery/request":
                         return self._reply(200, recovery.open(body.get("account"), body.get("new_key"), body.get("threshold"),
@@ -232,8 +237,13 @@ def cli() -> None:
     # Step 8: account recovery - guardian approvals persist across restarts.
     recovery_registry = env.get("RECOVERY_REGISTRY_ID") or None
     recovery = RecoveryMailbox(env.get("RECOVERY_STATE_FILE") or ("/data/recovery.json" if os.path.isdir("/data") else "recovery.json"))
+    # Step 11: complete CCTP transfers into Stellar (BRIDGE_ENABLED=1); completed ones persist.
+    bridge = None
+    if env.get("BRIDGE_ENABLED") == "1":
+        bridge = Bridge(env.get("BRIDGE_STATE_FILE") or ("/data/bridge.json" if os.path.isdir("/data") else "bridge.json"),
+                        submit=lambda m, a: relayer.bridge_mint(m, a)["hash"])
     handler = make_handler(relayer, factory, limiter, env.get("RELAYER_TRUST_PROXY") == "1", env.get("RELAYER_CORS_ORIGIN") or None, faucet,
-                           recovery=recovery, recovery_registry=recovery_registry)
+                           recovery=recovery, recovery_registry=recovery_registry, bridge=bridge)
     ThreadingHTTPServer((host, port), handler).serve_forever()
 
 

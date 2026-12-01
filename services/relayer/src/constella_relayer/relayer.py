@@ -195,6 +195,20 @@ class Relayer:
         done = self._sponsor(hf, [], account, registry, "finish", self.function_max_fee.get("finish"))
         return {"account": account, **{k: v for k, v in done.__dict__.items() if k != "user"}}
 
+    def bridge_mint(self, message: bytes, attestation: bytes) -> dict:
+        """Step 11: CctpForwarder.mint_and_forward(message, attestation) - built
+        here from a message the Bridge already validated (Stellar domain,
+        forwarder as recipient and caller, forward hook). Needs no signature."""
+        from .bridge import FORWARDER, parse_message
+        msg = parse_message(message)
+        hf = xdr.HostFunction(
+            type=xdr.HostFunctionType.HOST_FUNCTION_TYPE_INVOKE_CONTRACT,
+            invoke_contract=xdr.InvokeContractArgs(contract_address=Address(FORWARDER).to_xdr_sc_address(),
+                                                   function_name=xdr.SCSymbol(b"mint_and_forward"),
+                                                   args=[scval.to_bytes(message), scval.to_bytes(attestation)]))
+        done = self._sponsor(hf, [], msg.recipient, FORWARDER, "mint_and_forward", self.function_max_fee.get("mint_and_forward"))
+        return {k: v for k, v in done.__dict__.items() if k != "user"}
+
     def _sponsor(self, host_function, auth, user: str, contract: str, function: str,
                  max_fee: int | None = None) -> Submitted:
         cap = self.max_fee if max_fee is None else max_fee
