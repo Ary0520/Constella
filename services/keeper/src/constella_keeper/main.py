@@ -151,9 +151,13 @@ def rent_keys(chain: Chain, vault: str, state: Dict):
 
 
 def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days: int, dry_run: bool) -> Dict:
-    keys = []
+    # Vaults share entries (tokens, registry, code): the RPC rejects a request
+    # naming a key twice, so every key appears once (found live 1 Dec 2026).
+    uniq: Dict[str, xdr.LedgerKey] = {}
     for v in vaults:
-        keys += rent_keys(chain, v, state)
+        for k in rent_keys(chain, v, state):
+            uniq.setdefault(k.to_xdr(), k)
+    keys = list(uniq.values())
     found = chain.live_until(keys)
     codes = {chain.wasm_hash(x) for k, (_, x) in found.items()
              if xdr.LedgerKey.from_xdr(k).contract_data.key.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE}
