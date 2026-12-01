@@ -62,3 +62,11 @@ deposit) · 11.5 browser e2e + docs.
 - 11.4 done: app screen /bring (deployed). 11.3 + 11.5 written, waiting on funds: `testnet/e2e_bridge.py` and
   `app/e2e/bridge.cjs` need the testnet EVM key `0xd16eEDe4a5871b4A8f8195078219Ad72565E5c83` funded with Base Sepolia
   ETH (gas) + Circle testnet USDC (faucet.circle.com). Key kept outside the repo (~/.config/constella/testnet).
+
+## Done - 1 Dec 2026
+Live on testnet, both proofs PASS:
+- script: 1 USDC Base Sepolia -> Stellar in 30 s (fast), +0.99987 USDC in a new Constella account (Circle fee 0.00013);
+  burn 0x95f529e7..., Stellar mint 58ded573....
+- browser (`npm run e2e:bridge`, injected test wallet, hosted app): sign in -> connect -> bring 1 USDC -> "arrived".
+Circle's fee API allows browser calls (CORS *). Next options: auto-deposit on arrival; Ethereum Sepolia proof; mainnet
+addresses (Circle's mainnet forwarder) when mainnet launches.
