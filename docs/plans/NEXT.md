@@ -29,6 +29,7 @@ every thesis becomes the same basket, and a drafted policy cannot become the use
 | 9 | Collateral Passport live: vault share listed in our Blend pool (needs BLND backstop: ask Blend team) | The headline metric | Borrow USDC against a vault share on testnet |
 | 10 | ✅ DONE 25 Nov (functional, decent, prod-launchable; deep UI/UX design is a later owner-led phase): app/ live at https://constella-app-rho.vercel.app (testnet), all 5 browser flows pass with real passkeys; console retired (plan: STEP-10-PRODUCT-APP.md, D-R) Real product app (design from the landing direction; reuse sandbox passkey/chain/wallet code) | Replace the throwaway console | Every live flow above in the real UI |
 | 11 | ✅ DONE 1 Dec: Bring USDC from another chain (Circle CCTP V2; STEP-11-BRIDGE-USDC.md) - live on testnet, 1 USDC Base Sepolia -> passkey account in 30 s, script + browser proofs pass | Users with USDC elsewhere stay in the product | 1 USDC from Base Sepolia lands in a passkey account via the app |
+| 12 | ✅ DONE 1 Dec: Trust kit (STEP-12-TRUST-KIT.md) - public facts page + /facts.json, backing check per basket, admin powers stated exactly, honest FAQ | Market scan: trust is what treasuries need before depositing | Every contract, rule and power checkable by anyone |
 
 ## Mainnet track (after the above)
 External audit; multisig admin (threshold policy) + KMS keys; SEP-57 gated share class + KYC reuse

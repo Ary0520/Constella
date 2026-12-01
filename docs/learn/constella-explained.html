@@ -202,7 +202,7 @@ html { scroll-behavior: smooth }
     <li><strong>Post-trade check:</strong> after every rebalance, the vault re-measures what it actually holds. If any rule is broken, the whole trade is undone.</li>
   </ul>
   <h3>Non-custodial</h3>
-  <p>"Non-custodial" means Constella never holds your money. The vault contract holds it, and only you can redeem your shares. Our admin can pause a vault or propose a code upgrade, but upgrades wait <strong>48 hours in public</strong> first, and no admin key can move user funds.</p>
+  <p>"Non-custodial" means Constella never holds your money. The vault contract holds it, and only you can redeem your shares. No admin key can withdraw user funds, and code upgrades wait <strong>48 hours in public</strong> first. The admin can <strong>pause</strong> a vault, and a pause currently stops redemptions too, with no time limit. For your own basket the admin is you; for the shared basket it is Constella, which is why we will cap pauses before mainnet (open issue #5).</p>
 </section>
 
 <section id="money">
