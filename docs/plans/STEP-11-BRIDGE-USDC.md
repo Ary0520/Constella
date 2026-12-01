@@ -53,3 +53,12 @@ relayer completes -> 1.0000000 USDC lands in a passkey smart account (C…) -> d
 11.1 core/cctp.ts (red tests, mutants) · 11.2 relayer /bridge/complete (red tests with real CCTP message bytes) ·
 11.3 testnet proof script (Base Sepolia -> Stellar, needs funded EVM key) · 11.4 app UI (EVM wallet, fee, status,
 deposit) · 11.5 browser e2e + docs.
+
+## Status - 1 Dec 2026
+- 11.1 done: `app/src/core/cctp.ts` (7 mutants killed). 11.2 done: relayer `bridge.py` + `/bridge/complete` +
+  `bridge_mint` (8 mutants killed); the message must be addressed to Stellar's TokenMessengerMinter with the
+  forwarder as mint recipient AND destination caller and a valid forward hook. Testnet: CctpForwarder probed live
+  (`mint_and_forward` exists), whitelisted on the fee-sponsor, `BRIDGE_ENABLED=1` on the hosted relayer (verified).
+- 11.4 done: app screen /bring (deployed). 11.3 + 11.5 written, waiting on funds: `testnet/e2e_bridge.py` and
+  `app/e2e/bridge.cjs` need the testnet EVM key `0xd16eEDe4a5871b4A8f8195078219Ad72565E5c83` funded with Base Sepolia
+  ETH (gas) + Circle testnet USDC (faucet.circle.com). Key kept outside the repo (~/.config/constella/testnet).
