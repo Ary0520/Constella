@@ -49,7 +49,7 @@ export const RULES: Rule[] = [
 
 export const ADMIN_POWERS = {
   can: [
-    "Pause a basket (deposits stop; a frozen-price exit stays available).",
+    "Pause a basket: deposits, redemptions and transfers all stop until it is unpaused. Today a pause has no time limit (a known gap we will close before mainnet).",
     "Lower its deposit caps.",
     "Choose the keeper that proposes rebalances (every rebalance is still checked against the signed rules).",
     "Propose a new trading route or a code upgrade, effective only after 48 hours in public.",
@@ -69,6 +69,7 @@ export const FAQ: { q: string; a: string }[] = [
   { q: "What does the AI decide?", a: "Nothing that moves money. It reads your thesis and drafts a basket; you review and sign; from then on the contracts check every trade against your signed rules, not against the AI." },
   { q: "What if a price freezes?", a: "You can still redeem: you get the cash part immediately and a claim for the frozen part, which the keeper pays in USDC once the price returns." },
   { q: "What if Constella disappears?", a: "Your shares and the contracts stay on chain. Redeeming needs only a Stellar transaction; our relayer just pays the fee for you today." },
+  { q: "Can Constella block my exit?", a: "For your own basket, no: you are its admin. For the shared Cash Reserve, Constella can pause it, which stops redemptions too, and today a pause has no time limit. We will cap pauses (or keep exits open during one) before mainnet." },
   { q: "Are the yields guaranteed?", a: "No. Testnet lending yield is 0% because nobody borrows there. Any number labelled 'example' is an illustration, not a promise." },
 ];
 
