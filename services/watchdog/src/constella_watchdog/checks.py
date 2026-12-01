@@ -47,6 +47,23 @@ class Reader:
             return None
         return (resp.entries[0].live_until_ledger - resp.latest_ledger) / DAY_LEDGERS
 
+    def code_days_left(self, contract: str) -> Optional[float]:
+        """Days until the contract's WASM code entry expires (shared by every
+        contract deployed from the same code)."""
+        key = xdr.LedgerKey(type=xdr.LedgerEntryType.CONTRACT_DATA, contract_data=xdr.LedgerKeyContractData(
+            contract=Address(contract).to_xdr_sc_address(),
+            key=xdr.SCVal(xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE),
+            durability=xdr.ContractDataDurability.PERSISTENT))
+        inst = self.server.get_ledger_entries([key]).entries
+        if not inst:
+            return None
+        h = xdr.LedgerEntryData.from_xdr(inst[0].xdr).contract_data.val.instance.executable.wasm_hash
+        resp = self.server.get_ledger_entries([xdr.LedgerKey(type=xdr.LedgerEntryType.CONTRACT_CODE,
+                                                             contract_code=xdr.LedgerKeyContractCode(hash=h))])
+        if not resp.entries:
+            return None
+        return (resp.entries[0].live_until_ledger - resp.latest_ledger) / DAY_LEDGERS
+
 
 def addr(a: Any) -> str:
     return getattr(a, "address", str(a))
@@ -95,6 +112,10 @@ def check_vault(r: Reader, vault: str, state: Dict, now: float, claim_max_hours:
         out.append(Finding(f"rent:{c}", days is not None and days >= ttl_min_days,
                            f"{label} storage live for {days:.1f} more days" if days is not None else f"{label} storage ARCHIVED or missing",
                            "The keeper renews contract storage; if this drops, the keeper is not running."))
+    code = r.code_days_left(vault)
+    out.append(Finding(f"rent-code:{vault}", code is not None and code >= ttl_min_days,
+                       f"vault code live for {code:.1f} more days" if code is not None else "vault code ARCHIVED or missing",
+                       "The keeper renews the shared vault code; if this drops, renewal is failing."))
     return out
 
 
