@@ -2,9 +2,8 @@
  * universe every basket is built from) and the Collateral Passport (borrow
  * against a basket token). Live parts read the chain / registry; everything
  * else is visible but disabled with the reason (feature availability list). */
-import { xdr } from "@stellar/stellar-sdk";
-import { sv } from "../core/chain";
 import { formatUnits, listBaskets, readVault } from "../core/vaults";
+import { capacityRows, ltvText, readPassport } from "../core/passport";
 import { useSession } from "../session";
 import { useAsync } from "../ui/hooks";
 import { Badge } from "../ui/kit";
@@ -53,37 +52,53 @@ export function Assets() {
   );
 }
 
+function Copy({ text }: { text: string }) {
+  return <button className="c-btn c-btn-line c-btn-sm" onClick={() => navigator.clipboard?.writeText(text).catch(() => undefined)}>Copy</button>;
+}
+
 export function Passport() {
   const { chain, identity } = useSession();
   const me = userAddress(identity);
-  const co = chain.cfg.contracts.collateral_oracle;
   const q = useAsync(async () => {
     const baskets = await listBaskets(chain, me);
     return Promise.all(baskets.map(async (b) => {
       const v = await readVault(chain, b.address);
-      const asset = xdr.ScVal.scvVec([sv.sym("Stellar"), sv.addr(b.address)]);
-      const [listed, price] = await Promise.all([
-        chain.view(co, "is_listed", [sv.addr(b.address)]).catch(() => false),
-        chain.view(co, "lastprice", [asset]).catch(() => null),
-      ]);
-      return { ...b, name: v.name, listed: Boolean(listed), price: price ? BigInt(price.price) : null, nav: v.navConservative };
+      return { ...b, name: v.name, nav: v.navConservative, total: v.totalAssets, p: await readPassport(chain, b.address) };
     }));
   }, [me]);
+  const kit = (b: any) => JSON.stringify({
+    basket: b.name, share_token: b.p.kit.share_token, network: "stellar-testnet",
+    price_feed: { standard: "SEP-40", contract: b.p.feed, asset: { Stellar: b.address }, method: "lastprice", rule: "lowest valid price; none = stop lending" },
+    recommended_ltv_bps: b.p.risk.recommended_ltv_bps, haircut_bps: b.p.risk.recommended_haircut_bps,
+    liquidation_threshold_bps: b.p.kit.liquidation_threshold_bps,
+    exit_capacity_views: ["get_redemption_capacity", "get_risk_sheet", "get_listing_kit"],
+    liquidation_route: "redeem(shares) on the basket returns USDC up to the instant capacity; if a price is frozen, redeem_frozen pays cash now + a claim",
+  }, null, 2);
   return (
-    <Page title="Collateral Passport" sub="Your basket token is built to be borrowed against: lenders read one conservative price for it, and stop lending if it cannot be valued.">
-      <section className="c-card">
-        <div className="c-section-title"><h3>What lenders see for your baskets</h3></div>
-        <table className="c-table">
-          <thead><tr><th>Basket</th><th>Listed for lenders</th><th className="r">Price served</th><th className="r hide-sm">Basket value / share</th></tr></thead>
-          <tbody>{(q.data ?? []).map((b) => (
-            <tr key={b.address}><td>{b.name}</td>
-              <td>{b.listed ? <Badge kind="live">Listed</Badge> : <Badge kind="gated">Not listed yet</Badge>}</td>
-              <td className="r num">{b.price !== null ? formatUnits(b.price, 4) : b.listed ? "none (lending halts)" : "—"}</td>
-              <td className="r num hide-sm">{b.nav !== null ? formatUnits(b.nav, 4) : "unpriced"}</td></tr>
-          ))}</tbody>
-        </table>
-        {!q.data && !q.error && <div className="c-skel" style={{ height: 60, marginTop: 10 }} />}
-      </section>
+    <Page title="Collateral Passport" sub="Your basket token is built to be borrowed against. Lenders read one conservative price, see how fast it can be turned into cash, and get a recommended loan-to-value, all from the chain.">
+      {q.error && <div className="c-note c-note-bad">Could not read the network: {q.error}</div>}
+      {!q.data && !q.error && <div className="c-skel" />}
+      {(q.data ?? []).map((b) => (
+        <section key={b.address} className="c-card" data-passport style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="c-section-title"><h3>{b.name}</h3>
+            {b.p.listed ? <Badge kind="live">Listed for lenders</Badge> : <Badge kind="gated">Not listed yet</Badge>}</div>
+          <div className="c-kvs">
+            <div className="c-kv"><span>Borrowing power</span><b data-ltv>{ltvText(b.p.risk)}</b></div>
+            <div className="c-kv"><span>Price lenders see</span><b className="num">{b.p.price !== null ? formatUnits(b.p.price, 4) : b.p.listed ? "none: lending stops" : "—"}</b></div>
+            <div className="c-kv"><span>Basket value per share</span><b className="num">{b.nav !== null ? formatUnits(b.nav, 4) : "unpriced"}</b></div>
+          </div>
+          <div>
+            <b className="small">How fast it turns into cash</b> <Badge kind="live">Live from the chain</Badge>
+            <table className="c-table" style={{ marginTop: 8 }}><tbody>{capacityRows(b.p.capacity).map((r) => (
+              <tr key={r.label}><td>{r.label}</td><td className="r num">${formatUnits(r.cumulative)}</td><td className="r num">{r.pct}%</td></tr>
+            ))}</tbody></table>
+          </div>
+          <details><summary className="small">Lender listing kit</summary>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
+              <pre className="addr" style={{ whiteSpace: "pre-wrap", flex: 1, minWidth: 0 }}>{kit(b)}</pre><Copy text={kit(b)} /></div>
+          </details>
+        </section>
+      ))}
       <div className="c-grid c-grid-2">
         <section className="c-card c-gated" aria-disabled="true">
           <div className="c-section-title"><h3>Borrow USDC against a basket</h3><Badge kind="soon">Coming online</Badge></div>
@@ -93,7 +108,7 @@ export function Passport() {
         </section>
         <section className="c-card c-gated" aria-disabled="true">
           <div className="c-section-title"><h3>Other lending markets</h3><Badge kind="gated">Partners</Badge></div>
-          <p className="small">Any lender can read the same price feed (SEP-40). Listing on third-party markets comes with lending partners.</p>
+          <p className="small">Any lender can use the listing kit above: the same SEP-40 feed, the exit capacity and the recommended loan-to-value, read from the chain.</p>
         </section>
       </div>
     </Page>
