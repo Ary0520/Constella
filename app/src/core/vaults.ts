@@ -152,19 +152,22 @@ export interface Activity { label: string; at: string; tx: string }
 
 /** Recent vault events the RPC still keeps (about a week on testnet). The RPC
  * scans a bounded window per call, so walk back from the newest ledger. */
-export async function readActivity(chain: Chain, vault: string, limit = 12, windows = 12): Promise<Activity[]> {
+export async function readActivity(chain: Chain, vault: string, limit = 12, windows = 30): Promise<Activity[]> {
+  // ~7 days (the RPC's retention) in 4,000-ledger windows, newest first, 6 requests at a time.
   const latest = (await chain.server.getLatestLedger()).sequence;
-  const out: Activity[] = [];
   const W = 4_000;
-  for (let k = 1; k <= windows && out.length < limit; k++) {
+  const page = async (k: number) => {
     const start = latest - k * W, end = start + W;
-    if (start < 1) break;
-    let res: any;
+    if (start < 1) return [];
     try {
-      res = await chain.server.getEvents({ startLedger: start, filters: [{ type: "contract", contractIds: [vault] }], limit: 200 } as any);
-    } catch { break; } // older than the RPC keeps
-    const page = (res.events ?? []).filter((e: any) => e.ledger >= start && e.ledger < end).reverse();
-    for (const e of page) {
+      const res: any = await chain.server.getEvents({ startLedger: start, filters: [{ type: "contract", contractIds: [vault] }], limit: 200 } as any);
+      return (res.events ?? []).filter((e: any) => e.ledger >= start && e.ledger < end).reverse();
+    } catch { return []; } // older than the RPC keeps
+  };
+  const out: Activity[] = [];
+  for (let k = 1; k <= windows && out.length < limit; k += 6) {
+    const batch = await Promise.all(Array.from({ length: Math.min(6, windows - k + 1) }, (_, i) => page(k + i)));
+    for (const e of batch.flat()) {
       let name: string | null = null;
       try { const t = scValToNative(e.topic[0]); name = typeof t === "string" ? t : null; } catch { /* not a symbol */ }
       const label = name ? eventLabel(name) : null;
