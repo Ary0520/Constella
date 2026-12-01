@@ -101,3 +101,22 @@ export async function fastFee(source: Source, amount: bigint): Promise<bigint> {
   const fee = (amount * BigInt(Math.round(bps * 100)) + 999_999n) / 1_000_000n;
   return fee + fee / 5n + 1n;
 }
+
+export interface PendingBridge { source: Source; tx: string; basket?: string; owner: string }
+
+/** A transfer in flight, kept in this browser so closing the page loses nothing:
+ * reopening /bring finishes it (relayer completes the mint) and deposits it. */
+export function pendingBridge(kv: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }) {
+  const K = "constella-app-bridge";
+  return {
+    load(): PendingBridge | null {
+      try {
+        const p = JSON.parse(kv.getItem(K) ?? "null");
+        if (!p || !(p.source in CCTP.evm) || !/^0x[0-9a-fA-F]{64}$/.test(p.tx) || typeof p.owner !== "string") return null;
+        return { source: p.source, tx: p.tx, owner: p.owner, ...(p.basket ? { basket: String(p.basket) } : {}) };
+      } catch { return null; }
+    },
+    save(p: PendingBridge) { try { kv.setItem(K, JSON.stringify(p)); } catch { /* storage blocked */ } },
+    clear() { try { kv.removeItem(K); } catch { /* */ } },
+  };
+}
