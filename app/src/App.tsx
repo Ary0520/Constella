@@ -9,6 +9,7 @@ import { Logo } from "./ui/kit";
 import { Portfolio } from "./screens/Portfolio";
 import { Vault } from "./screens/Vault";
 import { NewBasket } from "./screens/NewBasket";
+import { Bring } from "./screens/Bring";
 
 function Screens() {
   const route = useRoute();
@@ -24,6 +25,7 @@ function Screens() {
       case "assets": return <Assets />;
       case "passport": return <Passport />;
       case "account": return <Account />;
+      case "bring": return <Bring />;
       default: return <Page title="Not found" sub="This page does not exist." />;
     }
   })();

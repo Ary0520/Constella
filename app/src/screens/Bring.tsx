@@ -1,0 +1,116 @@
+/** Step 11: bring USDC from another chain (Circle CCTP V2). The user signs two
+ * transactions in their EVM wallet (approve + burn) and pays that chain's gas;
+ * everything on Stellar is done by our relayer (no XLM). */
+import { useState } from "react";
+import { createPublicClient, createWalletClient, custom, http, type Hex } from "viem";
+import { baseSepolia, sepolia } from "viem/chains";
+import { approveCall, burnCall, CCTP, ERC20_ABI, fastFee, toBurnUnits, type Source } from "../core/cctp";
+import { formatUnits } from "../core/vaults";
+import { navigate } from "../router";
+import { useSession } from "../session";
+import { useAction } from "../ui/hooks";
+import { Badge } from "../ui/kit";
+import { Page } from "../ui/Shell";
+import { userAddress } from "./Portfolio";
+
+const CHAINS = { "base-sepolia": baseSepolia, "ethereum-sepolia": sepolia } as const;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Step = "idle" | "approve" | "burn" | "circle" | "done";
+const STEPS: [Step, string][] = [["approve", "Allow the transfer"], ["burn", "Send from your wallet"], ["circle", "Circle confirms, we deliver on Stellar"], ["done", "Arrived"]];
+
+export function Bring() {
+  const { chain, identity } = useSession();
+  const me = userAddress(identity);
+  const eth = (globalThis as any).ethereum;
+  const [source, setSource] = useState<Source>("base-sepolia");
+  const [amount, setAmount] = useState("");
+  const [fast, setFast] = useState(true);
+  const [evm, setEvm] = useState<{ address: Hex; usdc: bigint } | null>(null);
+  const [step, setStep] = useState<Step>("idle");
+  const [burnTx, setBurnTx] = useState<string | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
+  const act = useAction();
+  const src = CCTP.evm[source];
+
+  const connect = () => act.run("connect", async () => {
+    if (!eth) throw new Error("No EVM wallet found in this browser. Install MetaMask, Rabby or Coinbase Wallet, then reload.");
+    const w = createWalletClient({ chain: CHAINS[source], transport: custom(eth) });
+    const [address] = await w.requestAddresses();
+    await w.switchChain({ id: CHAINS[source].id }).catch(() => w.addChain({ chain: CHAINS[source] }));
+    const pub = createPublicClient({ chain: CHAINS[source], transport: http() });
+    const usdc = await pub.readContract({ address: src.usdc as Hex, abi: ERC20_ABI, functionName: "balanceOf", args: [address] });
+    setEvm({ address, usdc });
+  });
+
+  const send = () => act.run("send", async () => {
+    if (!evm) throw new Error("Connect your wallet first.");
+    const units = toBurnUnits(amount);
+    if (units > evm.usdc) throw new Error(`Your wallet has ${Number(evm.usdc) / 1e6} USDC on ${src.name}.`);
+    const maxFee = fast ? await fastFee(source, units) : 0n;
+    const w = createWalletClient({ account: evm.address, chain: CHAINS[source], transport: custom(eth) });
+    const pub = createPublicClient({ chain: CHAINS[source], transport: http() });
+    const allowance = await pub.readContract({ address: src.usdc as Hex, abi: ERC20_ABI, functionName: "allowance", args: [evm.address, src.tokenMessenger as Hex] });
+    if (allowance < units) {
+      setStep("approve");
+      const a = approveCall(source, units);
+      await pub.waitForTransactionReceipt({ hash: await w.sendTransaction({ to: a.to, data: a.data }) });
+    }
+    setStep("burn");
+    const b = burnCall({ source, amount: units, recipient: me, fast, maxFee });
+    const hash = await w.sendTransaction({ to: b.to, data: b.data });
+    setBurnTx(hash);
+    const rec = await pub.waitForTransactionReceipt({ hash });
+    if (rec.status !== "success") throw new Error("The transfer failed on " + src.name + ". Nothing left your wallet.");
+    setStep("circle");
+    for (let i = 0; i < 160; i++) { // up to ~40 min (standard transfers wait for finality)
+      const out = await chain.relayer("/bridge/complete", { source_domain: src.domain, tx_hash: hash });
+      if (out.status === "done") { setArrived(out.stellar_amount); setStep("done"); return; }
+      await sleep(15000);
+    }
+    throw new Error("Still waiting for Circle. Your USDC is safe; reopen this page later and it will finish.");
+  });
+
+  const idx = STEPS.findIndex(([s]) => s === step);
+  return (
+    <Page title="Bring USDC from another chain" sub="Move USDC you hold on Base or Ethereum into your Constella account. Circle moves it natively (burned there, minted here), no wrapped tokens.">
+      <section className="c-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="c-row">
+          <div className="c-field" style={{ maxWidth: 260 }}><label htmlFor="src">From</label>
+            <select id="src" className="c-input" value={source} disabled={!!act.busy || !!evm} onChange={(e) => setSource(e.target.value as Source)}>
+              {(Object.keys(CCTP.evm) as Source[]).map((k) => <option key={k} value={k}>{CCTP.evm[k].name}</option>)}
+            </select></div>
+          <div className="c-field" style={{ maxWidth: 320 }}><label>To</label><span className="addr">{me}</span></div>
+        </div>
+        {!evm ? (
+          <div><button className="c-btn c-btn-dark" disabled={!!act.busy} onClick={connect} data-act="connect-evm">Connect your EVM wallet</button>
+            <p className="small muted" style={{ marginTop: 8 }}>MetaMask, Rabby or Coinbase Wallet. You sign there and pay {src.name}'s gas; Constella pays everything on Stellar.</p></div>
+        ) : (
+          <>
+            <p className="small">Wallet <span className="addr">{evm.address}</span> holds <b>{Number(evm.usdc) / 1e6} USDC</b> on {src.name}.</p>
+            <div className="c-row">
+              <div className="c-field" style={{ maxWidth: 220 }}><label htmlFor="amt">Amount (USDC)</label>
+                <input id="amt" className="c-input num" inputMode="decimal" placeholder="25" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+              <label className="c-check"><input type="radio" checked={fast} onChange={() => setFast(true)} /> Fast (under a minute, small Circle fee)</label>
+              <label className="c-check"><input type="radio" checked={!fast} onChange={() => setFast(false)} /> Standard (free, about 15-20 minutes)</label>
+            </div>
+            <div><button className="c-btn c-btn-dark" disabled={!!act.busy || step === "done"} onClick={send} data-act="bring">
+              {act.busy === "send" ? "Follow your wallet…" : "Bring it to Constella"}</button></div>
+          </>
+        )}
+        {step !== "idle" && (
+          <ol className="c-list" data-steps>{STEPS.map(([s, label], i) => (
+            <li key={s} style={{ color: i <= idx ? "var(--ink)" : "var(--muted)" }}>{label} {i < idx || step === "done" ? <Badge kind="live">done</Badge> : i === idx ? <Badge kind="soon">now</Badge> : null}</li>
+          ))}</ol>
+        )}
+        {burnTx && <p className="small">Source transaction: <a className="addr" href={src.explorer + burnTx} target="_blank" rel="noreferrer">{burnTx.slice(0, 14)}…</a></p>}
+        {arrived && (
+          <div className="c-note c-note-ok" role="status"><span><b>{formatUnits(BigInt(arrived))} USDC arrived</b> in your Constella account.</span>
+            <button className="c-btn c-btn-dark c-btn-sm" onClick={() => navigate("/")}>Put it in a basket</button></div>
+        )}
+        {act.error && <div className="c-note c-note-bad" role="alert">{act.error}</div>}
+      </section>
+      <p className="small muted">Testnet: Base Sepolia and Ethereum Sepolia. Only USDC moves this way (Circle's CCTP); other tokens would need a swap first.
+        If the page closes mid-way, your USDC is never lost: Circle's message waits, and reopening finishes it.</p>
+    </Page>
+  );
+}

@@ -31,7 +31,9 @@ export function Portfolio() {
   const open = (to: string) => (e: React.MouseEvent) => { e.preventDefault(); navigate(to); };
   return (
     <Page title="Portfolio" sub="Your baskets, what they hold, and what your shares are worth right now."
-      actions={<button className="c-btn c-btn-dark" onClick={() => navigate("/new")}><Icon name="new" /> New basket</button>}>
+      actions={<div className="c-row" style={{ gap: 8 }}>
+        <button className="c-btn c-btn-line" onClick={() => navigate("/bring")} data-act="bring-link">Bring USDC from another chain</button>
+        <button className="c-btn c-btn-dark" onClick={() => navigate("/new")}><Icon name="new" /> New basket</button></div>}>
       <div className="c-grid c-grid-3">
         <div className="c-card c-stat"><span className="muted small">Your baskets are worth</span><b className="num">{q.data ? usd(total) : "…"}</b></div>
         <div className="c-card c-stat"><span className="muted small">USDC ready to invest</span><b className="num">{q.data ? usd(q.data.usdc) : "…"}</b></div>
