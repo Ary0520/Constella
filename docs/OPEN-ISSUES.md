@@ -6,6 +6,7 @@ entry only in the commit that fixes it.
 
 Fixed: #1 (device rule could propose a recovery) - 24 Nov 2026, smart-account `RecoveryRequiresRecoveryRule`.
 Fixed: #2 (no recovery if every passkey is lost) - 1 Dec 2026: guardian recovery proven end to end on testnet, finish included, on old-code (CDG4NITV…, tx cf3ecc7c…) and fixed-code (CAE5P7SI…, tx 1a5c9fb2…) accounts; the finish call pays ~10 XLM code-TTL rent on testnet (relayer cap 12 XLM).
+Fixed (1 Dec 2026, found by the app's regression run): the keeper's storage-rent renewal failed on every tick once vaults shared ledger entries (the RPC rejects duplicate keys), so no vault was renewed; users then paid the TTL extension (a redeem asked 4.1 XLM). Keys are now deduplicated (keeper test_rent.py); all 12 baskets renewed. Follow-up: alert on `rent-error` (watchdog) so a silent failure cannot recur.
 Fixed: #3 (policy hash placeholder admin, band 500 vs 200) - 24 Nov 2026, `signer.onchain_terms` + real `owner`.
 **Rolled out 26 Nov 2026 02:48 UTC:** the testnet account factory now deploys the fixed WASM `284b9a9e…` (verified =
 local build of `9ceeaea`; new account CAMZMFZQ… runs it). Accounts created before keep the old WASM (no upgrade path
