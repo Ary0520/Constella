@@ -1,7 +1,7 @@
 /** Opt-in (LIVE=1): read real testnet vaults with the app's own code. */
 import { readFileSync } from "node:fs";
 import { Chain } from "../src/core/chain";
-import { listBaskets, readActivity, readVault } from "../src/core/vaults";
+import { listBaskets, readActivity, readBacking, readVault } from "../src/core/vaults";
 
 const live = process.env.LIVE === "1" ? describe : describe.skip;
 live("live testnet reads", () => {
@@ -17,6 +17,11 @@ live("live testnet reads", () => {
     const a = await readActivity(chain, "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS");
     expect(a.some((x) => x.label === "Keeper rebalanced")).toBe(true);
     expect(a.some((x) => x.label === "Deposit")).toBe(true);
+  }, 60000);
+  it("the 3-asset basket is backed: token balances cover the books; Blend is a lending position", async () => {
+    const rows = await readBacking(chain, "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS");
+    const st = Object.fromEntries(rows.map((r) => [r.asset_id, r.status]));
+    expect(st).toEqual({ USDC: "backed", EURC: "backed", BLEND_USDC_SUPPLY: "lending" });
   }, 60000);
   it("lists the shared Cash Reserve first", async () => {
     const b = await listBaskets(chain, null);

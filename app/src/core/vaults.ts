@@ -183,3 +183,21 @@ export function rebalanceStatus(outOfBand: boolean, lastActivityAt: string | nul
   if (lastActivityAt && now - Date.parse(lastActivityAt) < 10 * 60_000) return "soon";
   return "waiting";
 }
+
+/** Step 12: backing check inputs for a basket - each token's balance held by the
+ * basket, and which holdings are lending positions (the oracle knows them). */
+export async function readBacking(chain: Chain, vault: string) {
+  const { backingRows } = await import("./facts");
+  const [sleeves, config] = await Promise.all([chain.view(vault, "get_sleeves"), chain.view(vault, "get_config")]);
+  const oracle = String(config.oracle_contract);
+  const held: Record<string, bigint> = {};
+  const lending = new Set<string>();
+  await Promise.all((sleeves as any[]).map(async (s) => {
+    const a = String(s.contract_address);
+    const pos = await chain.view(oracle, "blend_position", [sv.addr(a)]).catch(() => null);
+    if (pos) { lending.add(a); return; }
+    held[a] = BigInt(await chain.view(a, "balance", [sv.addr(vault)]));
+  }));
+  return backingRows((sleeves as any[]).map((s) => ({ asset_id: String(s.asset_id), contract_address: String(s.contract_address),
+                                                       current_balance: BigInt(s.current_balance) })), held, lending);
+}
