@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { sv } from "../core/chain";
 import { assetName } from "../core/labels";
-import { formatUnits, parseUnits, readActivity, readPosition, readVault, rebalanceStatus } from "../core/vaults";
+import { formatUnits, parseUnits, readActivity, readBacking, readPosition, readVault, rebalanceStatus } from "../core/vaults";
+import { BackingTable } from "./Facts";
 import { addUsdcTrustline, friendbotFund, walletStatus } from "../core/wallet";
 import { navigate } from "../router";
 import { useSession } from "../session";
@@ -47,6 +48,7 @@ export function Vault({ id }: { id: string }) {
   }, [id, me]);
   const act = useAction();
   const activity = useAsync(() => readActivity(chain, id), [id]);
+  const backing = useAsync(() => readBacking(chain, id), [id]);
   const [frozenPreview, setFrozenPreview] = useState<{ cash: bigint; claims: [string, bigint][] } | null>(null);
   const [dep, setDep] = useState("");
   const [red, setRed] = useState("");
@@ -188,6 +190,10 @@ export function Vault({ id }: { id: string }) {
               Fee: {v.feeBps / 100}% of profit above the high-water mark, never more than 0.20% a year; nothing when there is no profit.
             </p>
             {v.policyHash && <p className="addr" style={{ marginTop: 8 }}>Policy hash {v.policyHash}</p>}
+          </section>
+          <section className="c-card">
+            <div className="c-section-title"><h3>Is it fully backed?</h3><Badge kind="live">Live from the chain</Badge></div>
+            {backing.data ? <BackingTable rows={backing.data} /> : <p className="small muted">{backing.error ? "Could not check right now." : "Checking…"}</p>}
           </section>
           <section className="c-card">
             <div className="c-section-title"><h3>Recent activity</h3><span className="muted small">last week, from the network</span></div>

@@ -32,6 +32,7 @@ export function Shell({ route, children }: { route: RouteName; children: ReactNo
           {NAV.map((n) => <Link key={n.to} to={n.to} current={current(n.name)}><Icon name={n.icon} />{n.label}</Link>)}
         </nav>
         <div className="c-rail-foot">
+          <Link to="/facts" current={route === "facts"}><span className="small muted">Facts you can check</span></Link>
           <Badge kind="net">Stellar testnet</Badge>
           <Link to="/account" current={false}>
             <span className="c-who"><span className="dot">{address.slice(0, 1)}</span>

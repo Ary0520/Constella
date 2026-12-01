@@ -178,3 +178,7 @@ details summary { cursor: pointer }
 @media (max-width: 900px) { .c-invite { margin-top: 72px } }
 .c-gated { opacity: .8 }
 .c-gated .c-btn:disabled { opacity: .35 }
+.c-rules { display: flex; flex-direction: column }
+.c-rules > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-top: 1px solid var(--line) }
+.c-rules > div:first-child { border-top: 0 }
+@media (max-width: 900px) { .c-rules > div { grid-template-columns: 1fr; gap: 4px } }

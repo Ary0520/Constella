@@ -10,12 +10,16 @@ import { Portfolio } from "./screens/Portfolio";
 import { Vault } from "./screens/Vault";
 import { NewBasket } from "./screens/NewBasket";
 import { Bring } from "./screens/Bring";
+import { Facts } from "./screens/Facts";
 
 function Screens() {
   const route = useRoute();
   const { identity } = useSession();
   const intent = linkIntent(location.search);
   if (intent) return <Invitation intent={intent} />;
+  if (!identity && route.name === "facts") {
+    return <main className="c-main" style={{ padding: "24px 16px 64px" }}><div className="c-page"><a href="/"><Logo /></a></div><Facts /></main>;
+  }
   if (!identity) return <Welcome />;
   const body = (() => {
     switch (route.name) {
@@ -26,6 +30,7 @@ function Screens() {
       case "passport": return <Passport />;
       case "account": return <Account />;
       case "bring": return <Bring />;
+      case "facts": return <Facts />;
       default: return <Page title="Not found" sub="This page does not exist." />;
     }
   })();

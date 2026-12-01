@@ -95,6 +95,7 @@ export function Welcome() {
             </div>
           )}
           {err && <div className="c-note c-note-bad" role="alert">{err}</div>}
+          <a href="/facts" className="small muted" style={{ alignSelf: "center" }} data-way="facts">Facts you can check: every contract, rule and admin power</a>
         </section>
       </div>
     </main>
