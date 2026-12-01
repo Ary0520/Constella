@@ -29,3 +29,15 @@ it("facts.json lists every contract with role and explorer link, and bakes in no
   expect(j.live_numbers).toMatch(/read them from the chain/i);
   expect(JSON.stringify(j)).not.toMatch(/\bS[A-Z2-7]{55}\b/); // never a secret key
 });
+
+describe("backing check", () => {
+  it("each holding: held >= booked is backed; less is flagged; lending positions are shown as booked", async () => {
+    const { backingRows } = await import("../src/core/facts");
+    const rows = backingRows(
+      [{ asset_id: "USDC", contract_address: "CU", current_balance: 100n }, { asset_id: "EURC", contract_address: "CE", current_balance: 50n },
+       { asset_id: "BLEND_USDC_SUPPLY", contract_address: "CB", current_balance: 7n }],
+      { CU: 100n, CE: 49n }, new Set(["CB"]));
+    expect(rows.map((r) => [r.asset_id, r.status])).toEqual([["USDC", "backed"], ["EURC", "short"], ["BLEND_USDC_SUPPLY", "lending"]]);
+    expect(backingRows([{ asset_id: "USDC", contract_address: "CU", current_balance: 0n }], { CU: 5n }, new Set())[0].status).toBe("backed");
+  });
+});
