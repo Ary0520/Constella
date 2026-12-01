@@ -38,7 +38,7 @@ describe("the burn the user signs", () => {
     expect(c.to).toBe(CCTP.evm["base-sepolia"].tokenMessenger);
     const d = decodeFunctionData({ abi: TOKEN_MESSENGER_ABI, data: c.data });
     expect(d.functionName).toBe("depositForBurnWithHook");
-    const [amount, domain, mintRecipient, burnToken, destinationCaller, maxFee, finality, hook] = d.args as any[];
+    const [amount, domain, mintRecipient, burnToken, destinationCaller, maxFee, finality, hook] = d.args as unknown as any[];
     const fwd = contractToBytes32(CCTP.stellar.forwarder);
     expect([amount, domain, mintRecipient, destinationCaller]).toEqual([1_000_000n, 27, fwd, fwd]);
     expect(burnToken.toLowerCase()).toBe(CCTP.evm["base-sepolia"].usdc.toLowerCase());
@@ -47,7 +47,12 @@ describe("the burn the user signs", () => {
   });
   it("standard transfers use finality 2000 and no fee", () => {
     const d = decodeFunctionData({ abi: TOKEN_MESSENGER_ABI, data: burnCall({ source: "ethereum-sepolia", amount: 5n, recipient: G, fast: false, maxFee: 0n }).data });
-    expect([(d.args as any[])[5], (d.args as any[])[6]]).toEqual([0n, 2000]);
+    expect([(d.args as unknown as any[])[5], (d.args as unknown as any[])[6]]).toEqual([0n, 2000]);
+  });
+  it("refuses a fee on a free standard transfer, a zero amount, or an unknown chain", () => {
+    expect(() => burnCall({ source: "base-sepolia", amount: 5n, recipient: G, fast: false, maxFee: 1n })).toThrow(/no fee/);
+    expect(() => burnCall({ source: "base-sepolia", amount: 0n, recipient: G, fast: true, maxFee: 1n })).toThrow();
+    expect(() => burnCall({ source: "polygon" as any, amount: 5n, recipient: G, fast: true, maxFee: 1n })).toThrow();
   });
   it("the forwarder's bytes32 is its raw contract id", () => {
     expect(contractToBytes32(CCTP.stellar.forwarder)).toBe("0x" + Buffer.from(StrKey.decodeContract(CCTP.stellar.forwarder)).toString("hex"));
