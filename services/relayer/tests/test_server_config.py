@@ -106,3 +106,46 @@ def test_recovery_routes_collect_approvals_and_submit_once_ready(tmp_path):
     assert len(submitted) == 1 and submitted[0][0] == func(c) and sorted(signer_keys(submitted[0][1][0])) == sorted([G1, G2])
     assert post("/recovery/get", {"id": rid})["submitted"] == "abc"
     srv.shutdown()
+
+
+def test_bridge_route_completes_a_transfer_through_the_relayer(tmp_path):
+    """/bridge/complete: pending until Circle attests, then the relayer submits
+    mint_and_forward ONCE (the user pays nothing on Stellar)."""
+    import json, threading, urllib.request
+    from http.server import ThreadingHTTPServer
+    from constella_relayer.bridge import Bridge
+    from constella_relayer.server import make_handler
+    from tests.test_bridge import FakeIris, RECIPIENT
+
+    minted = []
+
+    class Relayer:
+        keypairs = []
+
+        def bridge_mint(self, message, attestation):
+            minted.append((message, attestation))
+            return {"hash": "stellartx"}
+
+    iris = FakeIris("pending")
+    relayer = Relayer()
+    bridge = Bridge(str(tmp_path / "b.json"), iris=iris, submit=lambda m, a: relayer.bridge_mint(m, a)["hash"])
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(relayer, bridge=bridge))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def post(body):
+        req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/bridge/complete", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    tx = "0x" + "22" * 32
+    assert post({"source_domain": 6, "tx_hash": tx})[1]["status"] == "pending"
+    iris.status = "complete"
+    code, out = post({"source_domain": 6, "tx_hash": tx})
+    assert code == 200 and out["status"] == "done" and out["recipient"] == RECIPIENT and out["stellar_tx"] == "stellartx"
+    assert post({"source_domain": 6, "tx_hash": tx})[1]["status"] == "done" and len(minted) == 1
+    assert post({"source_domain": 27, "tx_hash": tx})[0] == 400
+    srv.shutdown()
