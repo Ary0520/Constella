@@ -130,6 +130,7 @@ export function Vault({ id }: { id: string }) {
                 <button className="c-btn c-btn-soft c-btn-sm" disabled={!!act.busy} data-act="faucet"
                   onClick={() => run("faucet", async () => { await chain.relayer("/faucet", { address: me }); return "100 test USDC is on its way."; })}>
                   Get 100 test USDC (once a day)</button>
+                {" "}<button className="c-btn c-btn-line c-btn-sm" onClick={() => navigate(`/bring?basket=${id}`)} data-act="bring-here">Bring USDC into this basket</button>
               </div>
               {act.error && <div className="c-note c-note-bad" role="alert" style={{ marginTop: 12 }}>{act.error}</div>}
               {act.done && <div className="c-note c-note-ok" role="status" style={{ marginTop: 12 }}>{act.done}</div>}
