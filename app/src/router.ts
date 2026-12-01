@@ -2,11 +2,11 @@
  * invitation links the relayer flows send (?pair, ?guard, ?recover). */
 import { useEffect, useState } from "react";
 
-export type RouteName = "home" | "new" | "vault" | "assets" | "passport" | "account" | "bring" | "notfound";
+export type RouteName = "home" | "new" | "vault" | "assets" | "passport" | "account" | "bring" | "facts" | "notfound";
 export interface Route { name: RouteName; params: Record<string, string> }
 
 const CONTRACT = /^C[A-Z2-7]{55}$/;
-const STATIC: Record<string, RouteName> = { "": "home", new: "new", assets: "assets", passport: "passport", account: "account", bring: "bring" };
+const STATIC: Record<string, RouteName> = { "": "home", new: "new", assets: "assets", passport: "passport", account: "account", bring: "bring", facts: "facts" };
 
 export function matchRoute(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean);
