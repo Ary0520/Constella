@@ -10,10 +10,11 @@ from __future__ import annotations
 import pytest
 from stellar_sdk import StrKey
 
-from constella_relayer.bridge import Bridge, FORWARDER, parse_message
+from constella_relayer.bridge import Bridge, FORWARDER, TOKEN_MESSENGER_MINTER, parse_message
 from constella_relayer.gateway import Rejected
 
 FWD = StrKey.decode_contract(FORWARDER)
+TMM = StrKey.decode_contract(TOKEN_MESSENGER_MINTER)
 RECIPIENT = "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS"
 
 
@@ -22,7 +23,7 @@ def hook(recipient: str = RECIPIENT, magic: bytes = bytes(24)) -> bytes:
     return magic + (0).to_bytes(4, "big") + len(r).to_bytes(4, "big") + r
 
 
-def message(dest=27, recipient=FWD, caller=FWD, mint_recipient=FWD, amount=1_000_000, fee=100, hook_data=None) -> bytes:
+def message(dest=27, recipient=TMM, caller=FWD, mint_recipient=FWD, amount=1_000_000, fee=100, hook_data=None) -> bytes:
     body = ((1).to_bytes(4, "big") + bytes(12) + bytes.fromhex("036CbD53842c5426634e7929541eC2318f3dCF7e") + mint_recipient
             + amount.to_bytes(32, "big") + bytes(32) + (500).to_bytes(32, "big") + fee.to_bytes(32, "big") + (99).to_bytes(32, "big")
             + (hook() if hook_data is None else hook_data))
@@ -41,7 +42,7 @@ def test_a_message_for_stellar_parses_to_its_recipient_and_the_amount_that_arriv
     dict(dest=0),                                      # not to Stellar
     dict(mint_recipient=bytes(32)),                    # funds would not reach the forwarder
     dict(caller=bytes(32)),                            # destination caller is not the forwarder
-    dict(recipient=bytes(32)),                         # message recipient is not CCTP-on-Stellar? (forwarder expected)
+    dict(recipient=bytes(32)),                         # not addressed to Stellar's TokenMessengerMinter
     dict(hook_data=hook(magic=b"cctp-forward" + bytes(12))),  # Circle Forwarding-Service hook: wrong format
     dict(hook_data=hook(recipient="0xd16eEDe4a5871b4A8f8195078219Ad72565E5c83")),  # not a Stellar address
     dict(hook_data=b""),                               # no recipient at all
