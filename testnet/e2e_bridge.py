@@ -97,7 +97,8 @@ def main() -> None:
 
     fee = 0
     if fast:
-        rows = json.loads(urllib.request.urlopen(f"https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/{DOMAIN}/27", timeout=30).read())
+        rows = json.loads(urllib.request.urlopen(urllib.request.Request(
+            f"https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/{DOMAIN}/27", headers={"User-Agent": "constella-e2e"}), timeout=30).read())
         bps = next(float(r["minimumFee"]) for r in rows if int(r["finalityThreshold"]) == 1000)
         fee = int(amount * bps / 10000) + 1
         fee += fee // 5
