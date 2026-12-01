@@ -274,11 +274,29 @@ pub enum VaultError {
     NoFrozenSleeve = 29,
     /// No outstanding claim for this holder and asset (audit V6).
     NoClaim = 30,
+    /// D-T: a pause is active, or the exit window after the last one has not ended.
+    PauseCooldown = 31,
 }
 
 /// Timelock between proposing and executing a WASM upgrade (CONTRACTS-SPEC:
 /// "admin multisig + 48h timelock"; audit W3).
 pub const UPGRADE_TIMELOCK_SECONDS: u64 = 172_800;
+/// OPEN-ISSUES #5 / decision D-T: a pause is an emergency brake, not a trap. It
+/// ends by itself after MAX_PAUSE_SECONDS (enough to propose and execute a fix
+/// through the 48 h upgrade timelock), and after ANY pause ends - expired or
+/// lifted - a new one is refused for EXIT_WINDOW_SECONDS, so holders always get
+/// a real chance to leave.
+pub const MAX_PAUSE_SECONDS: u64 = 7 * 86_400;
+pub const EXIT_WINDOW_SECONDS: u64 = 7 * 86_400;
+
+/// When the current pause ends (0 / past = not paused) and when a new pause is
+/// allowed again.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PauseState {
+    pub paused_until: u64,
+    pub next_pause_allowed: u64,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 #[contracttype]
@@ -395,7 +413,8 @@ pub enum DataKey {
     Symbol,
     Decimals,
     Sleeves,
-    IsPaused,
+    IsPaused, // legacy unbounded pause flag; no longer read (see DataKey::Pause)
+    Pause,
     LastFeeAccrual,
     /// Decision D-D: conservative NAV per share at the last fee (scale = 1.0).
     HighWaterMark,
@@ -655,11 +674,24 @@ fn get_config(env: &Env) -> VaultConfig {
     }
 }
 
+fn read_pause(env: &Env) -> PauseState {
+    env.storage().instance().get(&DataKey::Pause).unwrap_or(PauseState { paused_until: 0, next_pause_allowed: 0 })
+}
+
 fn is_vault_paused(env: &Env) -> bool {
-    env.storage()
-        .instance()
-        .get(&DataKey::IsPaused)
-        .unwrap_or(false)
+    env.ledger().timestamp() < read_pause(env).paused_until
+}
+
+/// D-T: start a bounded pause; refused while a pause is active or during the
+/// exit window that follows one.
+fn start_pause(env: &Env) {
+    let now = env.ledger().timestamp();
+    let st = read_pause(env);
+    if now < st.next_pause_allowed {
+        panic_with_error!(env, VaultError::PauseCooldown);
+    }
+    let until = now + MAX_PAUSE_SECONDS;
+    env.storage().instance().set(&DataKey::Pause, &PauseState { paused_until: until, next_pause_allowed: until + EXIT_WINDOW_SECONDS });
 }
 
 fn compute_sleeve_symbol(env: &Env, sleeve_type: SleeveType) -> Symbol {
@@ -1479,7 +1511,6 @@ impl StrategyVault {
         env.storage().instance().set(&DataKey::Name, &name);
         env.storage().instance().set(&DataKey::Symbol, &symbol);
         env.storage().instance().set(&DataKey::Decimals, &decimals);
-        env.storage().instance().set(&DataKey::IsPaused, &false);
         env.storage()
             .instance()
             .set(&DataKey::LastFeeAccrual, &env.ledger().timestamp());
@@ -2413,7 +2444,7 @@ impl StrategyVault {
         let config = get_config(&env);
         config.pause_authority.require_auth();
 
-        env.storage().instance().set(&DataKey::IsPaused, &true);
+        start_pause(&env);
         VaultPaused { by: config.pause_authority, timestamp: env.ledger().timestamp() }.publish(&env);
     }
 
@@ -2421,12 +2452,22 @@ impl StrategyVault {
         let config = get_config(&env);
         config.admin.require_auth();
 
-        env.storage().instance().set(&DataKey::IsPaused, &false);
+        // Lifting early ends the pause now and starts the exit window now.
+        let now = env.ledger().timestamp();
+        let st = read_pause(&env);
+        if now < st.paused_until {
+            env.storage().instance().set(&DataKey::Pause, &PauseState { paused_until: now, next_pause_allowed: now + EXIT_WINDOW_SECONDS });
+        }
         VaultUnpaused { admin: config.admin, timestamp: env.ledger().timestamp() }.publish(&env);
     }
 
     pub fn is_paused(env: Env) -> bool {
         is_vault_paused(&env)
+    }
+
+    /// D-T: when the current pause ends and when a new one is allowed.
+    pub fn pause_state(env: Env) -> PauseState {
+        read_pause(&env)
     }
 
     /// Schedule a WASM upgrade (admin). Executable only after
@@ -2486,7 +2527,7 @@ impl StrategyVault {
         let config = get_config(&env);
         config.admin.require_auth();
 
-        env.storage().instance().set(&DataKey::IsPaused, &true);
+        start_pause(&env);
         VaultPaused { by: config.admin, timestamp: env.ledger().timestamp() }.publish(&env);
     }
 

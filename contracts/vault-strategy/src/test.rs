@@ -1,4 +1,3 @@
-#![cfg(test)]
 #![allow(clippy::too_many_arguments)]
 #![allow(clippy::inconsistent_digit_grouping)]
 
@@ -354,7 +353,8 @@ fn test_t44_emergency_pause_and_unpause() {
     assert_eq!(shares, 50_0000000);
     assert_eq!(ctx.vault_client.balance(&ctx.alice), 50_0000000);
 
-    // Admin direct pause
+    // Admin direct pause (D-T: a new pause only after the exit window)
+    ctx.env.ledger().set_timestamp(ctx.env.ledger().timestamp() + EXIT_WINDOW_SECONDS);
     ctx.vault_client.admin_pause();
     assert!(ctx.vault_client.is_paused());
     ctx.vault_client.unpause();
@@ -364,6 +364,7 @@ fn test_t44_emergency_pause_and_unpause() {
     let new_pause_auth = Address::generate(&ctx.env);
     ctx.vault_client.set_pause_authority(&new_pause_auth);
     assert_eq!(ctx.vault_client.get_config().pause_authority, new_pause_auth);
+    ctx.env.ledger().set_timestamp(ctx.env.ledger().timestamp() + EXIT_WINDOW_SECONDS);
     ctx.vault_client.pause();
     assert!(ctx.vault_client.is_paused());
     ctx.vault_client.unpause();
@@ -1527,6 +1528,7 @@ fn golden_events_vault() {
     v.set_sleeves(&sleeves); g.capture(env, "set_sleeves");
     v.pause(); g.capture(env, "pause");
     v.unpause(); g.capture(env, "unpause");
+    env.ledger().set_timestamp(env.ledger().timestamp() + EXIT_WINDOW_SECONDS); // D-T exit window
     v.admin_pause(); g.capture(env, "admin_pause");
     v.unpause();
     v.propose_upgrade(&soroban_sdk::BytesN::from_array(env, &[0xAB; 32])); g.capture(env, "propose_upgrade");
@@ -1558,7 +1560,7 @@ mod pause_limits {
     const T0: u64 = 1_000_000;
     const DAY: u64 = 86_400;
 
-    fn funded() -> TestContext {
+    fn funded() -> TestContext<'static> {
         let ctx = setup_test_context();
         ctx.numeraire_admin.mint(&ctx.alice, &100_0000000);
         ctx.vault_client.deposit(&50_0000000, &ctx.alice, &ctx.alice, &ctx.alice);
