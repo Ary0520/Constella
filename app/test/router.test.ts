@@ -7,6 +7,7 @@ describe("routes", () => {
     expect(matchRoute("/assets/")).toEqual({ name: "assets", params: {} });
     expect(matchRoute("/passport")).toEqual({ name: "passport", params: {} });
     expect(matchRoute("/account")).toEqual({ name: "account", params: {} });
+    expect(matchRoute("/bring")).toEqual({ name: "bring", params: {} });
     const v = "CDAJDSXBYMHJMGL35WXL73MDRLPLFOSEM4MZ4VZRWNY6F7XMFGAP4QQS";
     expect(matchRoute(`/vault/${v}`)).toEqual({ name: "vault", params: { id: v } });
   });
