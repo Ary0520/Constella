@@ -145,6 +145,13 @@ def main() -> None:
         if account_factory not in [getattr(x, "address", str(x)) for x in net.view(sponsor, "get_trusted_account_factories", [], admin.public_key)]:
             net.invoke(admin, sponsor, "trust_account_factory", [A(account_factory)])
         state["sponsor_trusts_factory"] = True; save()
+    # Step 11: Circle's testnet CctpForwarder (CCTP into Stellar). The relayer submits
+    # mint_and_forward itself, so the fee-sponsor must allow that contract.
+    if not state.get("bridge_forwarder_whitelisted"):
+        fwd = "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ"
+        if net.view(sponsor, "is_whitelisted", [A(fwd)], admin.public_key) is not True:
+            net.invoke(admin, sponsor, "whitelist_contract", [A(fwd)])
+        state["bridge_forwarder_whitelisted"] = True; save()
     collateral = once("collateral_oracle", lambda: net.deploy(admin, H("collateral_oracle"), [A(admin.public_key), A(oracle)]))
     if not state.get("collateral_listed"):
         net.invoke(admin, collateral, "list_vault", [A(vault)])
