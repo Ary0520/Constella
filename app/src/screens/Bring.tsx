@@ -104,7 +104,7 @@ export function Bring() {
         )}
         {burnTx && <p className="small">Source transaction: <a className="addr" href={src.explorer + burnTx} target="_blank" rel="noreferrer">{burnTx.slice(0, 14)}…</a></p>}
         {arrived && (
-          <div className="c-note c-note-ok" role="status"><span><b>{formatUnits(BigInt(arrived))} USDC arrived</b> in your Constella account.</span>
+          <div className="c-note c-note-ok" role="status"><span><b>{formatUnits(BigInt(arrived), 6)} USDC arrived</b> in your Constella account.</span>
             <button className="c-btn c-btn-dark c-btn-sm" onClick={() => navigate("/")}>Put it in a basket</button></div>
         )}
         {act.error && <div className="c-note c-note-bad" role="alert">{act.error}</div>}
