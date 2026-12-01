@@ -15,7 +15,7 @@ by design) - on mainnet every account will be created with the fixed code.
 | # | Severity | Issue | Where | Done when |
 |---|---|---|---|---|
 | 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. |
-| 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | A maximum pause length (e.g. 7 days, then exits reopen) or exits allowed during a pause; red test first. |
+| 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | **Fixed in code 1 Dec 2026 (D-T, d10f575):** a pause ends by itself after 7 days and no new pause for 7 days after any pause ends. **Rolling out:** proposed on testnet (factory + shared basket, wasm b890b263…); activate after 2026-12-03 09:58 UTC with `python testnet/vault_wasm.py activate`. Closes when active. |
 
 Also noted (not bugs, product gaps):
 - Keeper plans are all-or-nothing: one leg the market cannot take (e.g. a thin EURC pool) also blocks legs that need no
