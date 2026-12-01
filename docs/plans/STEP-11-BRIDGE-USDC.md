@@ -70,3 +70,11 @@ Live on testnet, both proofs PASS:
 - browser (`npm run e2e:bridge`, injected test wallet, hosted app): sign in -> connect -> bring 1 USDC -> "arrived".
 Circle's fee API allows browser calls (CORS *). Next options: auto-deposit on arrival; Ethereum Sepolia proof; mainnet
 addresses (Circle's mainnet forwarder) when mainnet launches.
+
+## 11.6 Bring straight into a basket - done 1 Dec 2026
+Pick the basket on /bring (or "Bring USDC into this basket" on a basket's page). On arrival the app deposits exactly
+the amount that arrived, with one passkey confirmation. A transfer in flight is kept in the browser; reopening /bring
+finishes the mint and the deposit. Proven on the hosted app twice (once with a reload mid-transfer). A new account's
+first deposit costs ~0.114 XLM of storage rent, so the relayer's deposit/redeem cap is 0.3 XLM.
+Not yet: a zero-tap deposit (needs the deposit signed before the USDC exists; Stellar cannot simulate it without the
+balance) - later, with a pre-built authorization.
