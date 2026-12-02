@@ -48,7 +48,7 @@ async function signedIn(page) {
   await page.goto(APP); await page.waitForSelector('[data-way="signin"]');
   await virtualPasskey(page, privateKey);
   await page.click('[data-way="signin"]');
-  await page.waitForSelector(".c-who", { timeout: 120000 });
+  await page.waitForSelector(".c-top", { timeout: 120000 });
   // First run shows the onboarding cards; tests that are not about it skip them.
   const skip = await page.waitForSelector('[data-act="skip-onboarding"]', { timeout: 5000 }).catch(() => null);
   if (skip && !process.env.KEEP_ONBOARDING) await skip.click();

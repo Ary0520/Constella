@@ -16,13 +16,13 @@ const { APP, launch, signedIn, text } = require("./lib.cjs");
   await page.click('[data-act="faucet"]'); await settle("FAUCET");
   for (let i = 0; i < 30; i++) {   // the faucet pays asynchronously
     await page.reload(); await page.waitForSelector('[data-pos]', { timeout: 60000 });
-    if (!(await text(page, ".c-kvs")).includes("Your USDC$0.00")) break;
+    if ((await text(page, "[data-usdc]")) !== "You have $0.00") break;
     await page.waitForTimeout(4000);
   }
   await page.fill("#dep", "10"); await page.click('[data-act="deposit"]'); await settle("DEPOSIT");
   await page.waitForFunction(() => !/^\$0\.00$/.test(document.querySelector("[data-pos]").textContent.trim()), null, { timeout: 60000 });
   console.log("POSITION AFTER DEPOSIT:", await text(page, "[data-pos]"));
-  await page.click('[data-act="redeem-all"]'); await page.click('[data-act="redeem"]'); await settle("REDEEM");
+  await page.click('[data-tab="withdraw"]'); await page.click('[data-act="redeem-all"]'); await page.click('[data-act="redeem"]'); await settle("REDEEM");
   await page.waitForFunction(() => /^\$0\.00$/.test(document.querySelector("[data-pos]").textContent.trim()), null, { timeout: 60000 });
   if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   console.log("VAULT PASS: deposit + redeem with a passkey, zero XLM"); await b.close();
