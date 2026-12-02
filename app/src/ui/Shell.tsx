@@ -5,6 +5,7 @@ import { loadProfile } from "../core/profile";
 import { navigate, type RouteName } from "../router";
 import { useSession } from "../session";
 import { Icon, Logo, short } from "./kit";
+import { useLoading } from "./hooks";
 
 const NAV: { to: string; name: RouteName; label: string; icon: string }[] = [
   { to: "/", name: "home", label: "Home", icon: "home" },
@@ -29,8 +30,10 @@ export function Shell({ route, children }: { route: RouteName; children: ReactNo
   const address = identity?.kind === "passkey" ? identity.account.address : identity?.signer.address ?? "";
   const name = loadProfile(address)?.name?.trim();
   const current = (n: RouteName) => n === route || (n === "home" && route === "vault");
+  const busy = useLoading();
   return (
     <div className="c-shell v2">
+      <div className={`c-loadline${busy ? " on" : ""}`} role="progressbar" aria-label="Loading" aria-hidden={!busy} />
       <aside className="c-rail2">
         <a href="/" className="c-rail-logo" aria-label="Constella home" onClick={(e) => { e.preventDefault(); navigate("/"); }}><Logo label={false} /></a>
         <nav className="c-rail-group" aria-label="Main">
