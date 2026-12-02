@@ -7,7 +7,7 @@ import { capacityRows, ltvText, readPassport } from "../core/passport";
 import { useSession } from "../session";
 import { useAsync } from "../ui/hooks";
 import { Badge } from "../ui/kit";
-import { Beads, Status } from "../ui/v2";
+import { Beads, Skel, Status } from "../ui/v2";
 import { Page } from "../ui/Shell";
 import { userAddress } from "./Portfolio";
 
@@ -82,7 +82,12 @@ export function Passport() {
         <p>Borrow against a basket without selling it. Lenders read one conservative price, how fast it turns into cash, and a recommended loan-to-value, all from the chain.</p>
       </header>
       {q.error && <div className="c-note c-note-bad">Could not read the network: {q.error}</div>}
-      {!q.data && !q.error && <div className="c-skel" />}
+      {!q.data && !q.error && (
+        <section className="c-pp" aria-busy="true">
+          <div className="c-pp-main"><Skel w="55%" h={20} /><Skel w={120} h={13} /><Skel w={180} h={80} r={16} /><Skel w="70%" h={13} /></div>
+          <div className="c-pp-cap">{[0, 1, 2, 3].map((i) => <div key={i} style={{ display: "grid", gap: 6 }}><Skel w="40%" h={13} /><Skel h={14} r={5} /></div>)}</div>
+        </section>
+      )}
       {(q.data ?? []).map((b) => {
         const rows = capacityRows(b.p.capacity);
         return (

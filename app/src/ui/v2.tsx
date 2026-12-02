@@ -1,3 +1,4 @@
+import type React from "react";
 /** v2 design components (REDESIGN-BRIEF): bead meter, coin card, odometer number. */
 import type { ReactNode } from "react";
 import { Logo } from "./kit";
@@ -56,4 +57,20 @@ export function MixBeads({ parts, cells = 40, label }: { parts: { weight: number
 /** Coloured status dot + words. */
 export function Status({ kind, children }: { kind: "ok" | "busy" | "warn" | "off"; children: ReactNode }) {
   return <span className={`c-status ${kind}`}><i />{children}</span>;
+}
+
+/** A shimmering placeholder shaped like the content that is coming. */
+export function Skel({ w = "100%", h = 16, r = 10, style }: { w?: number | string; h?: number | string; r?: number; style?: React.CSSProperties }) {
+  return <span className="c-sk" aria-hidden="true" style={{ width: w, height: h, borderRadius: r, ...style }} />;
+}
+
+/** A basket card while it loads. */
+export function SkelCard() {
+  return (
+    <div className="c-bcard c-sk-card" aria-hidden="true">
+      <div className="c-bcard-top"><div style={{ display: "grid", gap: 8, flex: 1 }}><Skel w="60%" h={20} /><Skel w="35%" h={13} /></div><Skel w={38} h={38} r={19} /></div>
+      <div style={{ display: "grid", gap: 8 }}><Skel w={90} h={12} /><Skel w={150} h={40} /></div>
+      <Skel h={14} r={5} /><Skel w="55%" h={12} />
+    </div>
+  );
 }

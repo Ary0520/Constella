@@ -10,7 +10,7 @@ import { navigate } from "../router";
 import { useSession } from "../session";
 import { useAction, useAsync } from "../ui/hooks";
 import { Badge, Icon } from "../ui/kit";
-import { Odo, Status } from "../ui/v2";
+import { Odo, Skel, Status } from "../ui/v2";
 import { basketStatus, userAddress } from "./Portfolio";
 
 const usd = (u: bigint) => "$" + formatUnits(u);
@@ -68,14 +68,25 @@ export function Vault({ id }: { id: string }) {
       <header className="c-vhead c-rise">
         <button className="c-back" onClick={() => navigate("/")}>← Home</button>
         <div className="c-vtitle">
-          <h1>{v?.name ?? "Basket"}</h1>
+          <h1>{v?.name ?? <Skel w={420} h={44} r={12} style={{ maxWidth: "80vw" }} />}</h1>
           {v && <span className="c-symchip">{v.symbol}</span>}
           {st && <Status kind={st.kind}>{st.text}</Status>}
         </div>
         <span className="addr">{id}</span>
       </header>
       {q.error && <div className="c-note c-note-bad">Could not read this basket: {q.error}</div>}
-      {!d && !q.error && <div className="c-skel" />}
+      {!d && !q.error && (
+        <div className="c-vgrid" aria-busy="true">
+          <div className="c-vmain">
+            <section className="c-stats c-vstats">{[0, 1, 2].map((i) => (
+              <div key={i} className="c-stat2"><Skel w={100} h={13} /><Skel w="75%" h={42} r={12} /><Skel w={80} h={12} /></div>))}</section>
+            <Skel h={46} r={23} />
+            <section className="c-holdings">{[0, 1].map((i) => (
+              <div key={i} className="c-hold"><div className="c-hold-top"><div style={{ display: "grid", gap: 6, flex: 1 }}><Skel w="45%" h={16} /><Skel w={70} h={12} /></div><Skel w={90} h={32} /></div><Skel h={14} r={5} /></div>))}</section>
+          </div>
+          <aside className="c-move"><Skel h={46} r={23} /><Skel h={110} r={20} /><Skel w="60%" h={12} /><Skel h={52} r={26} /></aside>
+        </div>
+      )}
       {d && v && (
         <div className="c-vgrid">
           <div className="c-vmain">

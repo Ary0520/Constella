@@ -10,7 +10,7 @@ import { loadProfile } from "../core/profile";
 import { navigate } from "../router";
 import { useAsync } from "../ui/hooks";
 import { Icon } from "../ui/kit";
-import { Beads, MixBeads, Odo, Status } from "../ui/v2";
+import { Beads, MixBeads, Odo, Skel, SkelCard, Status } from "../ui/v2";
 
 export function userAddress(id: ReturnType<typeof useSession>["identity"]): string {
   return id?.kind === "passkey" ? id.account.address : id?.signer.address ?? "";
@@ -63,19 +63,19 @@ export function Portfolio() {
         <div className="c-stats c-rise">
           <div className="c-stat2">
             <span>In your baskets</span>
-            <b className="num" data-total>{q.data ? <Odo text={usd(total)} /> : "…"}</b>
+            <b className="num" data-total>{q.data ? <Odo text={usd(total)} /> : <Skel w="70%" h={48} r={12} />}</b>
             <Beads value={Number(total)} max={Number(all) || 1} cells={24} small label="Share of your money in baskets" />
-            <small>{all > 0n ? `${Math.round((Number(total) / Number(all)) * 100)}% of your money is working by your rules` : "Nothing deposited yet"}</small>
+            <small>{!q.data ? "Reading the network…" : all > 0n ? `${Math.round((Number(total) / Number(all)) * 100)}% of your money is working by your rules` : "Nothing deposited yet"}</small>
           </div>
           <div className="c-stat2">
             <span>Ready to invest</span>
-            <b className="num">{q.data ? <Odo text={usd(usdc)} /> : "…"}</b>
+            <b className="num">{q.data ? <Odo text={usd(usdc)} /> : <Skel w="70%" h={48} r={12} />}</b>
             <Beads value={Number(usdc)} max={Number(all) || 1} cells={24} small label="Share of your money not in a basket" />
             <small>USDC in your account</small>
           </div>
           <div className="c-stat2">
             <span>Baskets you hold</span>
-            <b className="num">{q.data ? <Odo text={String(mine)} /> : "…"}</b>
+            <b className="num">{q.data ? <Odo text={String(mine)} /> : <Skel w="30%" h={48} r={12} />}</b>
             <Beads value={mine} max={Math.max(q.data?.rows.length ?? 1, 1)} cells={Math.max(q.data?.rows.length ?? 1, 1)} small label="Baskets you hold" />
             <small>{q.data ? `of ${q.data.rows.length} you can use` : ""}</small>
           </div>
@@ -104,7 +104,12 @@ export function Portfolio() {
         <div className="c-note c-note-bad">Could not read the network: {q.error}
           <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Retry</button></div>
       )}
-      {!q.data && !q.error && <div className="c-grid c-grid-2"><div className="c-skel" /><div className="c-skel" /></div>}
+      {!q.data && !q.error && (
+        <>
+          <div className="c-section-row"><h2>Your baskets</h2><Skel w={60} h={12} /></div>
+          <div className="c-grid c-grid-2"><SkelCard /><SkelCard /></div>
+        </>
+      )}
       {q.data && (
         <>
           <div className="c-section-row"><h2>Your baskets</h2><span className="muted small">{q.data.rows.length} total</span></div>
