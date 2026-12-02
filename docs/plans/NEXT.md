@@ -31,6 +31,8 @@ every thesis becomes the same basket, and a drafted policy cannot become the use
 | 11 | ✅ DONE 1 Dec: Bring USDC from another chain (Circle CCTP V2; STEP-11-BRIDGE-USDC.md) - live on testnet, 1 USDC Base Sepolia -> passkey account in 30 s, script + browser proofs pass | Users with USDC elsewhere stay in the product | 1 USDC from Base Sepolia lands in a passkey account via the app |
 | 12 | ✅ DONE 1 Dec: Trust kit (STEP-12-TRUST-KIT.md) - public facts page + /facts.json, backing check per basket, admin powers stated exactly, honest FAQ | Market scan: trust is what treasuries need before depositing | Every contract, rule and power checkable by anyone |
 | 13 | 🟡 1 Dec: Collateral Passport go-to-market - per-basket Passport in the app (risk sheet LTV, exit capacity, lender feed, listing status) + copyable lender listing kit, all read from chain. Next: pitch Templar + Blend with the kit; borrowing waits on the Blend backstop (BLND); compliant liquidation route before gated assets (Ascend-style) | The headline metric (share of AUM used as collateral) | A lender lists a Constella basket |
+| 14 | 🟡 2 Dec: App redesign (docs/design/REDESIGN-BRIEF.md): Stella real chat + onboarding + v2 home/basket/passport live; sign-in, bridge journey, account/assets/facts in progress | Instawards showcase | Every screen in the v2 system, all browser flows pass |
+| 15 | ⏸ PARKED 2 Dec: Stella Research (docs/plans/STELLA-RESEARCH.md) - agentic research that ends in a basket. Resume after step 14 with a DEEP RESEARCH pass first | Owner: grows use cases and users, interconnected with baskets | Phase 1: Stella answers with cited live data |
 
 ## Mainnet track (after the above)
 External audit; multisig admin (threshold policy) + KMS keys; SEP-57 gated share class + KYC reuse
