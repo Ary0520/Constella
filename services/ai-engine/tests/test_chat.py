@@ -142,3 +142,48 @@ def test_the_chat_budget_resets_each_day():
         g.guard().admit(0.02, None)
     g.today = lambda: "2026-12-03"
     g.guard().admit(0.02, None)  # a new day, a fresh budget
+
+
+class Flaky:
+    """Fails the first call (an OpenRouter hiccup), then answers."""
+    def __init__(self, out):
+        self.out, self.calls = out, 0
+
+    def chat_json(self, system, user, name, schema):
+        self.calls += 1
+        if self.calls == 1:
+            raise LLMError("OpenRouter HTTP 502: upstream")
+        return self.out
+
+
+def test_one_hiccup_is_retried_not_shown_to_the_user():
+    """Live 2 Dec 08:14 UTC: one LLMError mid-conversation dropped Stella into fallback."""
+    f = Flaky({"reply": "Got it.", "quick_replies": [], "ready": False, "thesis": ""})
+    srv, base = _serve(Engine(fixture_registry, chat_factory=lambda: f))
+    try:
+        s, out, _ = call(base, "/chat", {"messages": MSGS})
+        assert s == 200 and out["reply"] == "Got it." and f.calls == 2
+    finally:
+        srv.shutdown()
+
+
+def test_budget_is_never_retried():
+    class Over:
+        calls = 0
+        def chat_json(self, *a):
+            Over.calls += 1
+            raise BudgetExceeded("over")
+    srv, base = _serve(Engine(fixture_registry, chat_factory=lambda: Over()))
+    try:
+        assert call(base, "/chat", {"messages": MSGS})[0] == 503 and Over.calls == 1
+    finally:
+        srv.shutdown()
+
+
+def test_the_failure_reason_is_logged_without_secrets(capsys):
+    class Down:
+        def chat_json(self, *a):
+            raise LLMError("OpenRouter HTTP 500: boom")
+    Engine(fixture_registry, chat_factory=lambda: Down()).chat({"messages": MSGS})
+    err = capsys.readouterr().err
+    assert "OpenRouter HTTP 500: boom" in err and "Bearer" not in err
