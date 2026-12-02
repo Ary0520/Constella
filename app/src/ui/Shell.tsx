@@ -62,8 +62,8 @@ export function Shell({ route, children }: { route: RouteName; children: ReactNo
 
 export function Page({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="c-page">
-      <header className="c-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{actions}</header>
+    <div className="c-page v2">
+      <header className="c-hello c-head2 c-rise"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{actions}</header>
       {children}
     </div>
   );
