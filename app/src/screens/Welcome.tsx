@@ -1,17 +1,43 @@
 /** Signed out: the three ways in (step 10.2). Passkeys need no seed phrase and
  * no XLM (the relayer pays); a Stellar wallet signs and pays its own fees. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { browserStore, createAccount, finishSetup, signIn } from "../core/accounts";
 import { finishRecovery, recoveryState, startRecovery } from "../core/security";
 import { connectWallet } from "../core/wallet";
 import { useSession } from "../session";
-import { Badge, Icon, Logo } from "../ui/kit";
+import { Icon, Logo } from "../ui/kit";
 
 export function friendly(e: any): string {
   const m = String(e?.message ?? e);
   if (/NotAllowedError|timed out|not allowed/i.test(m)) return "The passkey prompt was closed or timed out. Nothing was created. Try again when you are ready.";
   if (/RATE_LIMITED/.test(m)) return "Too many new accounts from this network today. Try again tomorrow, or connect a Stellar wallet.";
   return m.replace(/^Error:\s*/, "");
+}
+
+/** A looping glimpse of the product: words -> Stella -> rules -> engraved basket. */
+function Preview() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setStep(6); return; }
+    const t = setInterval(() => setStep((s) => (s + 1) % 8), 1500);
+    return () => clearInterval(t);
+  }, []);
+  const show = (n: number) => (step >= n ? " in" : "");
+  return (
+    <div className="c-preview" aria-hidden="true">
+      <div className={`c-pv-msg me${show(1)}`}>Keep 18 months of runway safe, a fifth in euros.</div>
+      <div className={`c-pv-msg stella${show(2)}`}><span className="c-orb" style={{ width: 22, height: 22 }} />Got it. How much should always be available instantly?</div>
+      <div className={`c-pv-msg me${show(3)}`}>At least 10%</div>
+      <div className="c-pv-rules">
+        <span className={`c-pv-chip${show(4)}`}>Instant cash ≥ 10% ✓</span>
+        <span className={`c-pv-chip${show(5)}`}>Per asset ≤ 40% ✓</span>
+      </div>
+      <div className={`c-pv-coin${show(6)}`}>
+        <div><small>Your basket</small><b>Runway · engraved</b></div>
+        <span className="c-pv-seal"><Logo label={false} /></span>
+      </div>
+    </div>
+  );
 }
 
 export function Welcome() {
@@ -39,14 +65,20 @@ export function Welcome() {
   ];
 
   return (
-    <main className="c-welcome">
-      <div className="c-sky">
-        <div className="top"><Logo /><Badge kind="net">Stellar testnet</Badge></div>
-        <section>
-          <h1>Your thesis.<br />One token.</h1>
-          <p className="lead">Say what your money is for. Constella turns it into a rule-bound basket of Stellar's
-            tokenized real-world assets: one token you hold, redeem any time, and use as collateral.</p>
-        </section>
+    <main className="c-welcome2">
+      <section className="c-w-left">
+        <div className="c-w-top"><Logo /><span className="c-netchip"><i />Stellar testnet</span></div>
+        <div className="c-w-copy">
+          <h1>Say what your money is for.<br /><span>Stella</span> builds the basket.</h1>
+          <p>Constella turns your words into a basket of Stellar's tokenized real-world assets, with rules you sign once
+            and code enforces. One token you hold, redeem any time, and borrow against.</p>
+        </div>
+        <Preview />
+      </section>
+      <section className="c-w-right">
+        <div className="c-w-panel">
+          <h2>Get started</h2>
+          <p className="muted small">No seed phrase. No fees with a passkey.</p>
         <section className="c-ways" aria-label="Ways to sign in">
           {pending && (
             <div className="c-note">
@@ -97,7 +129,8 @@ export function Welcome() {
           {err && <div className="c-note c-note-bad" role="alert">{err}</div>}
           <a href="/facts" className="small muted" style={{ alignSelf: "center" }} data-way="facts">Facts you can check: every contract, rule and admin power</a>
         </section>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }
