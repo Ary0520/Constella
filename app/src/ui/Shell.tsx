@@ -1,20 +1,25 @@
-/** Signed-in frame: left rail on desktop, bottom tabs on phones. */
+/** Signed-in frame (redesign, 2 Dec): a slim icon rail, a top bar with where you
+ * are, an always-visible "Ask Stella", the network; bottom tabs on phones. */
 import type { ReactNode } from "react";
+import { loadProfile } from "../core/profile";
 import { navigate, type RouteName } from "../router";
 import { useSession } from "../session";
-import { Badge, Icon, Logo, short } from "./kit";
+import { Icon, Logo, short } from "./kit";
 
 const NAV: { to: string; name: RouteName; label: string; icon: string }[] = [
-  { to: "/", name: "home", label: "Portfolio", icon: "home" },
-  { to: "/new", name: "new", label: "New basket", icon: "new" },
-  { to: "/assets", name: "assets", label: "Assets", icon: "assets" },
+  { to: "/", name: "home", label: "Home", icon: "home" },
+  { to: "/new", name: "new", label: "Stella", icon: "spark" },
   { to: "/passport", name: "passport", label: "Collateral Passport", icon: "passport" },
-  { to: "/account", name: "account", label: "Account", icon: "account" },
+  { to: "/bring", name: "bring", label: "Bring USDC", icon: "bridge" },
+  { to: "/assets", name: "assets", label: "Assets", icon: "assets" },
+  { to: "/facts", name: "facts", label: "Facts you can check", icon: "facts" },
 ];
+const TITLES: Partial<Record<RouteName, string>> = { home: "Home", new: "Stella", vault: "Basket", passport: "Collateral Passport", bring: "Bring USDC",
+  assets: "Assets", facts: "Facts", account: "Account" };
 
-function Link({ to, current, children }: { to: string; current: boolean; children: ReactNode }) {
+function Link({ to, current, children, label, className }: { to: string; current: boolean; children: ReactNode; label?: string; className?: string }) {
   return (
-    <a href={to} aria-current={current ? "page" : undefined}
+    <a href={to} aria-current={current ? "page" : undefined} aria-label={label} data-tip={label} className={className}
        onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate(to); }}>{children}</a>
   );
 }
@@ -22,30 +27,31 @@ function Link({ to, current, children }: { to: string; current: boolean; childre
 export function Shell({ route, children }: { route: RouteName; children: ReactNode }) {
   const { identity } = useSession();
   const address = identity?.kind === "passkey" ? identity.account.address : identity?.signer.address ?? "";
-  const label = identity?.kind === "wallet" ? "Stellar wallet" : "Passkey account";
+  const name = loadProfile(address)?.name?.trim();
   const current = (n: RouteName) => n === route || (n === "home" && route === "vault");
   return (
-    <div className="c-shell">
-      <aside className="c-rail">
-        <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}><Logo /></a>
-        <nav className="c-nav" aria-label="Main">
-          {NAV.map((n) => <Link key={n.to} to={n.to} current={current(n.name)}><Icon name={n.icon} />{n.label}</Link>)}
+    <div className="c-shell v2">
+      <aside className="c-rail2">
+        <a href="/" className="c-rail-logo" aria-label="Constella home" onClick={(e) => { e.preventDefault(); navigate("/"); }}><Logo label={false} /></a>
+        <nav className="c-rail-group" aria-label="Main">
+          {NAV.map((n) => <Link key={n.to} to={n.to} current={current(n.name)} label={n.label}><Icon name={n.icon} /></Link>)}
         </nav>
-        <div className="c-rail-foot">
-          <Link to="/facts" current={route === "facts"}><span className="small muted">Facts you can check</span></Link>
-          <Badge kind="net">Stellar testnet</Badge>
-          <Link to="/account" current={false}>
-            <span className="c-who"><span className="dot">{address.slice(0, 1)}</span>
-              <span className="meta"><b>{label}</b><span>{short(address, 6)}</span></span></span>
-          </Link>
-        </div>
+        <Link to="/account" current={route === "account"} label="Account" className="c-rail-me"><span>{(name || address).slice(0, 1).toUpperCase()}</span></Link>
       </aside>
-      <main className="c-main">
-        <div className="c-topbar"><Logo /><Badge kind="net">Testnet</Badge></div>
+      <main className="c-main v2">
+        <header className="c-top">
+          <div className="c-crumb"><span className="c-crumb-logo"><Logo /></span><span className="sep">/</span><b>{TITLES[route] ?? ""}</b></div>
+          <div className="c-top-right">
+            {route !== "new" && <button className="c-ask" onClick={() => navigate("/new")} data-act="ask-stella"><span className="c-orb" style={{ width: 20, height: 20 }} />Ask Stella</button>}
+            <span className="c-netchip"><i />Stellar testnet</span>
+            <Link to="/account" current={false} label="Account" className="c-top-me"><span>{(name || address).slice(0, 1).toUpperCase()}</span><em>{name || short(address, 4)}</em></Link>
+          </div>
+        </header>
         {children}
       </main>
       <nav className="c-tabs" aria-label="Main">
-        {NAV.map((n) => <Link key={n.to} to={n.to} current={current(n.name)}><Icon name={n.icon} />{n.label.split(" ")[0]}</Link>)}
+        {NAV.slice(0, 4).map((n) => <Link key={n.to} to={n.to} current={current(n.name)}><Icon name={n.icon} />{n.label.split(" ")[0]}</Link>)}
+        <Link to="/account" current={route === "account"}><Icon name="account" />Account</Link>
       </nav>
     </div>
   );

@@ -25,6 +25,10 @@ const PATHS: Record<string, ReactNode> = {
   wallet: <><rect x="3.5" y="6" width="17" height="13" rx="2.5" /><path d="M3.5 10h17M16 14.5h1.5" /><path d="M6 6l9-2.5 1 2.5" /></>,
   key: <><circle cx="8" cy="14" r="4" /><path d="M11 11l8-8M16 6l2 2M14 8l2 2" /></>,
   arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
+  out: <><path d="M8 16L16 8M9 8h7v7" /></>,
+  facts: <><path d="M6 4h9l3 3v13H6z" /><path d="M9 11h6M9 15h6" /></>,
+  bridge: <><path d="M3 15c3-5 15-5 18 0" /><path d="M3 15v4M21 15v4M9 12v7M15 12v7" /></>,
+  spark: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></>,
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS | string }) {
