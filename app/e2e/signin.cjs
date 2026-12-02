@@ -5,9 +5,9 @@ const { launch, signedIn, text } = require("./lib.cjs");
 (async () => {
   const { b, page, errs } = await launch();
   const account = await signedIn(page);
-  const who = await text(page, ".c-top-me");
+  const who = await text(page, ".c-top-me em");
   console.log("ACCOUNT:", account, "| SHOWN:", who);
-  if (!who.includes(account.slice(-6))) throw new Error(`shows ${who}, expected ${account}`);
+  if (!(who.includes(account.slice(-4)) && who.startsWith(account.slice(0, 4)))) throw new Error(`shows ${who}, expected ${account}`);
   await page.reload(); await page.waitForSelector(".c-top", { timeout: 60000 });
   if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   console.log("SIGN-IN PASS (also after reload)"); await b.close();
