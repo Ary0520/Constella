@@ -18,6 +18,14 @@ by design) - on mainnet every account will be created with the fixed code.
 | 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | **Fixed in code 1 Dec 2026 (D-T, d10f575):** a pause ends by itself after 7 days and no new pause for 7 days after any pause ends. **Rolling out:** proposed on testnet (factory + shared basket, wasm b890b263…); activate after 2026-12-03 09:58 UTC with `python testnet/vault_wasm.py activate`. Closes when active. |
 
 Also noted (not bugs, product gaps):
+- **2 Dec 2026, testnet incident:** Reflector's testnet feed stopped updating (every asset, ~17.7 h stale). Our oracle
+  needs both EURC sources, so the euro price fails closed: euro baskets show "unpriced", normal deposits/redemptions
+  of them halt, the frozen-price exit still works - working as designed, external cause. Our ECB feeder is healthy (it
+  stamps prices with the ECB publication time, once per business day). Same day the Soroswap USDC/EURC pool was
+  drained (~2,650 USDC in for ~220 EURC: price 133 USDC/EUR); the keeper refused to trade on it (off-oracle). We held
+  91 % of the pool: withdrew, arbitraged the rest back to the ECB rate, re-added with the owner's 120 EURC -> 153.5
+  USDC / 141.1 EURC at 1.0877. Follow-ups: a watchdog check on our own pool vs the oracle (alert when > 2 % apart);
+  a testnet price fallback policy is an owner decision (do not weaken the two-source rule silently).
 - Keeper plans are all-or-nothing: one leg the market cannot take (e.g. a thin EURC pool) also blocks legs that need no
   market (Blend supply). Seen 26 Nov on vault CBVTIMFS... (Blend 0 % for that reason). **Checked 1 Dec: not fixable in the
   keeper** - the vault's post-trade check requires EVERY holding to end inside its band, so a plan that skips the EURC
