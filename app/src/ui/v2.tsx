@@ -33,3 +33,27 @@ export function Coin({ children, title }: { children: ReactNode; title?: string 
     </div>
   );
 }
+
+/** One segmented bead bar showing a mix: each cell coloured by the part it belongs to. */
+export function MixBeads({ parts, cells = 40, label }: { parts: { weight: number; color: string }[]; cells?: number; label: string }) {
+  const total = parts.reduce((n, p) => n + Math.max(0, p.weight), 0);
+  const out: string[] = [];
+  if (total > 0) {
+    let acc = 0;
+    for (const p of parts) {
+      acc += Math.max(0, p.weight);
+      const upto = Math.round((acc / total) * cells);
+      while (out.length < upto) out.push(p.color);
+    }
+  }
+  return (
+    <div className="c-beads sm" role="img" aria-label={label}>
+      {Array.from({ length: cells }, (_, i) => <i key={i} style={out[i] ? { background: out[i], transitionDelay: `${i * 12}ms` } : undefined} />)}
+    </div>
+  );
+}
+
+/** Coloured status dot + words. */
+export function Status({ kind, children }: { kind: "ok" | "busy" | "warn" | "off"; children: ReactNode }) {
+  return <span className={`c-status ${kind}`}><i />{children}</span>;
+}
