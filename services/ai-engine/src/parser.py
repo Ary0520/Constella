@@ -122,7 +122,9 @@ def parse_thesis(
                 continue
             ctx_lower = cl[m.end():] + " " + cl[: m.start()]
             # Check for liquidity sleeve
-            if any(term in ctx_lower for term in ["liquidity", "instant liquidity", "cash", "reserve", "buffer"]):
+            # Everyday words count too (live 2 Dec 2026: "25% instant" was read as the 10% default).
+            if any(term in ctx_lower for term in ["liquidity", "instant liquidity", "cash", "reserve", "buffer", "instant",
+                                                  "right away", "accessible", "available any time", "available anytime", "take out"]):
                 if is_max and not is_min:
                     ambiguities.append(f"A maximum cash share ({_fmt(pct)}) is not supported; the cash sleeve is a minimum (liquidity floor). Kept the default floor.")
                     continue
