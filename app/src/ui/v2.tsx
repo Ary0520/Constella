@@ -1,0 +1,35 @@
+/** v2 design components (REDESIGN-BRIEF): bead meter, coin card, odometer number. */
+import type { ReactNode } from "react";
+import { Logo } from "./kit";
+
+/** Rounded cells that fill: `value` of `max`, optional warning cells. */
+export function Beads({ value, max = 100, cells = 28, warn = false, small = false, label }:
+  { value: number; max?: number; cells?: number; warn?: boolean; small?: boolean; label?: string }) {
+  const on = max > 0 ? Math.round((Math.max(0, Math.min(value, max)) / max) * cells) : 0;
+  return (
+    <div className={`c-beads${small ? " sm" : ""}`} role="img" aria-label={label ?? `${Math.round((value / (max || 1)) * 100)}%`}>
+      {Array.from({ length: cells }, (_, i) => <i key={i} className={i < on ? (warn ? "warn" : "on") : ""} style={{ transitionDelay: `${i * 18}ms` }} />)}
+    </div>
+  );
+}
+
+/** Characters roll in like an odometer (static text for screen readers). */
+export function Odo({ text }: { text: string }) {
+  return (
+    <span className="c-odo" aria-label={text}>
+      {Array.from(text).map((ch, i) => <span key={i + ch} aria-hidden="true" style={{ animationDelay: `${i * 35}ms` }}>{ch}</span>)}
+    </span>
+  );
+}
+
+/** The engraved basket coin: the one rich object per screen. */
+export function Coin({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <div className="c-coin">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+        <span className="small" style={{ fontWeight: 600 }}>{title ?? "Your basket"}</span><Logo label={false} />
+      </div>
+      {children}
+    </div>
+  );
+}

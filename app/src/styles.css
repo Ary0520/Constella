@@ -182,3 +182,61 @@ details summary { cursor: pointer }
 .c-rules > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-top: 1px solid var(--line) }
 .c-rules > div:first-child { border-top: 0 }
 @media (max-width: 900px) { .c-rules > div { grid-template-columns: 1fr; gap: 4px } }
+
+/* ============================================================================
+   v2 design layer (docs/design/REDESIGN-BRIEF.md): calm + in control.
+   White space, soft grey panels, very large light numbers, pill tabs, bead
+   meters, ONE rich object per screen (the engraved basket coin). Lavender/iris
+   is the only accent.
+   ========================================================================= */
+:root { --page: #FFFFFF; --panel: #F5F4F8; --panel-2: #EEEDF3; --bead: #E4E1F3; --bead-on: #6A5CE0; --bead-warn: #E7A33E;
+        --metal-1: #EDE9FB; --metal-2: #C9C0F0; --metal-3: #8E7FE0; --ease: cubic-bezier(.2, .8, .2, 1) }
+body { background: var(--page) }
+.c-card { box-shadow: none; background: var(--panel); border-radius: 26px }
+.c-card-flat { background: var(--page); border: 1px solid var(--line); border-radius: 22px }
+.c-head h1 { font-weight: 500; font-size: clamp(32px, 3.4vw, 48px); letter-spacing: -.045em }
+.c-stat b, .c-kv b.big { font-weight: 300; font-size: clamp(40px, 4.4vw, 64px); letter-spacing: -.05em; line-height: 1 }
+.c-rail { padding: 24px 14px 18px 18px }
+.c-nav { background: var(--panel); border-radius: 26px; padding: 8px; gap: 4px }
+.c-nav a { border-radius: 16px; padding: 11px 12px }
+.c-nav a[aria-current="page"] { background: var(--page); box-shadow: 0 1px 2px rgba(20,18,28,.06), 0 6px 18px rgba(20,18,28,.05); color: var(--iris) }
+.c-who { background: var(--panel); border: 0; border-radius: 20px }
+.c-btn-dark { background: var(--ink) }
+.c-btn-iris { background: var(--iris); color: #fff }
+
+/* pill tabs */
+.c-pills { display: inline-flex; gap: 4px; padding: 5px; background: var(--panel); border-radius: 999px }
+.c-pills button { border: 0; background: transparent; padding: 9px 18px; border-radius: 999px; cursor: pointer; color: var(--ink-2); font: inherit; font-size: 14.5px }
+.c-pills button[aria-selected="true"] { background: var(--ink); color: #fff }
+
+/* bead meter: rounded cells that fill */
+.c-beads { display: flex; gap: 4px; height: 26px }
+.c-beads i { flex: 1; border-radius: 6px; background: var(--bead); transition: background .5s var(--ease), transform .5s var(--ease) }
+.c-beads i.on { background: var(--bead-on) }
+.c-beads i.warn { background: var(--bead-warn) }
+.c-beads.sm { height: 14px; gap: 3px } .c-beads.sm i { border-radius: 4px }
+
+/* the engraved basket coin card - the one rich object */
+.c-coin { position: relative; overflow: hidden; border-radius: 28px; padding: 26px; color: var(--ink);
+  background: radial-gradient(120% 140% at 85% 0%, #FFFFFF 0%, var(--metal-1) 28%, var(--metal-2) 62%, var(--metal-3) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), inset 0 -40px 80px rgba(80,60,180,.18) }
+.c-coin::before { content: ""; position: absolute; inset: -40% -10% auto auto; width: 70%; height: 180%; transform: rotate(18deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: c-sheen 7s var(--ease) infinite }
+.c-coin::after { content: ""; position: absolute; right: -60px; bottom: -60px; width: 240px; height: 240px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.55); box-shadow: 0 0 0 18px rgba(255,255,255,.12), 0 0 0 19px rgba(255,255,255,.35) }
+@keyframes c-sheen { 0%, 70% { transform: translateX(-160%) rotate(18deg) } 100% { transform: translateX(260%) rotate(18deg) } }
+.c-coin > * { position: relative; z-index: 1 }
+
+/* odometer digits */
+.c-odo { display: inline-flex; overflow: hidden; vertical-align: bottom }
+.c-odo span { display: inline-block; animation: c-roll .9s var(--ease) both }
+@keyframes c-roll { from { transform: translateY(70%); opacity: 0 } to { transform: none; opacity: 1 } }
+
+/* quick-action chips row */
+.c-actions { display: flex; flex-wrap: wrap; gap: 10px }
+.c-actions button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: var(--panel); border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 14.5px; cursor: pointer; transition: transform .25s var(--ease), background .2s }
+.c-actions button:hover { transform: translateY(-1px); background: var(--panel-2) }
+
+/* gentle entrance */
+.c-rise { animation: c-rise .6s var(--ease) both }
+@keyframes c-rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
