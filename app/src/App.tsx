@@ -9,7 +9,9 @@ import { Logo } from "./ui/kit";
 import { Portfolio } from "./screens/Portfolio";
 import { Vault } from "./screens/Vault";
 import { Stella } from "./screens/Stella";
-import { needsOnboarding, Onboarding } from "./screens/Onboarding";
+import { Onboarding } from "./screens/Onboarding";
+import { loadProfile } from "./core/profile";
+import { userAddress } from "./screens/Portfolio";
 import { useState } from "react";
 import { Bring } from "./screens/Bring";
 import { Facts } from "./screens/Facts";
@@ -17,7 +19,10 @@ import { Facts } from "./screens/Facts";
 function Screens() {
   const route = useRoute();
   const { identity } = useSession();
-  const [onboard, setOnboard] = useState(needsOnboarding);
+  // A new account (no profile on this device) gets the onboarding questions + Stella preparation.
+  const [dismissed, setDismissed] = useState(false);
+  const onboard = !!identity && !dismissed && !loadProfile(userAddress(identity));
+  const setOnboard = (v: boolean) => setDismissed(!v);
   const intent = linkIntent(location.search);
   if (intent) return <Invitation intent={intent} />;
   if (!identity && route.name === "facts") {
