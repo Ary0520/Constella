@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createBasket, draftThesis } from "../core/basket";
 import { assetName } from "../core/labels";
 import { loadProfile, stellaOpening, type Profile } from "../core/profile";
-import { plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
+import { BUILD_REQUEST, buildStage, fallbackThesis, plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
 import { navigate } from "../router";
 import { useSession } from "../session";
 import { Logo } from "../ui/kit";
@@ -18,7 +18,6 @@ import { userAddress } from "./Portfolio";
 type Msg = { who: "stella" | "me"; body: ReactNode; key: string; card?: boolean };
 type Action = { label: string; act: () => void; primary?: boolean };
 
-const STAGES = ["Reading what you said", "Checking which assets you can hold", "Building the basket", "Stress-testing it", "Explaining every choice"];
 const hours = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 24 ? "a day" : h >= 1 ? `${Math.round(h)} hours` : "under an hour");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const STARTERS: Record<string, string[]> = {
@@ -75,8 +74,8 @@ export function Stella() {
     if (!turn) {
       // Chat unavailable: the engine reads the user's own words (rule-based), nothing is guessed.
       if (!draft.current) {
-        await say(<>I can't chat right now, so I'll read your words directly and build from them.</>, null, { pause: 200 });
-        return build(t);
+        await say(<>I'm having trouble thinking right now, so I'll build from everything you've told me. You'll still confirm every rule.</>, null, { pause: 200 });
+        return build(fallbackThesis(transcript.current));
       }
       await say(<>I can't chat right now. You can confirm the rules as they are, or start over.</>, null);
       return resumeRules();
@@ -85,15 +84,15 @@ export function Stella() {
     if (turn.ready && turn.thesis) return build(turn.thesis);
     setSuggest(turn.quick_replies);
     if (draft.current) resumeRules();
-    else if (transcript.current.filter((m) => m.role === "user").length >= 2) setActions([{ label: "Build it with what I've said", act: () => send("Please build it now with what you know.") }]);
+    else if (transcript.current.filter((m) => m.role === "user").length >= 2) setActions([{ label: "Build it with what I've said", act: () => send(BUILD_REQUEST) }]);
   };
 
   const build = async (sentence: string) => {
     thesis.current = sentence;
     setRules([]); setWeights(null); pendingRule.current = null;
-    let i = 0;
-    setBusy(STAGES[0]);
-    const tick = setInterval(() => { i = Math.min(i + 1, STAGES.length - 1); setBusy(STAGES[i]); }, 1300);
+    const t0 = Date.now();
+    setBusy(buildStage(0));
+    const tick = setInterval(() => setBusy(buildStage((Date.now() - t0) / 1000)), 1000);
     try {
       draft.current = await draftThesis(cfg, sentence, me, { jurisdiction: profile.current?.country ?? "DE" });
     } catch (e: any) {

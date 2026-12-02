@@ -65,3 +65,19 @@ export async function stellaTurn(cfg: { services: { thesis_api: string } }, mess
     return typeof out?.reply === "string" ? out : null;
   } catch { return null; }
 }
+
+export const BUILD_REQUEST = "Please build it now with what you know.";
+
+/** Chat is down: give the engine's reader everything the user said (their words only, in order). */
+export function fallbackThesis(transcript: ChatMsg[]): string {
+  const said = transcript.filter((m) => m.role === "user" && m.text.trim() !== BUILD_REQUEST).map((m) => m.text.trim().replace(/[.\s]+$/, ""));
+  return (said.join(". ") + ".").slice(0, 4000);
+}
+
+const STAGES = ["Reading what you said", "Checking which assets you can hold", "Building the basket", "Stress-testing it",
+  "Explaining every choice", "Double-checking the numbers"];
+/** Progress text for a build that has run `seconds` (a stage every 1.3 s, then an honest running clock). */
+export function buildStage(seconds: number): string {
+  const i = Math.floor(seconds / 1.3);
+  return i < STAGES.length ? STAGES[i] : `Still working, almost there (${Math.round(seconds)} s)`;
+}
