@@ -550,3 +550,6 @@ body { background: var(--page) }
 .c-pp-row > div { display: flex; justify-content: space-between; font-size: 14px } .c-pp-row b { font-weight: 500 }
 @media (max-width: 1000px) { .c-pp { grid-template-columns: 1fr } .c-pp-kv { grid-template-columns: 1fr 1fr } }
 .c-hero .c-stats { align-items: center }
+.c-pills button { white-space: nowrap }
+@media (max-width: 900px) { .c-pills:not(.full) { display: flex; overflow-x: auto; scrollbar-width: none; max-width: 100% } .c-pills::-webkit-scrollbar { display: none }
+  .c-vstats .c-stat2 { padding: 14px 18px } }
