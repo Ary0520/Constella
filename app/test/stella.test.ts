@@ -42,3 +42,23 @@ describe("plain-language reasons per asset (no engine jargon)", () => {
     for (const a of ["USDC", "EURC", "BLEND_USDC_SUPPLY"]) expect(plainReason(a)).not.toMatch(/num[eé]raire|Tier-|sleeve/i);
   });
 });
+
+describe("chat client", () => {
+  it("sends the transcript, profile and current basket; returns Stella's turn", async () => {
+    const { stellaTurn } = await import("../src/core/stella");
+    let sent: any = null;
+    (globalThis as any).fetch = async (url: string, init: any) => { sent = { url, body: JSON.parse(init.body) };
+      return { ok: true, status: 200, json: async () => ({ reply: "Hi", quick_replies: ["A"], ready: false, thesis: null, source: "llm" }) }; };
+    const out = await stellaTurn({ services: { thesis_api: "https://x/api" } } as any, [{ role: "user", text: "hello" }], { name: "A" } as any, null);
+    expect(sent.url).toBe("https://x/api/chat");
+    expect(sent.body.messages).toEqual([{ role: "user", text: "hello" }]);
+    expect(out?.reply).toBe("Hi");
+  });
+  it("returns null when chat is unavailable so the app reads the words directly", async () => {
+    const { stellaTurn } = await import("../src/core/stella");
+    (globalThis as any).fetch = async () => ({ ok: false, status: 503, json: async () => ({ error: "CHAT_UNAVAILABLE" }) });
+    expect(await stellaTurn({ services: { thesis_api: "https://x/api" } } as any, [{ role: "user", text: "hello" }], null, null)).toBeNull();
+    (globalThis as any).fetch = async () => { throw new TypeError("network"); };
+    expect(await stellaTurn({ services: { thesis_api: "https://x/api" } } as any, [{ role: "user", text: "hello" }], null, null)).toBeNull();
+  });
+});

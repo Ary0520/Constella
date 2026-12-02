@@ -46,3 +46,22 @@ const REASONS: Record<string, string> = {
   BLEND_USDC_SUPPLY: "Dollars lent out to earn a little interest. Getting them back can take up to a day. (On testnet nobody borrows, so this earns 0% for now.)",
 };
 export const plainReason = (assetId: string) => REASONS[assetId] ?? "An asset from Constella's approved list.";
+
+// ---------------------------------------------------------------- chat (POST /chat)
+export interface ChatMsg { role: "user" | "stella"; text: string }
+export interface StellaTurn { reply: string; quick_replies: string[]; ready: boolean; thesis: string | null; source: string }
+
+/** One Stella turn from the engine. null = chat unavailable (model off, budget used, offline):
+ * the app then sends the user's own words straight to the engine's rule-based reader. */
+export async function stellaTurn(cfg: { services: { thesis_api: string } }, messages: ChatMsg[], profile: unknown,
+                                 context: { thesis: string; rules: string[] } | null): Promise<StellaTurn | null> {
+  try {
+    const r = await fetch(cfg.services.thesis_api + "/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: messages.slice(-40), profile, ...(context ? { context } : {}) }),
+    });
+    if (!r.ok) return null;
+    const out = await r.json();
+    return typeof out?.reply === "string" ? out : null;
+  } catch { return null; }
+}
