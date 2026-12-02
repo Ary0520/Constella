@@ -306,3 +306,98 @@ body { background: var(--page) }
 .c-onboard-card p { font-size: 17px }
 .c-onboard-art { height: 180px; border-radius: 28px; display: grid; place-items: center; overflow: hidden }
 .c-dots { display: flex; gap: 6px } .c-dots i { width: 22px; height: 6px; border-radius: 6px; background: var(--bead) } .c-dots i.on { background: var(--iris) }
+
+/* ---------- Stella v2: a real chat (owner, 2 Dec) */
+.c-orb { display: inline-block; flex: none; border-radius: 50%; position: relative;
+  background: radial-gradient(circle at 32% 28%, #FFFFFF 0%, #D9D1FB 22%, #8E7FE0 58%, #4B3DB8 100%);
+  box-shadow: 0 0 0 3px rgba(106, 92, 224, .10), 0 6px 18px rgba(75, 61, 184, .35) }
+.c-orb::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid rgba(106, 92, 224, .25); animation: c-halo 3.2s ease-in-out infinite }
+@keyframes c-halo { 50% { transform: scale(1.12); opacity: .2 } }
+.c-orb-gap { width: 28px; flex: none }
+.c-chatpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 1180px; margin: -8px auto 0; height: calc(100dvh - 40px) }
+.c-chatpage.has-basket { grid-template-columns: minmax(0, 1fr) 340px }
+.c-chatcol { display: flex; flex-direction: column; min-height: 0; max-width: 780px; width: 100%; margin: 0 auto }
+.c-chathead { display: flex; align-items: center; gap: 14px; padding: 6px 4px 16px; border-bottom: 1px solid var(--line) }
+.c-chathead div { display: flex; flex-direction: column; gap: 1px }
+.c-chathead b { font-size: 17px; font-weight: 600 }
+.c-chathead small { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px }
+.c-live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); display: inline-block }
+.c-thread2 { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 22px 4px 18px; scroll-behavior: smooth }
+.c-row2 { display: flex; align-items: flex-end; gap: 10px }
+.c-row2.me { justify-content: flex-end }
+.c-bubble { max-width: min(560px, 82%); padding: 12px 16px; border-radius: 22px; font-size: 15.5px; line-height: 1.55 }
+.c-bubble.stella { background: var(--panel); color: var(--ink); border-bottom-left-radius: 8px }
+.c-bubble.me { background: linear-gradient(135deg, #7B6CF0, #5A4BD6); color: #fff; border-bottom-right-radius: 8px; box-shadow: 0 6px 18px rgba(90, 75, 214, .22) }
+.c-bubble.card { background: var(--page); border: 1px solid var(--line-2); padding: 0; overflow: hidden; max-width: min(520px, 88%) }
+.c-bubble .c-list { margin: 8px 0 4px; padding-left: 18px; display: grid; gap: 6px }
+.c-basket-card { padding: 18px; background: radial-gradient(140% 120% at 100% 0%, #FFFFFF 0%, var(--metal-1) 45%, #DCD4F7 100%) }
+.c-basket-card-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 12px }
+.c-basket-card-head svg { width: 18px; height: 18px; fill: var(--ink-2) }
+.c-basket-row { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; padding: 12px 0; border-top: 1px solid rgba(106, 92, 224, .14) }
+.c-basket-row div { display: flex; flex-direction: column; gap: 2px }
+.c-basket-row b { font-weight: 600; font-size: 15px }
+.c-basket-row small { color: var(--muted); font-size: 13px; line-height: 1.45 }
+.c-basket-row .num { font-size: 22px; font-weight: 300; letter-spacing: -.03em }
+.c-basket-row .c-beads { grid-column: 1 / -1 }
+.c-rule-card { padding: 16px 18px; border-left: 3px solid var(--iris) }
+.c-rule-card p { margin-top: 6px; font-size: 16px; color: var(--ink) }
+.c-composer-wrap { padding: 10px 0 6px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(to top, var(--page) 80%, transparent) }
+.c-suggest { display: flex; flex-wrap: wrap; gap: 8px }
+.c-suggest button { border: 1px solid var(--line-2); background: var(--page); border-radius: 999px; padding: 9px 15px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink-2);
+  transition: transform .25s var(--ease), border-color .2s, background .2s; animation: c-rise .45s var(--ease) both }
+.c-suggest button:hover { transform: translateY(-1px); border-color: var(--iris); color: var(--ink) }
+.c-suggest button.primary { background: var(--ink); color: #fff; border-color: var(--ink); padding: 10px 20px; font-weight: 500 }
+.c-suggest button.action { background: var(--iris-soft); border-color: transparent; color: var(--iris); font-weight: 500 }
+.c-composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 26px; background: var(--page); border: 1px solid var(--line-2);
+  box-shadow: 0 8px 30px rgba(28, 24, 48, .07); transition: border-color .2s, box-shadow .2s }
+.c-composer:focus-within { border-color: rgba(106, 92, 224, .55); box-shadow: 0 0 0 4px rgba(106, 92, 224, .10), 0 8px 30px rgba(28, 24, 48, .07) }
+.c-composer textarea { flex: 1; border: 0; outline: 0; resize: none; font: inherit; font-size: 15.5px; line-height: 1.5; padding: 9px 0; background: transparent; color: var(--ink); max-height: 160px }
+.c-composer button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--iris); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; transition: transform .2s var(--ease), opacity .2s }
+.c-composer button:disabled { opacity: .35; cursor: default }
+.c-composer button:not(:disabled):hover { transform: scale(1.06) }
+.c-composer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.c-composer-note { font-size: 12px; color: var(--faint); text-align: center }
+.c-sidecard { align-self: start; position: sticky; top: 8px; display: flex; flex-direction: column; gap: 12px; padding-top: 4px }
+.c-coin-line { display: flex; justify-content: space-between; font-size: 14px; padding: 4px 0 }
+.c-rules-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px }
+.c-rules-head span { font-size: 13px; color: var(--muted) }
+.c-rule-list { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto }
+@media (max-width: 900px) {
+  .c-chatpage, .c-chatpage.has-basket { grid-template-columns: 1fr; height: calc(100dvh - 150px); margin-top: 0 }
+  .c-sidecard { display: none }
+  .c-bubble { max-width: 88% }
+}
+@media (prefers-reduced-motion: reduce) { .c-orb::after, .c-rise, .c-suggest button { animation: none } }
+
+/* ---------- onboarding v2: questions + preparing Stella */
+.c-onboard { place-items: start center; overflow-y: auto; padding-top: 0; background: radial-gradient(90% 60% at 50% 0%, #F1EEFD 0%, var(--page) 70%) }
+.c-ob-top { width: min(560px, 100%); display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; padding: 22px 0 0; margin: 0 auto }
+.c-ob-back { border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; font-size: 14px; justify-self: start }
+.c-ob-top > :last-child { justify-self: end }
+.c-ob-progress { display: flex; gap: 5px; justify-content: center } .c-ob-progress i { width: 28px; height: 5px; border-radius: 5px; background: var(--bead); transition: background .4s var(--ease) }
+.c-ob-progress i.on { background: var(--iris) }
+.c-ob-card { width: min(560px, 100%); margin: 9vh auto 40px; display: flex; flex-direction: column; gap: 18px }
+.c-ob-card h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 500; letter-spacing: -.045em; line-height: 1.08 }
+.c-ob-card p { font-size: 16.5px; color: var(--muted) }
+.c-ob-kicker { font-size: 13px; font-weight: 600; color: var(--iris); letter-spacing: .02em; text-transform: uppercase }
+.c-ob-input { font: inherit; font-size: 20px; padding: 16px 20px; border-radius: 18px; border: 1px solid var(--line-2); background: var(--page); outline: 0; transition: border-color .2s, box-shadow .2s }
+.c-ob-input:focus { border-color: rgba(106, 92, 224, .55); box-shadow: 0 0 0 4px rgba(106, 92, 224, .10) }
+.c-ob-go { align-self: flex-start; padding: 14px 26px; font-size: 15.5px }
+.c-ob-choices { display: grid; gap: 10px }
+.c-ob-choice { text-align: left; border: 1px solid var(--line-2); background: var(--page); border-radius: 20px; padding: 18px 20px; cursor: pointer; font: inherit;
+  display: flex; flex-direction: column; gap: 3px; transition: transform .25s var(--ease), border-color .2s, background .2s, box-shadow .2s }
+.c-ob-choice:hover { transform: translateY(-2px); border-color: var(--iris); box-shadow: 0 10px 30px rgba(106, 92, 224, .12) }
+.c-ob-choice.on { border-color: var(--iris); background: var(--iris-soft) }
+.c-ob-choice b { font-size: 17px; font-weight: 600 } .c-ob-choice small { color: var(--muted); font-size: 14px }
+.c-ob-prepare { height: 120px; display: grid; place-items: center }
+.c-ob-prepare .c-orb { transition: width .8s var(--ease), height .8s var(--ease) }
+.c-ob-checks { list-style: none; display: grid; gap: 4px; padding: 0 }
+.c-ob-checks li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); opacity: .45; transition: opacity .4s }
+.c-ob-checks li.run, .c-ob-checks li.ok, .c-ob-checks li.warn { opacity: 1 }
+.c-ob-checks .tick { width: 24px; height: 24px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 1.5px solid var(--line-2); color: #fff }
+.c-ob-checks li.run .tick { border-color: var(--iris); border-right-color: transparent; animation: c-spin2 .8s linear infinite }
+.c-ob-checks li.ok .tick { background: var(--iris); border-color: var(--iris); animation: c-pop .35s var(--ease) }
+.c-ob-checks li.warn .tick { background: var(--bead-warn); border-color: var(--bead-warn) }
+.c-ob-checks div { display: flex; flex-direction: column; gap: 2px } .c-ob-checks b { font-weight: 500; font-size: 15px } .c-ob-checks small { color: var(--muted); font-size: 13.5px }
+@keyframes c-spin2 { to { transform: rotate(360deg) } }
+@keyframes c-pop { 0% { transform: scale(.6) } 70% { transform: scale(1.12) } 100% { transform: none } }
