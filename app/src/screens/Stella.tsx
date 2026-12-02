@@ -1,139 +1,159 @@
-/** Stella (REDESIGN-BRIEF): a conversation that becomes a contract. Stella asks,
- * the user taps; she builds the basket on the real engine, states every rule
- * back for the user to confirm, shows the stress test and the differences from
- * their words, and only then offers one signature - which engraves the rules on
- * the basket coin. Nothing happens without the user. */
+/** Stella (owner, 2 Dec 2026): a real chat. The user types in their own words;
+ * Stella (POST /chat) asks one question at a time and, when she knows enough,
+ * writes a thesis sentence. The deterministic engine builds the basket from it;
+ * every rule then arrives as a card to confirm or change (by typing), then the
+ * stress test, then one signature that engraves the rules on the basket coin.
+ * If chat is unavailable, the user's words go straight to the engine's reader. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createBasket, draftThesis } from "../core/basket";
 import { assetName } from "../core/labels";
-import { composeThesis, DEFAULT_ANSWERS, plainReason, ruleMessages, type Answers, type RuleMessage } from "../core/stella";
+import { loadProfile, stellaOpening, type Profile } from "../core/profile";
+import { plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
 import { navigate } from "../router";
 import { useSession } from "../session";
-import { Beads, Coin } from "../ui/v2";
 import { Logo } from "../ui/kit";
+import { Beads } from "../ui/v2";
 import { userAddress } from "./Portfolio";
 
-type Msg = { who: "stella" | "me"; body: ReactNode; key: string };
-type Choice = { label: string; act: () => void; primary?: boolean };
+type Msg = { who: "stella" | "me"; body: ReactNode; key: string; card?: boolean };
+type Action = { label: string; act: () => void; primary?: boolean };
 
-const STAGES = ["Reading your answers", "Checking which assets you can hold", "Building the basket", "Stress-testing it", "Explaining every choice"];
+const STAGES = ["Reading what you said", "Checking which assets you can hold", "Building the basket", "Stress-testing it", "Explaining every choice"];
 const hours = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 24 ? "a day" : h >= 1 ? `${Math.round(h)} hours` : "under an hour");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const STARTERS: Record<string, string[]> = {
+  runway: ["18 months of runway, mostly dollars", "Runway, with a fifth in euros for payroll", "Keep half of it instantly available"],
+  savings: ["Savings I won't touch for years", "Savings, no lending please", "Savings with a third in euros"],
+  reserve: ["A reserve I may need any time", "Keep half instantly available", "A reserve, no lending"],
+  exploring: ["Keep 18 months of runway safe", "Savings I won't touch for years", "What can a basket hold?"],
+};
 
-function Typing({ stage }: { stage?: string }) {
-  return <div className="c-msg stella c-typing" aria-live="polite"><span /><span /><span />{stage && <em>{stage}…</em>}</div>;
+export function Orb({ size = 36 }: { size?: number }) {
+  return <span className="c-orb" style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
 export function Stella() {
   const { cfg, chain, identity, actor } = useSession();
   const me = userAddress(identity);
+  const profile = useRef<Profile | null>(loadProfile(me));
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [choices, setChoices] = useState<Choice[]>([]);
-  const [typing, setTyping] = useState<string | null>(null);
+  const [suggest, setSuggest] = useState<string[]>([]);
+  const [actions, setActions] = useState<Action[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [text, setText] = useState("");
   const [rules, setRules] = useState<{ r: RuleMessage; ok: boolean }[]>([]);
   const [weights, setWeights] = useState<Record<string, number> | null>(null);
   const [engraving, setEngraving] = useState<null | "signing" | "engraving" | "done">(null);
-  const answers = useRef<Answers>({ ...DEFAULT_ANSWERS });
+  const transcript = useRef<ChatMsg[]>([]);
   const draft = useRef<any>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const thesis = useRef<string>("");
+  const pendingRule = useRef<{ rs: RuleMessage[]; k: number } | null>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const seq = useRef(0);
 
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs, typing, choices]);
+  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [msgs, busy, actions, suggest]);
 
-  const say = async (body: ReactNode, pause = 650) => {
-    setTyping(""); await sleep(pause); setTyping(null);
-    setMsgs((m) => [...m, { who: "stella", body, key: `s${seq.current++}` }]);
+  const push = (m: Omit<Msg, "key">) => setMsgs((x) => [...x, { ...m, key: `k${seq.current++}` }]);
+  const say = async (body: ReactNode, plain: string | null, opts: { pause?: number; card?: boolean } = {}) => {
+    setBusy(""); await sleep(opts.pause ?? 500); setBusy(null);
+    push({ who: "stella", body, card: opts.card });
+    if (plain) transcript.current.push({ role: "stella", text: plain });
   };
-  const me_ = (text: string) => setMsgs((m) => [...m, { who: "me", body: text, key: `m${seq.current++}` }]);
-  const ask = (opts: Choice[]) => setChoices(opts);
-  const pick = (label: string, then: () => void) => () => { setChoices([]); me_(label); then(); };
+  const context = () => (draft.current ? { thesis: thesis.current, rules: rules.map((x) => x.r.text) } : null);
 
-  // ---------------------------------------------------------------- the conversation
-  const start = async () => {
-    await say(<>Hi, I'm <b>Stella</b>. I'll turn what your money is for into a basket with rules that protect it.</>, 400);
-    await say(<>I'll ask a few quick questions. Nothing moves until you say so, and you can change anything before you sign.</>);
-    await say(<>First: <b>what is this money for?</b></>);
-    ask([
-      { label: "Runway for my company", act: pick("Runway for my company", () => { answers.current.purpose = "runway"; askCurrency(); }) },
-      { label: "Savings I won't touch for years", act: pick("Savings I won't touch for years", () => { answers.current.purpose = "savings"; askCurrency(); }) },
-      { label: "A reserve I may need anytime", act: pick("A reserve I may need anytime", () => { answers.current.purpose = "reserve"; askCurrency(); }) },
-    ]);
+  // ---------------------------------------------------------------- talking
+  const send = async (raw: string) => {
+    const t = raw.trim();
+    if (!t || busy !== null || engraving) return;
+    setText(""); setSuggest([]); setActions([]);
+    push({ who: "me", body: t });
+    transcript.current.push({ role: "user", text: t });
+    setBusy("");
+    const turn = await stellaTurn(cfg, transcript.current, profile.current, context());
+    setBusy(null);
+    if (!turn) {
+      // Chat unavailable: the engine reads the user's own words (rule-based), nothing is guessed.
+      if (!draft.current) {
+        await say(<>I can't chat right now, so I'll read your words directly and build from them.</>, null, { pause: 200 });
+        return build(t);
+      }
+      await say(<>I can't chat right now. You can confirm the rules as they are, or start over.</>, null);
+      return resumeRules();
+    }
+    await say(<>{turn.reply}</>, turn.reply, { pause: 150 });
+    if (turn.ready && turn.thesis) return build(turn.thesis);
+    setSuggest(turn.quick_replies);
+    if (draft.current) resumeRules();
+    else if (transcript.current.filter((m) => m.role === "user").length >= 2) setActions([{ label: "Build it with what I've said", act: () => send("Please build it now with what you know.") }]);
   };
-  const askCurrency = async () => {
-    await say(<>Got it. <b>Which currencies</b> should it hold?</>);
-    ask([
-      { label: "Dollars only", act: pick("Dollars only", () => { answers.current.currency = "usd"; askInstant(); }) },
-      { label: "Some euro (about 20%)", act: pick("Some euro (about 20%)", () => { answers.current.currency = "some-eur"; askInstant(); }) },
-      { label: "A third in euro", act: pick("A third in euro", () => { answers.current.currency = "third-eur"; askInstant(); }) },
-    ]);
-  };
-  const askInstant = async () => {
-    await say(<>How much should <b>always be available instantly</b>, in case you need it fast?</>);
-    ask([10, 20, 50].map((n) => ({ label: `At least ${n}%`, act: pick(`At least ${n}%`, () => { answers.current.instant = n as 10 | 20 | 50; askLending(); }) })));
-  };
-  const askLending = async () => {
-    await say(<>Last one. Is it okay to <b>lend a small part</b> to earn a little yield? Lent money can take up to a day to come back.</>);
-    ask([
-      { label: "Yes, a little", act: pick("Yes, a little", () => { answers.current.lending = "a-little"; summarise(); }) },
-      { label: "No lending", act: pick("No lending", () => { answers.current.lending = "none"; summarise(); }) },
-    ]);
-  };
-  const summarise = async () => {
-    await say(<>Here's how I understood you:<blockquote className="c-quote">{composeThesis(answers.current)}</blockquote>Shall I build your basket?</>);
-    ask([{ label: "Build it", primary: true, act: pick("Build it", build) }, { label: "Start over", act: () => { setChoices([]); restart(); } }]);
-  };
-  const build = async () => {
+
+  const build = async (sentence: string) => {
+    thesis.current = sentence;
+    setRules([]); setWeights(null); pendingRule.current = null;
     let i = 0;
-    setTyping(STAGES[0]);
-    const tick = setInterval(() => { i = Math.min(i + 1, STAGES.length - 1); setTyping(STAGES[i]); }, 1400);
+    setBusy(STAGES[0]);
+    const tick = setInterval(() => { i = Math.min(i + 1, STAGES.length - 1); setBusy(STAGES[i]); }, 1300);
     try {
-      draft.current = await draftThesis(cfg, composeThesis(answers.current), me);
+      draft.current = await draftThesis(cfg, sentence, me, { jurisdiction: profile.current?.country ?? "DE" });
     } catch (e: any) {
-      clearInterval(tick); setTyping(null);
+      clearInterval(tick); setBusy(null); draft.current = null;
       const reasons: string[] = e?.body?.reasons ?? [String(e?.message ?? e)];
-      await say(<>I couldn't build that exactly as asked:<ul className="c-list">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>Want to try a different mix?</>);
-      ask([{ label: "Start over", act: () => { setChoices([]); restart(); } }]);
+      await say(<>I couldn't build that exactly as asked:<ul className="c-list">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>Tell me what to change.</>,
+        `I couldn't build that: ${reasons.join(" ")}`);
+      input.current?.focus();
       return;
     }
-    clearInterval(tick); setTyping(null);
+    clearInterval(tick); setBusy(null);
     const d = draft.current;
     const w: Record<string, number> = d.allocation.weights_bps;
     setWeights(w);
-    await say(<>
-      Here's the basket I'd suggest:
-      <div className="c-basket-mini">{Object.entries(w).filter(([, x]) => x > 0).map(([a, x]) => (
-        <div key={a}><span>{assetName(a)}</span><b>{(x / 100).toFixed(1)}%</b><Beads value={x} max={10000} cells={20} small />
-          <small>{plainReason(a)}</small></div>
-      ))}</div>
-    </>, 300);
-    await say(<>Now the rules that will protect it. I'll go through them one by one; confirm each, or change it.</>);
+    const held = Object.entries(w).filter(([, x]) => x > 0);
+    await say(
+      <div className="c-basket-card">
+        <div className="c-basket-card-head"><span>Your basket</span><Logo label={false} /></div>
+        {held.map(([a, x]) => (
+          <div key={a} className="c-basket-row">
+            <div><b>{assetName(a)}</b><small>{plainReason(a)}</small></div>
+            <span className="num">{(x / 100).toFixed(1)}%</span>
+            <Beads value={x} max={10000} cells={24} small />
+          </div>
+        ))}
+      </div>,
+      `Proposed basket: ${held.map(([a, x]) => `${assetName(a)} ${(x / 100).toFixed(1)}%`).join(", ")}.`, { pause: 250, card: true });
+    await say(<>Here's what I'd build. Now the rules that protect it. I'll show them one at a time: confirm each, or tell me what to change.</>,
+      "Now the rules, one at a time: confirm each or tell me what to change.");
     const rs = ruleMessages(d.bind_policy);
     setRules(rs.map((r) => ({ r, ok: false })));
-    confirmRule(rs, 0);
+    askRule(rs, 0);
   };
-  const confirmRule = async (rs: RuleMessage[], k: number) => {
-    if (k >= rs.length) return stress();
+
+  const askRule = async (rs: RuleMessage[], k: number) => {
+    if (k >= rs.length) { pendingRule.current = null; return review(); }
+    pendingRule.current = { rs, k };
     const r = rs[k];
-    await say(<><span className="c-rule-tag">Rule {k + 1} · {r.title}</span><br />{r.text}</>);
-    const ok = pick("Confirm", () => { setRules((x) => x.map((y, j) => (j === k ? { ...y, ok: true } : y))); confirmRule(rs, k + 1); });
-    const change = r.key === "floor"
-      ? pick("Change it", async () => {
-          await say(<>How much should always be instantly available?</>);
-          ask([10, 20, 50].filter((n) => n !== answers.current.instant).map((n) => ({
-            label: `At least ${n}%`, act: pick(`At least ${n}%`, async () => {
-              answers.current.instant = n as 10 | 20 | 50;
-              await say(<>Okay, I'll rebuild with at least {n}% instant cash.</>);
-              build();
-            }),
-          })));
-        })
-      : pick("Change it", async () => {
-          await say(<>That limit comes from Constella's safety rules, so I can't loosen it here. It protects you from putting too much in one place. Shall we keep it?</>);
-          ask([{ label: "Keep it", primary: true, act: ok }, { label: "Start over", act: () => { setChoices([]); restart(); } }]);
-        });
-    ask([{ label: "Confirm", primary: true, act: ok }, { label: "Change it", act: change }]);
+    await say(<div className="c-rule-card"><span className="c-rule-tag">Rule {k + 1} of {rs.length} · {r.title}</span><p>{r.text}</p></div>,
+      `Rule ${k + 1}: ${r.text}`, { card: true });
+    resumeRules();
   };
-  const stress = async () => {
+  const resumeRules = () => {
+    const p = pendingRule.current;
+    if (!p) return;
+    setActions([
+      { label: "Confirm", primary: true, act: () => {
+        setActions([]); push({ who: "me", body: "Confirm" });
+        setRules((x) => x.map((y, j) => (j === p.k ? { ...y, ok: true } : y)));
+        askRule(p.rs, p.k + 1);
+      } },
+      { label: "Change it", act: async () => {
+        setActions([]); push({ who: "me", body: "Change it" });
+        await say(<>Sure. Tell me what you'd like instead, in your own words. For example: <i>"at least 30% instantly available"</i> or <i>"no single asset above 30%"</i>.</>, null);
+        input.current?.focus();
+      } },
+    ]);
+  };
+
+  const review = async () => {
     const s = draft.current.simulation;
     await say(<>Before any money moves, here's how it holds up when things go wrong:
       <ul className="c-list">
@@ -141,64 +161,94 @@ export function Stella() {
         <li>If a stablecoin lost its peg: {s.depeg_stress.description}</li>
         <li>If an issuer froze: {s.issuer_freeze_stress.description}</li>
       </ul>
-      <small className="muted" data-disclaimer>{s.disclaimer}</small></>, 400);
+      <small className="muted" data-disclaimer>{s.disclaimer}</small></>, "Stress test shown.", { pause: 300 });
     const diffs = (draft.current.explanation.thesis_diff as any[]).filter((x) => x.category !== "ambiguity");
     if (diffs.length) {
-      await say(<>And where the basket differs from what you said:<ul className="c-list">{diffs.map((x, i) => <li key={i}><b>{x.requested}</b> → {x.proposed}. <span className="muted">{x.explanation}</span></li>)}</ul></>);
+      await say(<>Where the basket differs from what you said:<ul className="c-list">{diffs.map((x, i) => <li key={i}><b>{x.requested}</b> → {x.proposed}. <span className="muted">{x.explanation}</span></li>)}</ul></>, "Differences shown.");
     }
-    await say(<>That's everything. Sign once and I'll engrave these rules on your basket. After that, code enforces them on every trade, not me.</>);
-    ask([{ label: "Sign and create my basket", primary: true, act: () => { setChoices([]); sign(); } }, { label: "Start over", act: () => { setChoices([]); restart(); } }]);
+    await say(<>That's everything. When you sign, these rules are engraved on your basket and code enforces them on every trade, not me. Your money only moves when you deposit.</>, null);
+    setActions([{ label: "Sign and create my basket", primary: true, act: () => { setActions([]); sign(); } }]);
   };
+
   const sign = async () => {
     setEngraving("signing");
     try {
       const v = await createBasket(chain, actor(), draft.current);
-      setEngraving("engraving");
-      await sleep(2600);
-      setEngraving("done");
-      await sleep(1600);
+      setEngraving("engraving"); await sleep(2600);
+      setEngraving("done"); await sleep(1600);
       navigate(`/vault/${v}`);
     } catch (e: any) {
       setEngraving(null);
-      await say(<>The signature didn't go through: {String(e?.message ?? e).replace(/^Error:\s*/, "")}. Nothing was created. Want to try again?</>);
-      ask([{ label: "Try again", primary: true, act: () => { setChoices([]); sign(); } }]);
+      await say(<>The signature didn't go through: {String(e?.message ?? e).replace(/^Error:\s*/, "")}. Nothing was created.</>, null);
+      setActions([{ label: "Try again", primary: true, act: () => { setActions([]); sign(); } }]);
     }
   };
-  const restart = () => { answers.current = { ...DEFAULT_ANSWERS }; draft.current = null; setRules([]); setWeights(null); setMsgs([]); start(); };
 
   const started = useRef(false);
-  useEffect(() => { if (started.current) return; started.current = true; start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    const p = profile.current;
+    const open = p ? stellaOpening(p) : "Hi, I'm Stella. Tell me in your own words what this money is for and when you might need it. I'll turn it into a basket with rules that protect it.";
+    say(<>{open}</>, open, { pause: 350 }).then(() => setSuggest(STARTERS[p?.goal ?? "exploring"]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const confirmed = rules.filter((x) => x.ok).length;
   return (
-    <div className="c-stella">
-      <section className="c-chat" aria-label="Conversation with Stella">
-        <header className="c-chat-head"><span className="c-avatar">S</span><div><b>Stella</b><small className="muted">Your basket advisor · she proposes, you decide</small></div></header>
-        <div className="c-thread">
-          {msgs.map((m) => <div key={m.key} className={`c-msg ${m.who} c-rise`}>{m.body}</div>)}
-          {typing !== null && <Typing stage={typing || undefined} />}
-          {choices.length > 0 && (
-            <div className="c-replies c-rise" data-replies>
-              {choices.map((c) => <button key={c.label} className={c.primary ? "primary" : ""} onClick={c.act}>{c.label}</button>)}
+    <div className={`c-chatpage${weights ? " has-basket" : ""}`}>
+      <section className="c-chatcol" aria-label="Conversation with Stella">
+        <header className="c-chathead">
+          <Orb size={40} />
+          <div><b>Stella</b><small><i className="c-live" /> Proposes and explains. Never moves your money.</small></div>
+        </header>
+        <div className="c-thread2" ref={thread}>
+          {msgs.map((m, i) => {
+            const first = m.who === "stella" && (i === 0 || msgs[i - 1].who !== "stella");
+            return (
+              <div key={m.key} className={`c-row2 ${m.who} c-rise`}>
+                {m.who === "stella" && (first ? <Orb size={28} /> : <span className="c-orb-gap" />)}
+                <div className={`c-bubble ${m.who}${m.card ? " card" : ""}`}>{m.body}</div>
+              </div>
+            );
+          })}
+          {busy !== null && (
+            <div className="c-row2 stella"><Orb size={28} /><div className="c-bubble stella c-typing" aria-live="polite"><span /><span /><span />{busy && <em>{busy}…</em>}</div></div>
+          )}
+        </div>
+        <div className="c-composer-wrap">
+          {(actions.length > 0 || suggest.length > 0) && (
+            <div className="c-suggest" data-replies>
+              {actions.map((a) => <button key={a.label} className={a.primary ? "primary" : "action"} onClick={a.act}>{a.label}</button>)}
+              {suggest.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
             </div>
           )}
-          <div ref={end} />
+          <form className="c-composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+            <textarea ref={input} rows={1} value={text} placeholder={draft.current ? "Ask Stella, or tell her what to change…" : "Message Stella…"}
+              aria-label="Message Stella" data-composer
+              onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }} />
+            <button type="submit" aria-label="Send" disabled={!text.trim() || busy !== null} data-send>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" /></svg>
+            </button>
+          </form>
+          <p className="c-composer-note">Stella can make mistakes. Every rule is shown to you before you sign, and the contracts enforce them.</p>
         </div>
       </section>
-      <aside className="c-rules-panel" aria-label="Your rules">
-        <Coin title="Your basket, taking shape">
-          {weights
-            ? <div style={{ display: "grid", gap: 8 }}>{Object.entries(weights).filter(([, x]) => x > 0).map(([a, x]) => (
-                <div key={a} style={{ display: "flex", justifyContent: "space-between" }}><span className="small">{assetName(a)}</span><b className="num">{(x / 100).toFixed(1)}%</b></div>))}</div>
-            : <p className="small" style={{ color: "var(--ink-2)" }}>Answer Stella's questions and your basket appears here.</p>}
-        </Coin>
-        <h3 style={{ margin: "18px 0 10px" }}>Your rules <span className="muted small">{rules.length ? `${confirmed} of ${rules.length} confirmed` : ""}</span></h3>
-        <div className="c-rule-chips">
-          {rules.length === 0 && <p className="small muted">Each rule you confirm settles here.</p>}
-          {rules.map(({ r, ok }) => <div key={r.key} className={`c-rule-chip${ok ? " ok" : ""}`}><b>{r.title}</b><span>{r.text}</span></div>)}
-        </div>
-        <Beads value={confirmed} max={Math.max(rules.length, 1)} cells={Math.max(rules.length, 5)} small label={`${confirmed} rules confirmed`} />
-      </aside>
+      {weights && (
+        <aside className="c-sidecard c-rise" aria-label="Your basket so far">
+          <div className="c-coin">
+            <div className="c-basket-card-head"><span>Your basket</span><Logo label={false} /></div>
+            {Object.entries(weights).filter(([, x]) => x > 0).map(([a, x]) => (
+              <div key={a} className="c-coin-line"><span>{assetName(a)}</span><b className="num">{(x / 100).toFixed(1)}%</b></div>
+            ))}
+          </div>
+          <div className="c-rules-head"><b>Your rules</b><span>{confirmed} of {rules.length}</span></div>
+          <Beads value={confirmed} max={Math.max(rules.length, 1)} cells={Math.max(rules.length, 1)} small label={`${confirmed} rules confirmed`} />
+          <div className="c-rule-list">
+            {rules.map(({ r, ok }) => <div key={r.key} className={`c-rule-chip${ok ? " ok" : ""}`}><b>{r.title}</b><span>{r.text}</span></div>)}
+          </div>
+        </aside>
+      )}
       {engraving && (
         <div className="c-engrave" role="dialog" aria-live="assertive">
           <div className={`c-engrave-coin ${engraving}`}>
