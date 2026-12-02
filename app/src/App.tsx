@@ -9,18 +9,22 @@ import { Logo } from "./ui/kit";
 import { Portfolio } from "./screens/Portfolio";
 import { Vault } from "./screens/Vault";
 import { Stella } from "./screens/Stella";
+import { needsOnboarding, Onboarding } from "./screens/Onboarding";
+import { useState } from "react";
 import { Bring } from "./screens/Bring";
 import { Facts } from "./screens/Facts";
 
 function Screens() {
   const route = useRoute();
   const { identity } = useSession();
+  const [onboard, setOnboard] = useState(needsOnboarding);
   const intent = linkIntent(location.search);
   if (intent) return <Invitation intent={intent} />;
   if (!identity && route.name === "facts") {
     return <main className="c-main" style={{ padding: "24px 16px 64px" }}><div className="c-page"><a href="/"><Logo /></a></div><Facts /></main>;
   }
   if (!identity) return <Welcome />;
+
   const body = (() => {
     switch (route.name) {
       case "home": return <Portfolio />;
@@ -34,7 +38,7 @@ function Screens() {
       default: return <Page title="Not found" sub="This page does not exist." />;
     }
   })();
-  return <Shell route={route.name}>{body}</Shell>;
+  return <>{onboard && <Onboarding onDone={() => setOnboard(false)} />}<Shell route={route.name}>{body}</Shell></>;
 }
 
 export function App() {

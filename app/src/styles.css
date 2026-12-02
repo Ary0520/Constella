@@ -297,3 +297,12 @@ body { background: var(--page) }
 @keyframes c-engrave { from { opacity: 0; letter-spacing: 8px } to { opacity: 1 } }
 .c-engrave-text { color: #fff; font-size: 18px; font-weight: 500; text-align: center }
 @media (max-width: 900px) { .c-stella { grid-template-columns: 1fr } .c-rules-panel { position: static; order: -1 } .c-msg { max-width: 100% } }
+@media (max-width: 900px) { .c-thread { padding-bottom: 120px } }
+
+/* ---------- onboarding (3 calm cards, then Stella) */
+.c-onboard { position: fixed; inset: 0; z-index: 70; background: var(--page); display: grid; place-items: center; padding: 24px max(16px, env(safe-area-inset-left, 0px)) }
+.c-onboard-card { max-width: 520px; width: 100%; display: flex; flex-direction: column; gap: 18px; animation: c-rise .6s var(--ease) both }
+.c-onboard-card h1 { font-size: clamp(32px, 6vw, 46px) }
+.c-onboard-card p { font-size: 17px }
+.c-onboard-art { height: 180px; border-radius: 28px; display: grid; place-items: center; overflow: hidden }
+.c-dots { display: flex; gap: 6px } .c-dots i { width: 22px; height: 6px; border-radius: 6px; background: var(--bead) } .c-dots i.on { background: var(--iris) }
