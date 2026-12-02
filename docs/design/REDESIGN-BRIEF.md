@@ -54,11 +54,17 @@ Today the AI is hidden behind a form. Redesign: **a conversation that becomes a 
 4. Collateral Passport.
 Then the rest (account, assets, facts) in the same system.
 
-## Open questions for the owner
-- Landing-to-app: same lavender world at full strength, or a calmer variant (owner: "maybe both") - decide on the first
-  prototype.
-- A name/persona for the AI in the chat, or no persona (just "Constella")?
+## Decided (2 Dec 2026)
+- Persona: **Stella**, a careful, plain-spoken advisor. A REAL chat (owner: "i rly meant as CHAT"): the user types,
+  Stella (POST /api/chat, Claude Haiku via OpenRouter, own daily budget) asks one thing at a time and writes a thesis
+  sentence; the deterministic engine builds the basket; rules arrive as cards to confirm or change by typing.
+- Onboarding (owner): on a new account, five questions (name, who, country, experience, goal) and a separate
+  "Preparing Stella" step with real checks. Profile is per account, on the device.
+- Brand strength: the calm variant in the app; the lavender metal only on ONE hero object per screen.
+
+## Still open
 - Domain for the app (passkeys bind to it) before any real users.
+- Moment (c): the visual USDC journey on the Bring screen (not redesigned yet). Welcome/sign-in not redesigned yet.
 
 ## How we work
 Build in code, not static mockups (owner reacts to the real thing in a browser): a clickable prototype of screen 2
