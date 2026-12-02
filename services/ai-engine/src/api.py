@@ -3,6 +3,7 @@ HTTP API for the thesis engine (used by the sandbox console and, later, the
 real frontend). stdlib only.
 
   POST /thesis   {"text", "jurisdiction", "investor_class", "owner"?, "use_llm"?}
+  POST /chat     {"messages": [{"role": "user"|"stella", "text"}], "profile"?, "context"?}  (Stella; 503 = fall back to /thesis)
        -> draft, allocation, simulation, explanation (+ optional AI summary),
           the exact on-chain bind_policy terms, and - only when `owner` (the
           signing G/C address) is given - the canonical policy + its hash.
@@ -42,11 +43,27 @@ MAX_BODY = 16 * 1024
 _PREVIEW_OWNER = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
 
 
+class DailyGuard:
+    """Stella chat's own spend budget, reset each UTC day (kept apart from the
+    thesis engine's budget so chatting can never starve basket building)."""
+
+    def __init__(self, budget_usd: float, today: Callable[[], str] = lambda: time.strftime("%Y-%m-%d", time.gmtime())):
+        self.budget_usd, self.today = budget_usd, today
+        self._day, self._guard = None, None
+
+    def guard(self):
+        from src.llm import SpendGuard
+        if self._day != self.today():
+            self._day, self._guard = self.today(), SpendGuard(self.budget_usd)
+        return self._guard
+
+
 class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
-                 vault_numeraires: tuple = ("USDC",)):
+                 vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None):
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
+        self.chat_factory = chat_factory
         # Step 4: vault currencies the chain can price today - the NAV oracle's
         # base (vault-factory refuses any other, NumeraireNotOracleBase).
         self.vault_numeraires = tuple(vault_numeraires)
@@ -63,6 +80,21 @@ class Engine:
                     sys.stderr.write(f"live yields unavailable: {type(e).__name__}\n")
             self._reg, self._at = reg, time.time()
         return self._reg
+
+    def chat(self, body: Dict) -> tuple[int, Dict]:
+        """One Stella turn. 503 CHAT_UNAVAILABLE = the app falls back to sending
+        the user's words straight to /thesis (rule-based reading)."""
+        from src.chat import ChatInputError, chat_turn
+        from src.llm import LLMError
+        if not self.chat_factory:
+            return 503, {"error": "CHAT_UNAVAILABLE", "detail": "AI chat is off"}
+        try:
+            return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory())
+        except ChatInputError as e:
+            return 400, {"error": "INVALID_CHAT", "detail": str(e)}
+        except LLMError as e:
+            sys.stderr.write(f"chat unavailable: {type(e).__name__}\n")
+            return 503, {"error": "CHAT_UNAVAILABLE", "detail": type(e).__name__}
 
     def thesis(self, body: Dict) -> tuple[int, Dict]:
         text = body.get("text")
@@ -168,7 +200,8 @@ def make_handler(engine: Engine, cors_origin: str):
                 return self._reply(500, {"error": "INTERNAL", "detail": type(e).__name__})
 
         def do_POST(self):
-            if urlparse(self.path).path != "/thesis":
+            route = urlparse(self.path).path
+            if route not in ("/thesis", "/chat"):
                 return self._reply(404, {"error": "NOT_FOUND"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -182,7 +215,7 @@ def make_handler(engine: Engine, cors_origin: str):
             except Exception:
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": "JSON object expected"})
             try:
-                status, out = engine.thesis(body)
+                status, out = engine.chat(body) if route == "/chat" else engine.thesis(body)
                 return self._reply(status, out)
             except ValueError as e:  # e.g. unknown investor class
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": str(e)[:200]})
@@ -201,12 +234,15 @@ def cli() -> None:
     if env.get("ORACLE_ID"):
         from src.yields import live_lending_yields
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
-    llm = None
+    llm = chat = None
     if env.get("LLM_ENABLED") == "1":
         from src.llm import OpenRouterClient, SpendGuard
         guard = SpendGuard(float(env.get("LLM_RUN_BUDGET_USD", "0.05")))  # shared by every request
         llm = lambda: OpenRouterClient(guard)
-    engine = Engine(load, llm, yields)
+        # Stella chat: its own daily budget (default $0.30/day, ~300+ turns on Claude Haiku), short answers.
+        daily = DailyGuard(float(env.get("CHAT_DAILY_BUDGET_USD", "0.30")))
+        chat = lambda: OpenRouterClient(daily.guard(), max_tokens=500, timeout=30.0)
+    engine = Engine(load, llm, yields, chat_factory=chat)
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()
