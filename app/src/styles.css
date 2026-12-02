@@ -568,3 +568,81 @@ body { background: var(--page) }
   background: linear-gradient(90deg, transparent, #8E7FE0, #6A5CE0, transparent); box-shadow: 0 0 12px rgba(106, 92, 224, .6); animation: c-glide 1.3s var(--ease) infinite }
 @keyframes c-glide { to { left: 100% } }
 @media (prefers-reduced-motion: reduce) { .c-sk::after, .c-loadline::before { animation: none } }
+
+/* ---------- welcome v2: Stella from the first screen */
+.c-welcome2 { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, .85fr); background: var(--page) }
+.c-w-left { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 36px; padding: 32px clamp(28px, 5vw, 72px) 48px;
+  background: radial-gradient(120% 90% at 0% 0%, #F3F0FE 0%, #FFFFFF 55%), var(--page) }
+.c-w-top { display: flex; justify-content: space-between; align-items: center }
+.c-w-copy h1 { font-size: clamp(38px, 4.4vw, 68px); font-weight: 400; letter-spacing: -.055em; line-height: 1.02 }
+.c-w-copy h1 span { background: linear-gradient(90deg, #8E7FE0, #5A4BD6); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 500 }
+.c-w-copy p { font-size: 17px; color: var(--muted); max-width: 540px; margin-top: 18px; line-height: 1.6 }
+.c-preview { display: flex; flex-direction: column; gap: 10px; max-width: 460px; padding: 22px; border-radius: 28px; background: rgba(255, 255, 255, .7);
+  border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(60, 40, 160, .08); min-height: 330px }
+.c-pv-msg { max-width: 85%; padding: 10px 14px; border-radius: 18px; font-size: 14px; line-height: 1.45; opacity: 0; transform: translateY(8px); transition: opacity .5s var(--ease), transform .5s var(--ease) }
+.c-pv-msg.in, .c-pv-chip.in, .c-pv-coin.in { opacity: 1; transform: none }
+.c-pv-msg.me { align-self: flex-end; color: #fff; background: linear-gradient(135deg, #7B6CF0, #5A4BD6); border-bottom-right-radius: 6px }
+.c-pv-msg.stella { align-self: flex-start; background: var(--panel); border-bottom-left-radius: 6px; display: flex; gap: 8px; align-items: center }
+.c-pv-rules { display: flex; gap: 6px; flex-wrap: wrap }
+.c-pv-chip { font-size: 12.5px; font-weight: 500; padding: 6px 11px; border-radius: 999px; background: var(--iris-soft); color: var(--iris); opacity: 0; transform: scale(.85); transition: opacity .4s var(--ease), transform .45s cubic-bezier(.3, 1.6, .5, 1) }
+.c-pv-coin { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-radius: 20px; opacity: 0; transform: translateY(10px) scale(.97);
+  transition: opacity .6s var(--ease), transform .6s var(--ease); background: radial-gradient(130% 140% at 100% 0%, #FFFFFF 0%, var(--metal-1) 35%, var(--metal-2) 80%, #A99CEB 100%) }
+.c-pv-coin div { display: flex; flex-direction: column } .c-pv-coin small { font-size: 12px; color: var(--ink-2) } .c-pv-coin b { font-size: 16px; font-weight: 600 }
+.c-pv-seal { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9) }
+.c-pv-seal svg { width: 20px; height: 20px; fill: rgba(40, 24, 110, .8) }
+.c-pv-coin.in .c-pv-seal { animation: c-spin 1.2s var(--ease) both }
+.c-w-right { display: grid; place-items: center; padding: 32px clamp(20px, 4vw, 56px); background: var(--page) }
+.c-w-panel { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px }
+.c-w-panel h2 { font-size: 30px; font-weight: 500; letter-spacing: -.04em }
+.c-welcome2 .c-ways { display: flex; flex-direction: column; gap: 10px; margin-top: 8px }
+.c-welcome2 .c-way { background: var(--panel); border: 1px solid transparent; border-radius: 22px; box-shadow: none }
+.c-welcome2 .c-way:hover:not(:disabled) { background: #EFEDF6; border-color: rgba(106, 92, 224, .3) }
+.c-welcome2 .c-way .ic { background: var(--page); color: var(--iris); box-shadow: 0 1px 2px rgba(20, 18, 28, .06) }
+.c-welcome2 .c-btn-line { border-radius: 999px; justify-content: center }
+@media (max-width: 900px) {
+  .c-welcome2 { grid-template-columns: 1fr } .c-w-left { padding: 22px 20px 28px; gap: 24px } .c-preview { min-height: 0; max-width: none }
+  .c-w-right { padding: 8px 20px 40px; place-items: start center }
+}
+
+/* ---------- bring v2: the journey (moment c) */
+.c-journey { position: relative; padding: 34px 28px 26px; border-radius: 28px; background: radial-gradient(120% 140% at 100% 0%, #FFFFFF 0%, var(--metal-1) 40%, #E2DBF8 100%); overflow: hidden }
+.c-jn-track { position: absolute; left: 12%; right: 12%; top: 58px; height: 4px; border-radius: 4px; background: rgba(106, 92, 224, .15) }
+.c-jn-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px; background: linear-gradient(90deg, #8E7FE0, #5A4BD6); transition: width 1.4s var(--ease) }
+.s1 .c-jn-fill { width: 12% } .s2 .c-jn-fill { width: 50% } .s3 .c-jn-fill { width: 88% } .s4 .c-jn-fill { width: 100% }
+.c-jn-coin { position: absolute; top: 40px; left: calc(12% - 20px); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; z-index: 2;
+  background: radial-gradient(circle at 32% 28%, #FFFFFF, #CFE3FF 30%, #2775CA 75%); color: #fff; font-weight: 700; box-shadow: 0 8px 24px rgba(39, 117, 202, .45);
+  transition: left 1.4s var(--ease), transform .6s var(--ease) }
+.s1 .c-jn-coin { left: calc(12% + 9% - 20px); animation: c-bob 1.2s ease-in-out infinite }
+.s2 .c-jn-coin { left: calc(50% - 20px); animation: c-bob 1.2s ease-in-out infinite }
+.s3 .c-jn-coin { left: calc(78% - 20px) }
+.s4 .c-jn-coin { left: calc(88% - 20px); transform: scale(.0); opacity: 0; transition: left 1s var(--ease), transform .5s var(--ease) .9s, opacity .3s ease 1.2s }
+@keyframes c-bob { 50% { transform: translateY(-5px) } }
+.c-jn-nodes { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; gap: 8px }
+.c-jn-node { display: flex; flex-direction: column; align-items: center; gap: 3px }
+.c-jn-node i { width: 52px; height: 52px; border-radius: 50%; background: var(--page); box-shadow: inset 0 0 0 2px rgba(106, 92, 224, .2); margin-bottom: 10px; transition: box-shadow .5s, background .5s; position: relative }
+.c-jn-node.on i { box-shadow: inset 0 0 0 2px var(--iris) }
+.c-jn-node.busy i::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--iris); border-right-color: transparent; animation: c-spin2 1s linear infinite }
+.c-jn-node.landed i { background: var(--iris); box-shadow: 0 0 0 8px rgba(106, 92, 224, .18), 0 0 40px rgba(106, 92, 224, .5); animation: c-pop .6s var(--ease) 1s both }
+.c-jn-node b { font-size: 14.5px; font-weight: 600 } .c-jn-node small { font-size: 12.5px; color: var(--ink-2) }
+.c-jn-done { display: flex; flex-direction: column; align-items: center; margin-top: 18px; animation: c-rise .6s var(--ease) 1.2s both }
+.c-jn-done b { font-size: 44px; font-weight: 300; letter-spacing: -.05em } .c-jn-done span { color: var(--ink-2); font-size: 14px }
+.c-bring { display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 28px; background: var(--panel) }
+.c-bring .c-pills { background: var(--page) }
+.c-bring-steps li { opacity: .5 } .c-bring-steps li.ok, .c-bring-steps li.run { opacity: 1 }
+.c-page.v2 > p.small svg { width: 14px; height: 14px; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 1.7 }
+@media (max-width: 700px) { .c-jn-node small { display: none } .c-journey { padding: 30px 12px 22px } }
+
+/* ---------- shared page header v2 (account, assets, facts) */
+.c-head2 { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap }
+.c-head2 p { max-width: 720px }
+.c-page.v2 .c-card { border-radius: 28px; padding: 26px }
+.c-page.v2 .c-section-title h3 { font-size: 18px; font-weight: 600; letter-spacing: -.02em }
+.c-page.v2 .c-table th { font-weight: 500; color: var(--muted); font-size: 13px }
+.c-page.v2 .c-table td { padding-top: 13px; padding-bottom: 13px }
+.c-page.v2 .c-card-flat { border-radius: 22px; background: var(--page) }
+.c-page.v2 .c-btn { border-radius: 999px }
+.c-w-copy h1 { font-size: clamp(36px, 3.7vw, 58px) }
+.c-jn-track { left: 16.67%; right: 16.67% }
+.c-jn-coin { left: calc(16.67% - 20px) }
+.s1 .c-jn-fill { width: 12.5% } .s2 .c-jn-fill { width: 50% } .s3 .c-jn-fill { width: 87.5% }
+.s1 .c-jn-coin { left: calc(25% - 20px) } .s2 .c-jn-coin { left: calc(50% - 20px) } .s3 .c-jn-coin { left: calc(75% - 20px) } .s4 .c-jn-coin { left: calc(83.33% - 20px) }
