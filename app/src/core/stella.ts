@@ -1,0 +1,39 @@
+/**
+ * Stella - Constella's careful, plain-spoken advisor (REDESIGN-BRIEF). Her
+ * questions replace the thesis form: tap answers compose a thesis using ONLY
+ * phrasings verified against the live engine (2 Dec 2026; "some in euro" is
+ * read as 100% euro, so "some euro" sends "20% in euro"). The engine's draft is
+ * then stated back as rules the user confirms one by one. Stella never acts on
+ * her own: the user confirms, signs, and the contracts enforce.
+ */
+export type Purpose = "runway" | "savings" | "reserve";
+export type Currency = "usd" | "some-eur" | "third-eur";
+export interface Answers { purpose: Purpose; currency: Currency; instant: 10 | 20 | 50; lending: "a-little" | "none" }
+
+export const DEFAULT_ANSWERS: Answers = { purpose: "runway", currency: "usd", instant: 10, lending: "a-little" };
+
+const PURPOSE: Record<Purpose, string> = {
+  runway: "Keep 18 months of runway safe", savings: "Savings I will not touch for years", reserve: "A reserve I may need any time",
+};
+
+export function composeThesis(a: Answers): string {
+  const lend = a.lending === "none" ? "no lending" : "lend a little";
+  if (a.currency === "usd") return `${PURPOSE[a.purpose]}${a.purpose === "runway" ? "" : ","} in dollars, at least ${a.instant}% instant cash; ${lend}.`;
+  const eur = a.currency === "third-eur" ? "a third in euro" : "20% in euro";
+  return `${PURPOSE[a.purpose]}, ${eur}, at least ${a.instant}% instant cash; ${lend}. Up to 40% per issuer and 40% per asset.`;
+}
+
+export interface Terms { min_liquidity_sleeve_bps: number; max_single_asset_bps: number; max_issuer_bps: number; max_slippage_bps: number; rebalance_band_bps: number }
+export interface RuleMessage { key: "floor" | "asset" | "issuer" | "band" | "slippage"; title: string; text: string }
+
+const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
+
+export function ruleMessages(t: Terms): RuleMessage[] {
+  return [
+    { key: "floor", title: "Instant cash", text: `At least ${pct(t.min_liquidity_sleeve_bps)} of the basket can always be taken out instantly.` },
+    { key: "asset", title: "Per asset", text: `No single asset will ever be more than ${pct(t.max_single_asset_bps)} of it.` },
+    { key: "issuer", title: "Per company", text: `No single company behind those assets will hold more than ${pct(t.max_issuer_bps)}.` },
+    { key: "band", title: "Rebalancing", text: `If a holding drifts more than ${t.rebalance_band_bps / 100} points from its target, it gets rebalanced.` },
+    { key: "slippage", title: "Fair prices", text: `No trade is ever made more than ${pct(t.max_slippage_bps)} below the fair price.` },
+  ];
+}
