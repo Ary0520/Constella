@@ -189,7 +189,8 @@ export function Stella() {
     if (started.current) return; started.current = true;
     const p = profile.current;
     const open = p ? stellaOpening(p) : "Hi, I'm Stella. Tell me in your own words what this money is for and when you might need it. I'll turn it into a basket with rules that protect it.";
-    say(<>{open}</>, open, { pause: 350 }).then(() => setSuggest(STARTERS[p?.goal ?? "exploring"]));
+    const asked = new URLSearchParams(location.search).get("q")?.slice(0, 1000);
+    say(<>{open}</>, open, { pause: 350 }).then(() => (asked ? send(asked) : setSuggest(STARTERS[p?.goal ?? "exploring"])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
