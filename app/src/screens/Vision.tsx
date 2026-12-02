@@ -7,6 +7,7 @@ import { capacityRows, ltvText, readPassport } from "../core/passport";
 import { useSession } from "../session";
 import { useAsync } from "../ui/hooks";
 import { Badge } from "../ui/kit";
+import { Beads, Status } from "../ui/v2";
 import { Page } from "../ui/Shell";
 import { userAddress } from "./Portfolio";
 
@@ -75,42 +76,60 @@ export function Passport() {
     liquidation_route: "redeem(shares) on the basket returns USDC up to the instant capacity; if a price is frozen, redeem_frozen pays cash now + a claim",
   }, null, 2);
   return (
-    <Page title="Collateral Passport" sub="Your basket token is built to be borrowed against. Lenders read one conservative price, see how fast it can be turned into cash, and get a recommended loan-to-value, all from the chain.">
+    <div className="c-page v2">
+      <header className="c-hello c-rise">
+        <h1>Collateral Passport</h1>
+        <p>Borrow against a basket without selling it. Lenders read one conservative price, how fast it turns into cash, and a recommended loan-to-value, all from the chain.</p>
+      </header>
       {q.error && <div className="c-note c-note-bad">Could not read the network: {q.error}</div>}
       {!q.data && !q.error && <div className="c-skel" />}
-      {(q.data ?? []).map((b) => (
-        <section key={b.address} className="c-card" data-passport style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div className="c-section-title"><h3>{b.name}</h3>
-            {b.p.listed ? <Badge kind="live">Listed for lenders</Badge> : <Badge kind="gated">Not listed yet</Badge>}</div>
-          <div className="c-kvs">
-            <div className="c-kv"><span>Borrowing power</span><b data-ltv>{ltvText(b.p.risk)}</b></div>
-            <div className="c-kv"><span>Price lenders see</span><b className="num">{b.p.price !== null ? formatUnits(b.p.price, 4) : b.p.listed ? "none: lending stops" : "—"}</b></div>
-            <div className="c-kv"><span>Basket value per share</span><b className="num">{b.nav !== null ? formatUnits(b.nav, 4) : "unpriced"}</b></div>
-          </div>
-          <div>
-            <b className="small">How fast it turns into cash</b> <Badge kind="live">Live from the chain</Badge>
-            <table className="c-table" style={{ marginTop: 8 }}><tbody>{capacityRows(b.p.capacity).map((r) => (
-              <tr key={r.label}><td>{r.label}</td><td className="r num">${formatUnits(r.cumulative)}</td><td className="r num">{r.pct}%</td></tr>
-            ))}</tbody></table>
-          </div>
-          <details><summary className="small">Lender listing kit</summary>
-            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
-              <pre className="addr" style={{ whiteSpace: "pre-wrap", flex: 1, minWidth: 0 }}>{kit(b)}</pre><Copy text={kit(b)} /></div>
-          </details>
-        </section>
-      ))}
+      {(q.data ?? []).map((b) => {
+        const rows = capacityRows(b.p.capacity);
+        return (
+          <section key={b.address} className="c-pp c-rise" data-passport>
+            <div className="c-pp-main">
+              <div className="c-pp-head"><h3>{b.name}</h3>
+                {b.p.listed ? <Status kind="ok">Listed for lenders</Status> : <Status kind="off">Not listed yet</Status>}</div>
+              <div className="c-pp-power">
+                <span>Borrowing power</span>
+                <b className="num">{b.p.risk.recommended_ltv_bps > 0 ? `${b.p.risk.recommended_ltv_bps / 100}%` : "—"}</b>
+                <small data-ltv>{ltvText(b.p.risk)}</small>
+              </div>
+              <div className="c-pp-kv">
+                <div><span>Price lenders see</span><b className="num">{b.p.price !== null ? formatUnits(b.p.price, 4) : b.p.listed ? "none: lending stops" : "—"}</b></div>
+                <div><span>Value per share</span><b className="num">{b.nav !== null ? formatUnits(b.nav, 4) : "unpriced"}</b></div>
+                <div><span>Basket size</span><b className="num">${formatUnits(b.total)}</b></div>
+              </div>
+            </div>
+            <div className="c-pp-cap">
+              <b className="small">How fast it turns into cash</b>
+              {rows.map((r) => (
+                <div key={r.label} className="c-pp-row">
+                  <div><span>{r.label}</span><b className="num">{r.pct}%</b></div>
+                  <Beads value={r.pct} max={100} cells={30} small label={`${r.label}: ${r.pct}%`} />
+                  <small className="muted">${formatUnits(r.cumulative)}</small>
+                </div>
+              ))}
+              <details><summary className="small">Lender listing kit</summary>
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8 }}>
+                  <pre className="addr" style={{ whiteSpace: "pre-wrap", flex: 1, minWidth: 0 }}>{kit(b)}</pre><Copy text={kit(b)} /></div>
+              </details>
+            </div>
+          </section>
+        );
+      })}
       <div className="c-grid c-grid-2">
-        <section className="c-card c-gated" aria-disabled="true">
-          <div className="c-section-title"><h3>Borrow USDC against a basket</h3><Badge kind="soon">Coming online</Badge></div>
+        <section className="c-bcard c-gated" aria-disabled="true">
+          <div className="c-bcard-top"><h3>Borrow USDC against a basket</h3><Badge kind="soon">Coming online</Badge></div>
           <p className="small">Supply your basket token to Constella's Blend pool and borrow USDC without selling. The pool is deployed; borrowing
             opens once its backstop is funded. Until then this stays off.</p>
-          <button className="c-btn c-btn-dark" disabled>Borrow</button>
+          <button className="c-btn c-btn-dark" disabled style={{ alignSelf: "flex-start" }}>Borrow</button>
         </section>
-        <section className="c-card c-gated" aria-disabled="true">
-          <div className="c-section-title"><h3>Other lending markets</h3><Badge kind="gated">Partners</Badge></div>
-          <p className="small">Any lender can use the listing kit above: the same SEP-40 feed, the exit capacity and the recommended loan-to-value, read from the chain.</p>
+        <section className="c-bcard c-gated" aria-disabled="true">
+          <div className="c-bcard-top"><h3>Other lending markets</h3><Badge kind="gated">Partners</Badge></div>
+          <p className="small">Any lender can use the listing kit: the same SEP-40 feed, the exit capacity and the recommended loan-to-value, read from the chain.</p>
         </section>
       </div>
-    </Page>
+    </div>
   );
 }
