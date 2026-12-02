@@ -85,16 +85,21 @@ class Engine:
         """One Stella turn. 503 CHAT_UNAVAILABLE = the app falls back to sending
         the user's words straight to /thesis (rule-based reading)."""
         from src.chat import ChatInputError, chat_turn
-        from src.llm import LLMError
+        from src.llm import BudgetExceeded, LLMError
         if not self.chat_factory:
             return 503, {"error": "CHAT_UNAVAILABLE", "detail": "AI chat is off"}
-        try:
-            return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory())
-        except ChatInputError as e:
-            return 400, {"error": "INVALID_CHAT", "detail": str(e)}
-        except LLMError as e:
-            sys.stderr.write(f"chat unavailable: {type(e).__name__}\n")
-            return 503, {"error": "CHAT_UNAVAILABLE", "detail": type(e).__name__}
+        last: Optional[Exception] = None
+        for attempt in (1, 2):  # one retry for a hiccup (live 2 Dec: a single LLMError broke a conversation)
+            try:
+                return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory())
+            except ChatInputError as e:
+                return 400, {"error": "INVALID_CHAT", "detail": str(e)}
+            except LLMError as e:  # messages never carry the key (llm._request)
+                last = e
+                sys.stderr.write(f"chat attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}\n")
+                if isinstance(e, BudgetExceeded):
+                    break
+        return 503, {"error": "CHAT_UNAVAILABLE", "detail": type(last).__name__}
 
     def thesis(self, body: Dict) -> tuple[int, Dict]:
         text = body.get("text")
