@@ -31,9 +31,18 @@ const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
 export function ruleMessages(t: Terms): RuleMessage[] {
   return [
     { key: "floor", title: "Instant cash", text: `At least ${pct(t.min_liquidity_sleeve_bps)} of the basket can always be taken out instantly.` },
-    { key: "asset", title: "Per asset", text: `No single asset will ever be more than ${pct(t.max_single_asset_bps)} of it.` },
-    { key: "issuer", title: "Per company", text: `No single company behind those assets will hold more than ${pct(t.max_issuer_bps)}.` },
+    // The basket's own currency is exempt from these two caps (policy D-A); its cash is governed by the floor.
+    { key: "asset", title: "Per asset", text: `Apart from your dollar cash, no single asset will ever be more than ${pct(t.max_single_asset_bps)} of it.` },
+    { key: "issuer", title: "Per company", text: `Apart from your dollar cash, no single company behind your assets will hold more than ${pct(t.max_issuer_bps)}.` },
     { key: "band", title: "Rebalancing", text: `If a holding drifts more than ${t.rebalance_band_bps / 100} points from its target, it gets rebalanced.` },
     { key: "slippage", title: "Fair prices", text: `No trade is ever made more than ${pct(t.max_slippage_bps)} below the fair price.` },
   ];
 }
+
+/** What each asset is, in everyday words (the engine's own reasons stay available, but use finance jargon). */
+const REASONS: Record<string, string> = {
+  USDC: "Digital dollars. You can take them out instantly, any time.",
+  EURC: "Digital euros, for the euro part of your plans. Also available instantly.",
+  BLEND_USDC_SUPPLY: "Dollars lent out to earn a little interest. Getting them back can take up to a day. (On testnet nobody borrows, so this earns 0% for now.)",
+};
+export const plainReason = (assetId: string) => REASONS[assetId] ?? "An asset from Constella's approved list.";
