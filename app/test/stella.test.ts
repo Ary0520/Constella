@@ -62,3 +62,31 @@ describe("chat client", () => {
     expect(await stellaTurn({ services: { thesis_api: "https://x/api" } } as any, [{ role: "user", text: "hello" }], null, null)).toBeNull();
   });
 });
+
+describe("fallback when chat is down", () => {
+  it("builds from everything the user said, not just the last reply (live 2 Dec: it used 'Yes, lend a small part' alone)", async () => {
+    const { fallbackThesis } = await import("../src/core/stella");
+    const t = fallbackThesis([
+      { role: "user", text: "An emergency cushion of 4 to 5 months, in dollars" },
+      { role: "stella", text: "What share should be instant?" },
+      { role: "user", text: "25% instant" },
+      { role: "user", text: "Yes, lend a small part" },
+      { role: "user", text: "Please build it now with what you know." },
+    ]);
+    expect(t).toBe("An emergency cushion of 4 to 5 months, in dollars. 25% instant. Yes, lend a small part.");
+  });
+  it("stays within the engine's 4000-character limit", async () => {
+    const { fallbackThesis } = await import("../src/core/stella");
+    expect(fallbackThesis([{ role: "user", text: "x".repeat(1200) }, { role: "user", text: "y".repeat(1200) }, { role: "user", text: "z".repeat(1200) }, { role: "user", text: "w".repeat(1200) }]).length).toBeLessThanOrEqual(4000);
+  });
+});
+
+describe("build progress never freezes", () => {
+  it("has a message for every moment, and keeps going past the planned stages", async () => {
+    const { buildStage } = await import("../src/core/stella");
+    expect(buildStage(0)).toBe("Reading what you said");
+    expect(buildStage(1.3 * 5)).not.toBe(buildStage(1.3 * 4));
+    expect(buildStage(30)).toMatch(/30 s/);
+    expect(buildStage(31)).not.toBe(buildStage(30)); // the line keeps moving
+  });
+});
