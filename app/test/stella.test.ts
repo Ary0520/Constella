@@ -23,9 +23,22 @@ describe("draft -> rules to confirm", () => {
     const rules = ruleMessages({ min_liquidity_sleeve_bps: 1000, max_single_asset_bps: 4000, max_issuer_bps: 4000, max_slippage_bps: 50, rebalance_band_bps: 200 });
     expect(rules.map((r) => r.key)).toEqual(["floor", "asset", "issuer", "band", "slippage"]);
     expect(rules[0].text).toBe("At least 10% of the basket can always be taken out instantly.");
-    expect(rules[1].text).toBe("No single asset will ever be more than 40% of it.");
-    expect(rules[2].text).toBe("No single company behind those assets will hold more than 40%.");
+    // The basket's own currency (USDC) is exempt from these two caps (policy D-A): say so.
+    expect(rules[1].text).toBe("Apart from your dollar cash, no single asset will ever be more than 40% of it.");
+    expect(rules[2].text).toBe("Apart from your dollar cash, no single company behind your assets will hold more than 40%.");
     expect(rules[3].text).toBe("If a holding drifts more than 2 points from its target, it gets rebalanced.");
     expect(rules[4].text).toBe("No trade is ever made more than 0.5% below the fair price.");
+  });
+});
+
+
+describe("plain-language reasons per asset (no engine jargon)", () => {
+  it("explains each asset in everyday words and says testnet yield is 0", async () => {
+    const { plainReason } = await import("../src/core/stella");
+    expect(plainReason("USDC")).toMatch(/instantly/);
+    expect(plainReason("EURC")).toMatch(/euro/i);
+    expect(plainReason("BLEND_USDC_SUPPLY")).toMatch(/up to a day/);
+    expect(plainReason("BLEND_USDC_SUPPLY")).toMatch(/0%/);
+    for (const a of ["USDC", "EURC", "BLEND_USDC_SUPPLY"]) expect(plainReason(a)).not.toMatch(/num[eé]raire|Tier-|sleeve/i);
   });
 });
