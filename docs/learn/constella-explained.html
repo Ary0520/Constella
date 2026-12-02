@@ -78,7 +78,7 @@ html { scroll-behavior: smooth }
 </style>
 
 <header class="hero">
-  <div class="eyebrow">For Aryan · from zero to every term · 26 Nov 2026</div>
+  <div class="eyebrow">For Aryan · from zero to every term · updated 2 Dec 2026</div>
   <h1>Constella, explained</h1>
   <p>What we built, in plain words: the problem, the product, every piece of jargon, the numbers, what's live on testnet, and how to say it to anyone in ten seconds.</p>
 </header>
@@ -89,15 +89,18 @@ html { scroll-behavior: smooth }
   <a href="#problem">The problem</a>
   <a href="#basics">Finance from zero</a>
   <a href="#product">The product</a>
-  <a href="#ai">What the AI does</a>
+  <a href="#ai">Stella, the AI</a>
   <a href="#rules">Rules and safety</a>
   <a href="#money">How money moves</a>
   <a href="#passport">Collateral Passport</a>
+  <a href="#bring">Bring USDC</a>
+  <a href="#trust">Facts you can check</a>
   <a href="#accounts">Accounts</a>
   <a href="#business">How we earn</a>
   <a href="#status">What's live</a>
   <a href="#pitch">How to say it</a>
   <a href="#qa">Hard questions</a>
+  <a href="#changed">What changed since 26 Nov</a>
   <a href="#glossary">Glossary</a>
 </nav>
 <main>
@@ -167,17 +170,22 @@ html { scroll-behavior: smooth }
 
 <section id="ai">
   <div class="eyebrow">AI proposes, contracts dispose</div>
-  <h2>What the AI actually does</h2>
-  <p>You type a thesis, for example <em>"Keep 18 months of runway safe, hold a third in euro, at least 10% instant cash."</em> Our engine turns it into a basket in six stages:</p>
+  <h2>Stella, the AI</h2>
+  <p><strong>Stella</strong> is the advisor inside the app: a real chat. You type in your own words; she replies like a careful person would, asks <strong>one thing at a time</strong> (what the money is for, any euros, how much must always be instant, is a little lending okay) and offers quick-reply buttons. She runs on <strong>Claude Haiku 5.5</strong> (Anthropic) through OpenRouter, with GPT-5 mini as the backup, on privacy routing (no provider that stores or trains on the data). A chat message costs about $0.0003; chat has its own cap of $0.30 a day.</p>
+  <p>When she knows enough, she writes your plan as <strong>one sentence</strong>, for example <em>"Keep 18 months of runway safe, 20% in euro, at least 20% instant cash; lend a little."</em> That sentence goes to our engine, which builds the basket in six stages:</p>
   <div class="flow">
-    <div class="step"><i>1</i><b>Parse</b><span>An AI model reads your words and fills a strict form: currencies, cash floor, time horizon, caps. Rules double-check it.</span></div>
+    <div class="step"><i>1</i><b>Parse</b><span>The AI and a rule-based reader both read the sentence into a strict form: currencies, cash floor, caps. Rules double-check the AI.</span></div>
     <div class="step"><i>2</i><b>Retrieve</b><span>Finds only assets in our registry that you are eligible to hold in your country. It can't invent assets.</span></div>
     <div class="step"><i>3</i><b>Optimise</b><span>Math, not AI, picks weights that meet every constraint. If impossible, it says why and shows the closest basket.</span></div>
-    <div class="step"><i>4</i><b>Simulate</b><span>Stress tests: worst exit time, a stablecoin losing its peg, an issuer freezing. Shown before you sign.</span></div>
-    <div class="step"><i>5</i><b>Explain</b><span>A diff: what you asked for vs what you'd get, with the reason for each difference.</span></div>
-    <div class="step"><i>6</i><b>Sign</b><span>Only you sign. The rules get a fingerprint (policy hash) and are locked on chain.</span></div>
+    <div class="step"><i>4</i><b>Simulate</b><span>Stress tests: worst exit time, a stablecoin losing its peg, an issuer freezing.</span></div>
+    <div class="step"><i>5</i><b>Explain</b><span>Where the basket differs from your words, and why.</span></div>
+    <div class="step"><i>6</i><b>Confirm and sign</b><span>Stella states each of the five rules back as a card; you confirm or change it by typing. Then one passkey signature, and the rules are "engraved" on the basket.</span></div>
   </div>
-  <p>The principle from the spec: <strong>the AI proposes; the contracts dispose.</strong> The AI's output is only a draft. Nothing reaches the chain until you review and sign, and the contracts check every trade against your signed rules, not against anything the AI says.</p>
+  <p>The principle from the spec: <strong>the AI proposes; the contracts dispose.</strong> Stella never picks assets, weights or rule values, never moves money, and never acts without your signature. After you sign, the contracts check every trade against your signed rules, not against anything she said. Everything she outputs is checked first: promises like "guaranteed" or "risk-free" are blocked, and sizes are bounded.</p>
+  <h3>Onboarding prepares her</h3>
+  <p>A new account answers five quick questions: your name, who the money is for (you or a company), your country, how familiar you are with digital money, and your goal. Then a separate <strong>"Preparing Stella"</strong> step runs real checks: which assets are open in your country, that the AI is online, the rules every basket carries. She then greets you by name. The answers stay on your device.</p>
+  <h3>If the AI is down</h3>
+  <p>A single hiccup is retried automatically. If chat is still unavailable, Stella says so and builds from <strong>everything you've told her</strong> using the rule-based reader alone; you still confirm every rule before signing. (Lesson from 2 Dec, when one failed call made her build from only the last message. Fixed the same day.)</p>
   <h3>Why "closed universe" matters</h3>
   <p>AI models sometimes make things up. If ours suggested a token that doesn't exist or that you can't legally hold, that would be dangerous. So the engine can only pick from a curated list (the <strong>registry</strong>), filtered by your country and investor type. Ask for "50% Tesla stock" and it tells you that's outside the universe.</p>
 </section>
@@ -202,7 +210,7 @@ html { scroll-behavior: smooth }
     <li><strong>Post-trade check:</strong> after every rebalance, the vault re-measures what it actually holds. If any rule is broken, the whole trade is undone.</li>
   </ul>
   <h3>Non-custodial</h3>
-  <p>"Non-custodial" means Constella never holds your money. The vault contract holds it, and only you can redeem your shares. No admin key can withdraw user funds, and code upgrades wait <strong>48 hours in public</strong> first. The admin can <strong>pause</strong> a vault, and a pause currently stops redemptions too, with no time limit. For your own basket the admin is you; for the shared basket it is Constella, which is why we will cap pauses before mainnet (open issue #5).</p>
+  <p>"Non-custodial" means Constella never holds your money. The vault contract holds it, and only you can redeem your shares. No admin key can withdraw user funds, and code upgrades wait <strong>48 hours in public</strong> first. The admin can <strong>pause</strong> a vault, and a pause stops redemptions too. For your own basket the admin is you; for the shared basket it is Constella. So we <strong>bounded the pause</strong> (decision D-T): a pause ends by itself after at most <strong>7 days</strong>, and after it ends, exits stay open for at least <strong>7 days</strong> before another pause is allowed. The new code went through the 48-hour public wait and activates on testnet on <strong>3 Dec 2026</strong>; until then the old, unbounded pause is still what's live.</p>
 </section>
 
 <section id="money">
@@ -224,17 +232,19 @@ html { scroll-behavior: smooth }
   <p>Every trade costs a fee and some slippage, so we avoid them. Deposits and withdrawals land in cash first and cancel each other out. When a rebalance is needed, new cash buys the <strong>most underweight</strong> sleeves (never selling anything), and cash needed for withdrawals comes from the <strong>most overweight</strong> sleeves. Sleeves that are close to target are left alone.</p>
   <h3>Where trades happen: AMMs and pools</h3>
   <p>To swap USDC for EURC, the keeper uses <strong>Soroswap</strong>, an <strong>AMM</strong> (automated market maker). An AMM is a pool holding two tokens; the price comes from the ratio between them. A big trade in a small pool moves the price a lot. That's why euro baskets are stuck on testnet:</p>
-  <div class="ledger"><span class="eyebrow">Real numbers · testnet USDC/EURC pool, 26 Nov</span>
+  <div class="ledger"><span class="eyebrow">Real numbers · testnet USDC/EURC pool, 2 Dec</span>
     <table>
-      <tr><td>Pool holds</td><td class="r">~263 USDC / ~240 EURC</td></tr>
+      <tr><td>Pool holds (after we restored it, see below)</td><td class="r">~153.5 USDC / ~141.1 EURC</td></tr>
       <tr><td>A $100 euro basket needs to buy ~34 USDC of EURC</td><td class="r">moves the price ~13%</td></tr>
       <tr><td>The basket's rule allows</td><td class="r">0.5% slippage</td></tr>
       <tr><td>So the keeper refuses and keeps that part in cash</td><td class="r">correct behaviour</td></tr>
     </table>
   </div>
   <p>On mainnet the real euro markets are thousands of times deeper, so this is a testnet limitation, not a product one.</p>
+  <p class="note">2 Dec incident: someone traded the testnet pool down to a price of 133 USDC per EURC. We owned 91% of it, so we withdrew, traded it back to a fair price and re-added liquidity. Our baskets didn't trade at the bad price: the 0.5% slippage rule refused it. That's the rules doing their job.</p>
   <h3>Oracles: where prices come from</h3>
   <p>A contract can't look up a price on the internet. An <strong>oracle</strong> is a contract that publishes prices on chain. We use two independent sources for EURC (Reflector and our own feed from the European Central Bank rate) and take the safer one. If prices go stale or disagree too much, a <strong>circuit breaker</strong> freezes that price.</p>
+  <p class="note">Live example, 2 Dec: Reflector's testnet feed stopped updating, so EURC is "unpriced" and euro baskets show it. That's the safe behaviour (fail closed), caused outside Constella; it clears when the feed resumes.</p>
   <h3>Frozen prices and claims</h3>
   <p>If an asset can't be priced (its oracle froze), a normal redemption can't value your shares. So there's a special exit: you get the cash part now, plus a <strong>claim</strong> for the frozen part. When the price returns, the keeper sells that part and pays your claim in USDC. You're never locked out completely.</p>
   <h3>Stress tests you see before signing</h3>
@@ -259,7 +269,26 @@ html { scroll-behavior: smooth }
     <li><strong>Compliant liquidation:</strong> if a loan must be closed, only approved parties can buy the gated assets.</li>
   </ol>
   <p>The number we'll be judged on: <strong>what share of all money in Constella is posted as collateral.</strong> That's the measure of "used."</p>
-  <p class="note">Testnet today: the price feed for vault shares works and the Cash Reserve is listed. Borrowing is off until our Blend lending pool's backstop is funded, which needs BLND tokens from the Blend team.</p>
+  <p>In the app, the <strong>Collateral Passport</strong> page shows all of this live from the chain for each basket: its borrowing power (the shared Cash Reserve shows <strong>87%</strong>, i.e. a 13% haircut), the price lenders see, how fast it turns into cash, and a copyable <strong>lender listing kit</strong> any lender can use.</p>
+  <p class="note">Testnet today: the price feed for vault shares works and the Cash Reserve is listed. Borrowing is off until our Blend lending pool's backstop is funded. That needs about 177,000 testnet BLND (Blend's rule: BLND⁴ × USDC ≥ 10²⁵ in the backstop), which we've asked the Blend team for.</p>
+</section>
+
+<section id="bring">
+  <div class="eyebrow">Money from other chains</div>
+  <h2>Bring USDC from another chain</h2>
+  <p>Many people hold USDC on Base or Ethereum. The app moves it straight into a basket using <strong>Circle's CCTP</strong>: USDC is <strong>burned</strong> on Base and <strong>minted</strong> fresh on Stellar. No wrapped tokens, no third-party bridge holding funds.</p>
+  <ol>
+    <li>Connect an EVM wallet (MetaMask, Rabby, Coinbase Wallet) and pick an amount and a basket.</li>
+    <li>Sign there (you pay Base's tiny gas). Fast mode arrives in under a minute for a small Circle fee; standard is free and takes about 15 minutes.</li>
+    <li>Our relayer completes the mint on Stellar (no XLM for you), then one passkey confirmation deposits exactly what arrived.</li>
+  </ol>
+  <p>The screen shows it as a journey: a coin travels from your wallet, through Circle, and lands in your basket. If you close the page mid-way, nothing is lost: reopen it and it finishes. Proven on testnet: 1 USDC from Base Sepolia arrived in 30 seconds.</p>
+</section>
+
+<section id="trust">
+  <div class="eyebrow">Don't trust, check</div>
+  <h2>Facts you can check</h2>
+  <p>A public <strong>Facts</strong> page (and <code>/facts.json</code> for machines) lists every contract address, every rule, and exactly what the admin can and cannot do, with an honest FAQ. Every basket page has a <strong>backing check</strong>: it compares what the vault actually holds on chain with what it owes its shareholders. Treasuries need this before they deposit.</p>
 </section>
 
 <section id="accounts">
@@ -271,6 +300,7 @@ html { scroll-behavior: smooth }
     <li><strong>Stellar wallet:</strong> people who already use Freighter, xBull, LOBSTR and similar can connect instead. They sign in their wallet and pay their own fees.</li>
     <li><strong>Devices:</strong> add your phone to the same account. Both screens show the same 6-character check code, and your first device approves.</li>
     <li><strong>Guardians and recovery:</strong> if you lose every passkey, guardians you chose (your other devices or trusted people) approve a new passkey. It takes over only after <strong>48 hours</strong>, and you can cancel meanwhile. Guardians can never move money.</li>
+    <li><strong>Onboarding:</strong> a new account answers five quick questions that prepare Stella (see "Stella, the AI").</li>
   </ul>
 </section>
 
@@ -292,19 +322,27 @@ html { scroll-behavior: smooth }
 </section>
 
 <section id="status">
-  <div class="eyebrow">Honest status, 26 Nov 2026</div>
+  <div class="eyebrow">Honest status, 2 Dec 2026</div>
   <h2>What's live and what isn't</h2>
   <div class="tablewrap"><table class="status">
     <tr><td>Passkey accounts, zero gas, wallet sign-in <span class="tag live">live</span></td><td>Works on testnet, in the app.</td></tr>
-    <tr><td>Thesis → AI draft → your own basket in one signature <span class="tag live">live</span></td><td>Real AI parsing, real contracts.</td></tr>
-    <tr><td>Deposit, redeem, frozen-price redemption with claims <span class="tag live">live</span></td><td>Test USDC from the app, once a day.</td></tr>
-    <tr><td>Keeper rebalancing with flow netting <span class="tag live">live</span></td><td>USDC ↔ Blend at any size; USDC ↔ EURC only tiny amounts (thin testnet pool).</td></tr>
-    <tr><td>Devices, guardians, recovery <span class="tag live">live</span></td><td>Final 48-hour step proven on 27–28 Nov.</td></tr>
+    <tr><td>Stella chat + onboarding <span class="tag live">live</span></td><td>Real chat on Claude Haiku 5.5; typed conversation → basket → five rules → passkey signature, proven in the browser.</td></tr>
+    <tr><td>Your own basket in one signature <span class="tag live">live</span></td><td>Real engine, real contracts.</td></tr>
+    <tr><td>Deposit, withdraw, frozen-price withdrawal with claims <span class="tag live">live</span></td><td>Test USDC from the app, once a day.</td></tr>
+    <tr><td>Keeper rebalancing with flow netting <span class="tag live">live</span></td><td>USDC ↔ Blend at any size; USDC ↔ EURC only small amounts (thin testnet pool).</td></tr>
+    <tr><td>Bring USDC from Base / Ethereum <span class="tag live">live</span></td><td>Circle CCTP; 1 USDC arrived in 30 s.</td></tr>
+    <tr><td>Facts page + backing check <span class="tag live">live</span></td><td>Every contract, rule and admin power, public.</td></tr>
+    <tr><td>Collateral Passport page <span class="tag live">live</span></td><td>Borrowing power, exit capacity, lender kit, read from chain.</td></tr>
+    <tr><td>Devices, guardians, recovery <span class="tag live">live</span></td><td>Full recovery (including the 48-hour step) proven on 1 Dec.</td></tr>
+    <tr><td>App redesign <span class="tag live">live</span></td><td>Every screen in the new calm design (2 Dec).</td></tr>
+    <tr><td>Bounded pause (7 days max) <span class="tag soon">3 Dec</span></td><td>Proposed; activates after the 48-hour public wait.</td></tr>
+    <tr><td>EURC price <span class="tag soon">external</span></td><td>Reflector's testnet feed is stale (2 Dec); euro prices fail closed until it resumes.</td></tr>
     <tr><td>Blend lending sleeve <span class="tag soon">0% yield</span></td><td>Works, but nobody borrows on testnet, so it earns nothing.</td></tr>
-    <tr><td>Collateral Passport borrowing <span class="tag soon">coming online</span></td><td>Price feed works; borrowing needs BLND from the Blend team.</td></tr>
-    <tr><td>BENJI, USDY, Spiko, JQQQ <span class="tag later">partners</span></td><td>Gated tokens; need issuer partnerships, not on testnet.</td></tr>
-    <tr><td>Euro-currency vaults <span class="tag later">later</span></td><td>Needs a euro price feed on chain.</td></tr>
+    <tr><td>Borrowing against a basket <span class="tag soon">waiting on BLND</span></td><td>Pool deployed; backstop needs BLND from the Blend team.</td></tr>
+    <tr><td>BENJI, USDY, Spiko, JQQQ <span class="tag later">partners</span></td><td>Gated tokens; need issuer partnerships and a gated share class.</td></tr>
+    <tr><td>Euro-currency vaults <span class="tag later">later</span></td><td>Needs a euro price feed as the vault currency.</td></tr>
     <tr><td>Mainnet <span class="tag later">after audit</span></td><td>External audit, multisig admin, capped beta first.</td></tr>
+    <tr><td>Stella Research <span class="tag later">parked</span></td><td>Agentic market research that ends in a basket; after the redesign, starting with a deep research pass.</td></tr>
   </table></div>
 </section>
 
@@ -312,11 +350,11 @@ html { scroll-behavior: smooth }
   <div class="eyebrow">Use these</div>
   <h2>How to say it</h2>
   <h3>10 seconds</h3>
-  <div class="say">Tell us what your money is for; we turn it into a basket of real-world assets on Stellar, with your rules locked into code, as one token you can hold, cash out or borrow against.</div>
+  <div class="say">Tell Stella what your money is for; she turns it into a basket of real-world assets on Stellar, with your rules locked into code, as one token you can hold, cash out or borrow against.</div>
   <h3>30 seconds</h3>
-  <div class="say">Stellar has over four billion dollars of tokenized treasuries and stablecoins, and 95% of it sits idle. Constella lets a company write its treasury plan in plain English, say "18 months of runway, a third in euro, 10% always in cash." Our engine builds a matching basket from assets the company can legally hold, shows the stress tests, and when they sign, the rules are enforced on chain. They get one token they can redeem any time or use as collateral to borrow.</div>
+  <div class="say">Stellar has over four billion dollars of tokenized treasuries and stablecoins, and 95% of it sits idle. Constella lets a company tell Stella, our AI advisor, its treasury plan in plain English, say "18 months of runway, a third in euro, 10% always in cash." She confirms every rule with them, our engine builds a matching basket from assets the company can legally hold, shows the stress tests, and when they sign, the rules are enforced on chain. They get one token they can redeem any time or use as collateral to borrow.</div>
   <h3>2 minutes</h3>
-  <p>Add, in order: who it's for (startups, DAOs and funds holding stablecoins), why lenders accept it (the Collateral Passport: conservative pricing, exit capacity, compliant liquidation), why it's safe (non-custodial, the AI only drafts, contracts check every trade, 48-hour timelocks), and how we earn (10% of profit, never more than 0.20% a year, nothing if there's no profit).</p>
+  <p>Add, in order: who it's for (startups, DAOs and funds holding stablecoins), why lenders accept it (the Collateral Passport: conservative pricing, exit capacity, compliant liquidation), why it's safe (non-custodial, Stella only proposes, contracts check every trade, 48-hour timelocks, pauses capped at 7 days), how money gets in (passkeys, no fees, USDC from Base in under a minute), and how we earn (10% of profit, never more than 0.20% a year, nothing if there's no profit).</p>
   <h3>Phrases to avoid</h3>
   <ul>
     <li>"AI portfolio manager" or "AI treasury manager": the AI drafts; it doesn't manage.</li>
@@ -335,12 +373,34 @@ html { scroll-behavior: smooth }
   <p>The vault contract. Only the share owner can redeem. Constella's admin can pause, but can't move user funds.</p>
   <h3>What if the AI gets it wrong?</h3>
   <p>The AI only fills a draft. Math builds the basket, you review the diff and the stress tests, and you sign. After that, contracts check every trade against the signed rules, not against the AI.</p>
+  <h3>Is Stella giving financial advice?</h3>
+  <p>No. She explains options and turns your own goals into rules; she doesn't tell you what to buy or how much to put in, and every simulation says it is not financial advice. You confirm every rule and sign; the contracts enforce it.</p>
+  <h3>Which AI do you use, and what does it see?</h3>
+  <p>Claude Haiku 5.5 through OpenRouter, GPT-5 mini as backup, only on providers that don't store or train on data. It sees the conversation and your onboarding answers (name, country, goal), never keys or balances. It can't move money.</p>
+  <h3>Who can pause, and for how long?</h3>
+  <p>The basket's admin: you for your own basket, Constella for the shared one. From 3 Dec a pause ends by itself within 7 days, and then exits stay open for at least 7 days before another pause.</p>
   <h3>Why Stellar?</h3>
-  <p>That's where the real-world assets are (BENJI, USDC, EURC, Spiko), fees are tiny, and Stellar's new features (passkeys, fee sponsorship, Bell's W-addresses) make it usable for non-crypto people.</p>
+  <p>That's where the real-world assets are (BENJI, USDC, EURC, Spiko), fees are tiny, Stellar's new features (passkeys, fee sponsorship, Bell's W-addresses) make it usable for non-crypto people, and Circle's CCTP brings USDC in natively from other chains.</p>
   <h3>How is this different from Yearn or Morpho vaults?</h3>
   <p>Those optimise yield on crypto assets with rules set by a curator. Constella starts from your own plain-English goals, uses real-world assets you're eligible for, enforces your rules on chain, and is built to be borrowed against.</p>
   <h3>What happens in a crisis?</h3>
   <p>Prices freeze when sources disagree, trades that break the rules are refused, a slice is always instant cash, and if an asset is frozen you still get the cash part out with a claim for the rest.</p>
+</section>
+
+<section id="changed">
+  <div class="eyebrow">Since the first version (26 Nov)</div>
+  <h2>What changed since 26 Nov</h2>
+  <ul>
+    <li><strong>Stella:</strong> the AI became a named advisor in a real chat, with onboarding that prepares her. The form is gone.</li>
+    <li><strong>Bring USDC:</strong> straight from Base or Ethereum into a basket (Circle CCTP).</li>
+    <li><strong>Trust kit:</strong> public facts page, backing check per basket, admin powers stated exactly.</li>
+    <li><strong>Collateral Passport page:</strong> borrowing power, exit capacity, lender kit, all from the chain.</li>
+    <li><strong>Recovery:</strong> the full guardian recovery proven end to end (1 Dec).</li>
+    <li><strong>Bounded pause:</strong> pauses capped at 7 days, live on testnet from 3 Dec.</li>
+    <li><strong>Keeper:</strong> keeps contract storage alive (rent) reliably; flow netting proven live.</li>
+    <li><strong>Redesign:</strong> every screen in a calm new design: big numbers, the basket coin, bead meters, loading that never leaves you guessing.</li>
+    <li><strong>Incidents handled:</strong> the euro pool was drained and restored; the euro price feed went stale and baskets failed safe; an AI model was retired upstream and we fixed the fallback.</li>
+  </ul>
 </section>
 
 <section id="glossary">
@@ -352,7 +412,9 @@ html { scroll-behavior: smooth }
     <div><dt>Band</dt><dd>The allowed range around a sleeve's target weight (e.g. 32.2–36.2% for a 34.2% target). Outside it, the keeper rebalances.</dd></div>
     <div><dt>Basket</dt><dd>A mix of assets held together in one vault.</dd></div>
     <div><dt>Blend</dt><dd>Stellar's main lending protocol. Lenders supply USDC and earn interest from borrowers.</dd></div>
+    <div><dt>Bounded pause</dt><dd>A pause that ends by itself within 7 days, followed by at least 7 days of open exits before another pause.</dd></div>
     <div><dt>bToken</dt><dd>The receipt Blend gives you for supplied USDC; it grows as interest accrues.</dd></div>
+    <div><dt>CCTP</dt><dd>Circle's Cross-Chain Transfer Protocol: USDC is burned on one chain and minted on another, so nothing is wrapped.</dd></div>
     <div><dt>Circuit breaker</dt><dd>An automatic freeze of a price when sources go stale or disagree too much.</dd></div>
     <div><dt>Claim</dt><dd>An IOU recorded when you redeem while an asset can't be priced; the keeper pays it in USDC later.</dd></div>
     <div><dt>Closed universe / registry</dt><dd>The curated list of assets the engine may choose from. Nothing outside it can enter a basket.</dd></div>
@@ -382,9 +444,10 @@ html { scroll-behavior: smooth }
     <div><dt>Sleeve</dt><dd>One asset's slot in a basket, with a target weight and band.</dd></div>
     <div><dt>Slippage</dt><dd>How much worse than the fair price a trade executes. Capped by the policy (0.5% in our baskets).</dd></div>
     <div><dt>Smart account</dt><dd>A contract that acts as your account and checks your passkey's signatures.</dd></div>
+    <div><dt>Stella</dt><dd>Constella's AI advisor in the chat. She asks, explains and writes your plan as a sentence; the engine builds the basket; you confirm and sign.</dd></div>
     <div><dt>Stablecoin</dt><dd>A token designed to be worth exactly 1 unit of a currency (USDC, EURC).</dd></div>
     <div><dt>T-bill</dt><dd>A short-term loan to a government; the safest common investment, paying small interest.</dd></div>
-    <div><dt>Thesis</dt><dd>Your plain-English statement of what the money is for and its limits.</dd></div>
+    <div><dt>Thesis</dt><dd>Your plain-English statement of what the money is for and its limits. Stella writes it with you.</dd></div>
     <div><dt>Timelock</dt><dd>A forced public waiting period (48 hours) before admin changes take effect.</dd></div>
     <div><dt>Vault</dt><dd>The smart contract that holds a basket's assets and issues shares.</dd></div>
   </dl>
