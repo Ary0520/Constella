@@ -240,3 +240,60 @@ body { background: var(--page) }
 /* gentle entrance */
 .c-rise { animation: c-rise .6s var(--ease) both }
 @keyframes c-rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+
+/* ---------- Stella: a conversation that becomes a contract */
+.c-stella { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; max-width: 1180px; margin: 0 auto; min-height: calc(100vh - 60px) }
+.c-chat { display: flex; flex-direction: column; min-width: 0 }
+.c-chat-head { display: flex; gap: 12px; align-items: center; padding: 8px 4px 18px }
+.c-chat-head div { display: flex; flex-direction: column }
+.c-avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; color: #fff;
+  background: radial-gradient(circle at 30% 25%, #B9AEF5, #6A5CE0 60%, #4B3DB8) }
+.c-thread { display: flex; flex-direction: column; gap: 10px; padding-bottom: 40px }
+.c-msg { max-width: 640px; padding: 13px 16px; border-radius: 20px; font-size: 15.5px; line-height: 1.5; color: var(--ink) }
+.c-msg.stella { background: var(--panel); border-top-left-radius: 6px; align-self: flex-start }
+.c-msg.me { background: var(--ink); color: #fff; border-top-right-radius: 6px; align-self: flex-end }
+.c-msg .c-list { margin-top: 8px }
+.c-quote { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--iris); background: var(--page); border-radius: 10px; font-style: italic }
+.c-typing { display: inline-flex; gap: 5px; align-items: center }
+.c-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: c-dot 1.2s infinite }
+.c-typing span:nth-child(2) { animation-delay: .15s } .c-typing span:nth-child(3) { animation-delay: .3s }
+.c-typing em { font-style: normal; font-size: 13px; color: var(--muted); margin-left: 8px }
+@keyframes c-dot { 0%, 60%, 100% { opacity: .3; transform: none } 30% { opacity: 1; transform: translateY(-3px) } }
+.c-replies { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
+.c-replies button { border: 1px solid var(--line-2); background: var(--page); border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 14.5px; cursor: pointer;
+  transition: transform .25s var(--ease), background .2s, border-color .2s }
+.c-replies button:hover { transform: translateY(-1px); border-color: var(--iris) }
+.c-replies button.primary { background: var(--iris); color: #fff; border-color: var(--iris) }
+.c-rule-tag { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--iris); text-transform: uppercase }
+.c-basket-mini { display: grid; gap: 12px; margin-top: 10px }
+.c-basket-mini > div { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center }
+.c-basket-mini .c-beads { grid-column: 1 / -1 }
+.c-basket-mini small { grid-column: 1 / -1; color: var(--muted); font-size: 13px }
+.c-rules-panel { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 6px }
+.c-rule-chips { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px }
+.c-rule-chip { padding: 12px 14px; border-radius: 16px; background: var(--panel); display: flex; flex-direction: column; gap: 2px; font-size: 13.5px;
+  color: var(--muted); border: 1px solid transparent; transition: all .5s var(--ease); animation: c-rise .5s var(--ease) both }
+.c-rule-chip b { color: var(--ink-2); font-weight: 600; font-size: 13px }
+.c-rule-chip.ok { background: var(--iris-soft); border-color: rgba(106, 92, 224, .35); color: var(--ink-2) }
+.c-rule-chip.ok b::after { content: "  ✓ confirmed"; color: var(--iris); font-weight: 500 }
+
+/* the engrave moment */
+.c-engrave { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; align-content: center; gap: 22px;
+  background: rgba(20, 18, 28, .55); backdrop-filter: blur(10px); animation: c-rise .4s var(--ease) both }
+.c-engrave-coin { position: relative; width: min(320px, 70vw); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #FFFFFF 0%, #E4DEFB 30%, #A99CEB 70%, #6A5CE0 100%);
+  box-shadow: 0 30px 80px rgba(40, 20, 120, .45), inset 0 2px 0 rgba(255,255,255,.9), inset 0 -20px 50px rgba(60,40,170,.35) }
+.c-engrave-coin svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.c-engrave-coin .rim { fill: none; stroke: rgba(255,255,255,.6); stroke-width: 2 }
+.c-engrave-coin .ring-text { font: 600 11px var(--font); letter-spacing: 2.2px; fill: rgba(40, 24, 110, .78) }
+.c-engrave-coin .mark { position: absolute; inset: 0; display: grid; place-items: center }
+.c-engrave-coin .mark svg { position: static; width: 64px; height: 64px; fill: rgba(40, 24, 110, .82) }
+.c-engrave-coin.signing { animation: c-breathe 1.8s ease-in-out infinite }
+.c-engrave-coin.engraving .ring-text, .c-engrave-coin.done .ring-text { stroke: rgba(40,24,110,.5); stroke-width: .4; animation: c-engrave 2.4s var(--ease) both }
+.c-engrave-coin.engraving { animation: c-spin 2.6s var(--ease) both }
+.c-engrave-coin.done { box-shadow: 0 0 0 10px rgba(255,255,255,.15), 0 30px 90px rgba(106, 92, 224, .7), inset 0 2px 0 rgba(255,255,255,.9) }
+@keyframes c-breathe { 50% { transform: scale(1.03) } }
+@keyframes c-spin { from { transform: rotate(-40deg) scale(.92) } to { transform: none } }
+@keyframes c-engrave { from { opacity: 0; letter-spacing: 8px } to { opacity: 1 } }
+.c-engrave-text { color: #fff; font-size: 18px; font-weight: 500; text-align: center }
+@media (max-width: 900px) { .c-stella { grid-template-columns: 1fr } .c-rules-panel { position: static; order: -1 } .c-msg { max-width: 100% } }

@@ -8,7 +8,7 @@ import { Welcome } from "./screens/Welcome";
 import { Logo } from "./ui/kit";
 import { Portfolio } from "./screens/Portfolio";
 import { Vault } from "./screens/Vault";
-import { NewBasket } from "./screens/NewBasket";
+import { Stella } from "./screens/Stella";
 import { Bring } from "./screens/Bring";
 import { Facts } from "./screens/Facts";
 
@@ -24,7 +24,7 @@ function Screens() {
   const body = (() => {
     switch (route.name) {
       case "home": return <Portfolio />;
-      case "new": return <NewBasket />;
+      case "new": return <Stella />;
       case "vault": return <Vault id={route.params.id} />;
       case "assets": return <Assets />;
       case "passport": return <Passport />;
