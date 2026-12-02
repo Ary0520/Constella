@@ -13,13 +13,30 @@ import { formatUnits, listBaskets } from "../core/vaults";
 import { navigate } from "../router";
 import { useSession } from "../session";
 import { useAction, useAsync } from "../ui/hooks";
-import { Badge } from "../ui/kit";
-import { Page } from "../ui/Shell";
+import { Icon } from "../ui/kit";
+import { Odo } from "../ui/v2";
 import { userAddress } from "./Portfolio";
 
 const CHAINS = { "base-sepolia": baseSepolia, "ethereum-sepolia": sepolia } as const;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Step = "idle" | "approve" | "burn" | "circle" | "deposit" | "done";
+
+/** Moment (c): the USDC's journey, driven by the real transfer state. */
+function Journey({ step, from, into, amount }: { step: Step; from: string; into: string; amount: string | null }) {
+  const stage = { idle: 0, approve: 0, burn: 1, circle: 2, deposit: 3, done: 4 }[step];
+  return (
+    <div className={`c-journey s${stage}`} data-stage={step} aria-label={`Transfer: ${step}`}>
+      <div className="c-jn-track"><span className="c-jn-fill" /></div>
+      <div className="c-jn-coin"><span>$</span></div>
+      <div className="c-jn-nodes">
+        <div className={`c-jn-node${stage >= 0 ? " on" : ""}`}><i /><b>{from}</b><small>Your wallet</small></div>
+        <div className={`c-jn-node${stage >= 2 ? " on" : ""}${stage === 2 ? " busy" : ""}`}><i /><b>Circle</b><small>Burned there, minted on Stellar</small></div>
+        <div className={`c-jn-node${stage >= 3 ? " on" : ""}${stage === 4 ? " landed" : ""}`}><i /><b>{into}</b><small>{stage === 4 ? "Arrived" : "On Stellar"}</small></div>
+      </div>
+      {stage === 4 && amount && <div className="c-jn-done"><b className="num">+<Odo text={amount} /></b><span>USDC arrived</span></div>}
+    </div>
+  );
+}
 
 export function Bring() {
   const { chain, identity, actor } = useSession();
@@ -110,8 +127,13 @@ export function Bring() {
   const idx = steps.findIndex(([s]) => s === step);
   const busy = !!act.busy || (step !== "idle" && step !== "done");
   return (
-    <Page title="Bring USDC from another chain" sub="Move USDC you hold on Base or Ethereum into Constella, straight into a basket. Circle moves it natively (burned there, minted here), no wrapped tokens.">
-      <section className="c-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div className="c-page v2">
+      <header className="c-hello c-rise">
+        <h1>Bring USDC from another chain</h1>
+        <p>Move USDC from Base or Ethereum straight into a basket. Circle moves it natively (burned there, minted here): no wrapped tokens.</p>
+      </header>
+      <Journey step={step} from={src.name} into={basket ? basketName : "Your account"} amount={arrived !== null ? formatUnits(arrived, 6) : null} />
+      <section className="c-bring c-rise">
         <div className="c-row">
           <div className="c-field" style={{ maxWidth: 240 }}><label htmlFor="src">From</label>
             <select id="src" className="c-input" value={source} disabled={busy || !!evm} onChange={(e) => setSource(e.target.value as Source)}>
@@ -132,16 +154,18 @@ export function Bring() {
             <div className="c-row">
               <div className="c-field" style={{ maxWidth: 220 }}><label htmlFor="amt">Amount (USDC)</label>
                 <input id="amt" className="c-input num" inputMode="decimal" placeholder="25" value={amount} disabled={busy} onChange={(e) => setAmount(e.target.value)} /></div>
-              <label className="c-check"><input type="radio" checked={fast} disabled={busy} onChange={() => setFast(true)} /> Fast (under a minute, small Circle fee)</label>
-              <label className="c-check"><input type="radio" checked={!fast} disabled={busy} onChange={() => setFast(false)} /> Standard (free, about 15-20 minutes)</label>
+              <div className="c-pills" role="radiogroup" aria-label="Speed">
+                <button role="radio" aria-selected={fast} aria-checked={fast} disabled={busy} onClick={() => setFast(true)}>Fast · under a minute</button>
+                <button role="radio" aria-selected={!fast} aria-checked={!fast} disabled={busy} onClick={() => setFast(false)}>Standard · free, ~15 min</button>
+              </div>
             </div>
             <div><button className="c-btn c-btn-dark" disabled={busy || step === "done"} onClick={send} data-act="bring">
               {busy ? "In progress…" : basket ? `Bring it into ${basketName}` : "Bring it to Constella"}</button></div>
           </>
         ) : <div className="c-note">Finishing the transfer you started earlier…</div>}
         {step !== "idle" && (
-          <ol className="c-list" data-steps>{steps.map(([s, label], i) => (
-            <li key={s} style={{ color: i <= idx ? "var(--ink)" : "var(--muted)" }}>{label} {i < idx || step === "done" ? <Badge kind="live">done</Badge> : i === idx ? <Badge kind="soon">now</Badge> : null}</li>
+          <ol className="c-ob-checks c-bring-steps" data-steps>{steps.map(([s, label], i) => (
+            <li key={s} className={i < idx || step === "done" ? "ok" : i === idx ? "run" : ""}><span className="tick" aria-hidden="true">{i < idx || step === "done" ? "✓" : ""}</span><b>{label}</b></li>
           ))}</ol>
         )}
         {burnTx && <p className="small">Source transaction: <a className="addr" href={src.explorer + burnTx} target="_blank" rel="noreferrer">{burnTx.slice(0, 14)}…</a></p>}
@@ -153,8 +177,8 @@ export function Bring() {
         )}
         {act.error && <div className="c-note c-note-bad" role="alert">{act.error}{arrived !== null && " The USDC is in your account; deposit it from the basket's page."}</div>}
       </section>
-      <p className="small muted">Testnet: Base Sepolia and Ethereum Sepolia. Only USDC moves this way (Circle's CCTP); other tokens would need a swap first.
+      <p className="small muted"><Icon name="bridge" /> Testnet: Base Sepolia and Ethereum Sepolia. Only USDC moves this way (Circle's CCTP); other tokens would need a swap first.
         If the page closes mid-way your USDC is never lost: reopen this page in the same browser and it finishes, deposit included.</p>
-    </Page>
+    </div>
   );
 }
