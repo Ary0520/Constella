@@ -74,6 +74,17 @@ a USTRY sleeve must use NAV sources (Etherfuse API relayed by our feeder + RedSt
 - Revenue: as an Etherfuse partner org, onramps/offramps for our users could carry a partner fee (decide against D-D:
   avoid double-charging).
 
+## Update 3 Dec (later): answers, verified on chain
+- RedStone mainnet adapter `CA526Y2NQWGWVVQ7RFFPGAZMU66PSYJ3UC2MTVAV4ZU7OM5BOPHDXUSG` serves `USTRY` 1.082406,
+  `CETES` 0.060829, `TESOURO` 0.229463 (Etherfuse API: USTRY 1.082414; CETES 1.19489 MXN / 19.6416 = 0.06083 USD):
+  RedStone tracks the published bond value. Testnet adapter `CBIHT4…6BK3`: `CETES` 0.060821 (mainnet value), no
+  USTRY, no TESOURO.
+- Testnet Soroswap CETES/USDC pair `CD2TAYCQZEY7U5CTUOV5QSGWHJNN4ZRPRUSMN2KRM2ZE6ZGX5TNU76H2`: 82.06 USDC /
+  4,136.95 CETES -> 0.0198 USDC per CETES, about 1/3 of the real value; unusable without restoring.
+- Spield's own post (28 Nov): "Drop in USDC or USTRY", PT/YT, two series (Dec 27, Jan 26), guarded launch with capped
+  deposits. It describes using USTRY, not a partnership with Etherfuse.
+- Decisions and the build plan: `docs/plans/STEP-16-STABLEBOND-SLEEVE.md`. Outreach: `docs/outreach/2026-12-INSTAWARDS-ETHERFUSE.md`.
+
 ## Open questions (before any code)
 1. Exit liquidity for a vault: Soroban contracts cannot trade on the SDEX. Need a Soroban pool (Soroswap/Aquarius)
    with depth, or redemption at NAV through Etherfuse's Ramp API by a KYB'd Constella org (custody path must stay
