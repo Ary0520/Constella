@@ -56,6 +56,12 @@ def feeders():
         env.update(FEEDER_KIND="etherfuse", ETHERFUSE_SYMBOL="USTRY", FEEDER_SECRET=base["USTRY_FEEDER_SECRET"],
                    FEEDER_SOURCE_ID=base.get("USTRY_SOURCE_ID", "ETHERFUSE_USTRY"))
         out.append(("feeder-ustry", int(base.get("USTRY_FEEDER_INTERVAL", "1800")), env))
+    if base.get("USTRY_RS_FEEDER_SECRET"):
+        # Testnet only: RedStone's mainnet USTRY price relayed by its own key (no USTRY feed on testnet).
+        env = {k: v for k, v in base.items() if not k.startswith("FEEDER_")}
+        env.update(FEEDER_KIND="redstone_mainnet", REDSTONE_FEED="USTRY", FEEDER_SECRET=base["USTRY_RS_FEEDER_SECRET"],
+                   FEEDER_SOURCE_ID=base.get("USTRY_RS_SOURCE_ID", "REDSTONE_USTRY"))
+        out.append(("feeder-ustry-rs", int(base.get("USTRY_FEEDER_INTERVAL", "1800")), env))
     return out
 
 
