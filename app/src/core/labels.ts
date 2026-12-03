@@ -3,6 +3,7 @@ const NAMES: Record<string, string> = {
   USDC: "US dollar cash (USDC)",
   EURC: "Euro cash (EURC)",
   BLEND_USDC_SUPPLY: "USDC lending on Blend",
+  USTRY: "US Treasuries (USTRY)",
   BENJI: "Franklin OnChain US Gov. Money Fund (BENJI)",
   USDY: "Ondo US Dollar Yield (USDY)",
   SPIKO_USTBL: "Spiko US T-Bills",

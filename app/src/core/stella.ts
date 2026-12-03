@@ -44,6 +44,7 @@ const REASONS: Record<string, string> = {
   USDC: "Digital dollars. You can take them out instantly, any time.",
   EURC: "Digital euros, for the euro part of your plans. Also available instantly.",
   BLEND_USDC_SUPPLY: "Dollars lent out to earn a little interest. Getting them back can take up to a day. (On testnet nobody borrows, so this earns 0% for now.)",
+  USTRY: "Loans to the US government (Treasury notes), as a token issued by Etherfuse. Its value grows slowly as interest builds up; turning it back into dollars can take up to a day. Etherfuse can freeze or claw back these tokens, and they're not available to US persons.",
 };
 export const plainReason = (assetId: string) => REASONS[assetId] ?? "An asset from Constella's approved list.";
 
