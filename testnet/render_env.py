@@ -15,7 +15,9 @@ k = json.loads(Path(os.path.expanduser("~/.config/constella/testnet/keys.json"))
 pub = lambda n: Keypair.from_secret(k[n]).public_key
 ct = c["contracts"]
 vaults = [v for v in (ct.get("vault_blend"), ct.get("vault_eurc")) if v] or [ct["vault"]]
-origin = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
+# Default = the hosted browser apps. (3 Dec 2026: re-rendering without an argument reset CORS to
+# localhost and cut the live app off from the services for ~25 minutes.) Pass a list to override.
+origin = sys.argv[1] if len(sys.argv) > 1 else "https://constella-app-rho.vercel.app,https://constella-sandbox.vercel.app"
 env = {
     "CONSTELLA_RPC_URL": c["network"]["rpc_url"], "CONSTELLA_NETWORK_PASSPHRASE": c["network"]["passphrase"],
     "CONSTELLA_NETWORK": "testnet",

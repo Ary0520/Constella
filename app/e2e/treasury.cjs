@@ -1,0 +1,55 @@
+/** Step 16 proof on the hosted app, real everything: Stella chat -> a basket with US
+ * Treasuries (USTRY) -> passkey signature -> test USDC -> deposit $10 -> the keeper buys
+ * USTRY within the basket's rules (Soroswap pool seeded at the bond's value). */
+const { APP, launch, signedIn, text } = require("./lib.cjs");
+let P = null;
+(async () => {
+  const { b, page, errs } = await launch(); P = page;
+  const account = await signedIn(page);
+  console.log("ACCOUNT:", account);
+  await page.goto(new URL("/new", APP).href);
+  await page.waitForSelector(".c-bubble.stella:not(.c-typing)", { timeout: 30000 });
+  await page.fill("[data-composer]", "I run a small startup. Keep our 18 months of runway safe in dollars, at least 10% instantly available, a little lending is fine, and earn US Treasury yield. Please build it.");
+  await page.click("[data-send]");
+  for (let i = 0; i < 4; i++) {
+    const got = await Promise.race([
+      page.waitForSelector(".c-basket-card", { timeout: 150000 }).then(() => "basket"),
+      page.waitForSelector('[data-replies] button:text-is("Build it with what I\'ve said")', { timeout: 150000 }).then(() => "ask"),
+    ]);
+    if (got === "basket") break;
+    await page.click('[data-replies] button:text-is("Build it with what I\'ve said")');
+  }
+  const card = await text(page, ".c-basket-card");
+  console.log("BASKET:", card.replace(/\s+/g, " ").slice(0, 300));
+  if (!/US Treasuries/.test(card)) throw new Error("no US Treasuries in the proposed basket");
+  for (let k = 0; k < 5; k++) { await page.waitForSelector('[data-replies] button:text-is("Confirm")', { timeout: 120000 }); await page.click('[data-replies] button:text-is("Confirm")'); }
+  await page.waitForSelector('[data-replies] button:text-is("Sign and create my basket")', { timeout: 120000 });
+  await page.click('[data-replies] button:text-is("Sign and create my basket")');
+  await page.waitForURL(/\/vault\/C[A-Z2-7]{55}$/, { timeout: 240000 });
+  const vault = page.url().split("/").pop();
+  console.log("CREATED:", vault);
+  await page.waitForSelector('[data-act="faucet"]', { timeout: 90000 });
+  await page.click('[data-act="faucet"]');
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(5000); await page.reload(); await page.waitForSelector("[data-usdc]", { timeout: 60000 });
+    if ((await text(page, "[data-usdc]")) !== "You have $0.00") break;
+  }
+  await page.fill("#dep", "10"); await page.click('[data-act="deposit"]');
+  await page.waitForSelector('[role="status"],[role="alert"]', { timeout: 180000 });
+  const res = await text(page, '[role="status"],[role="alert"]');
+  console.log("DEPOSIT:", res);
+  if (await page.$('[role="alert"]')) throw new Error(res);
+  // The keeper runs every 2 minutes; wait for it to buy USTRY.
+  for (let i = 0; i < 60; i++) {
+    await page.reload(); await page.waitForSelector(".c-hold", { timeout: 60000 });
+    const rows = await page.$$eval(".c-hold", (n) => n.map((x) => x.innerText.replace(/\s+/g, " ")));
+    const t = rows.find((r) => /US Treasuries/.test(r)) || "";
+    if (/\$[1-9]|\$0\.[1-9]/.test(t.split("target")[0])) { console.log("HOLDINGS:", rows.join(" || ")); console.log("TREASURY PASS", vault); await b.close(); return; }
+    await page.waitForTimeout(20000);
+  }
+  throw new Error("the keeper did not buy USTRY within 20 minutes");
+})().catch(async (e) => {
+  console.error("FAIL:", e.message.split("\n")[0]);
+  if (P) console.error("LAST BUBBLES:", JSON.stringify(await P.$$eval(".c-bubble", (n) => n.slice(-4).map((x) => x.innerText.slice(0, 300))).catch(() => [])));
+  process.exit(1);
+});
