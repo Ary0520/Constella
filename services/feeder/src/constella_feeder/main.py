@@ -10,6 +10,8 @@ Environment:
   ECB_URL             optional (file:// for offline replay); default: ECB daily XML
   ETHERFUSE_SYMBOL    stablebond priced by an etherfuse feeder (USTRY; must be USD-priced)
   ETHERFUSE_URL       optional (file:// for replay); default: Etherfuse production Lookup API
+  REDSTONE_FEED       feed relayed by a redstone_mainnet feeder (USTRY), cross-rated through RedStone USDC
+  REDSTONE_MAINNET_RPC optional mainnet RPC; REDSTONE_READ_SOURCE optional existing mainnet account for simulation
 Exit codes: 0 submitted or nothing to do; 2 refused by a safety gate; 1 error.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import time
 from stellar_sdk import Keypair
 
 from . import ecb, etherfuse
+from .redstone import MAINNET_ADAPTER, redstone_cross_usdc
 from .chain import NETWORKS, OracleClient
 from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, ustry_in_usdc
 
@@ -35,7 +38,28 @@ def derive(env: dict[str, str]) -> tuple[Update, str, int]:
         symbol = env.get("ETHERFUSE_SYMBOL", "USTRY")
         bond = etherfuse.parse_bond_price(etherfuse.fetch(env.get("ETHERFUSE_URL", etherfuse.LOOKUP_URL)), symbol, expect_currency="USD")
         return ustry_in_usdc(bond), f"Etherfuse {symbol} {bond.price} at {bond.as_of_unix}", USTRY_MAX_JUMP_BPS
+    if kind == "redstone_mainnet":
+        feed = env.get("REDSTONE_FEED", "USTRY")
+        upd = redstone_cross_usdc(read_redstone_mainnet(feed, env), read_redstone_mainnet("USDC", env))
+        return upd, f"RedStone mainnet {feed}/USDC", USTRY_MAX_JUMP_BPS
     raise ValueError(f"unknown FEEDER_KIND {kind!r}")
+
+
+def read_redstone_mainnet(feed: str, env: dict[str, str]) -> dict | None:
+    """Read-only simulation of the mainnet adapter's read_price_data_for_feed(feed)."""
+    from stellar_sdk import Account, Network, SorobanServer, TransactionBuilder, scval
+    from stellar_sdk.xdr import SCVal
+    server = SorobanServer(env.get("REDSTONE_MAINNET_RPC", NETWORKS["mainnet"].rpc_url))
+    # Any existing mainnet account works as a simulation source (nothing is signed or sent);
+    # default: Circle's USDC issuer.
+    source = Account(env.get("REDSTONE_READ_SOURCE", "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"), 0)
+    tx = (TransactionBuilder(source, Network.PUBLIC_NETWORK_PASSPHRASE, base_fee=100)
+          .append_invoke_contract_function_op(MAINNET_ADAPTER, "read_price_data_for_feed", [scval.to_string(feed)])
+          .set_timeout(60).build())
+    sim = server.simulate_transaction(tx)
+    if sim.error or not sim.results:
+        return None
+    return scval.to_native(SCVal.from_xdr(sim.results[0].xdr))
 
 
 def run_once(env: dict[str, str]) -> tuple[str, str]:
