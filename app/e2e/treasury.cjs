@@ -41,7 +41,8 @@ let P = null;
   if (await page.$('[role="alert"]')) throw new Error(res);
   // The keeper runs every 2 minutes; wait for it to buy USTRY.
   for (let i = 0; i < 60; i++) {
-    await page.reload(); await page.waitForSelector(".c-hold", { timeout: 60000 });
+    // Wait for real data: the loading skeleton reuses .c-hold (3 Dec: the first run read empty skeleton rows).
+    await page.reload(); await page.waitForSelector("[data-pos]", { timeout: 60000 }); await page.waitForTimeout(1500);
     const rows = await page.$$eval(".c-hold", (n) => n.map((x) => x.innerText.replace(/\s+/g, " ")));
     const t = rows.find((r) => /US Treasuries/.test(r)) || "";
     if (/\$[1-9]|\$0\.[1-9]/.test(t.split("target")[0])) { console.log("HOLDINGS:", rows.join(" || ")); console.log("TREASURY PASS", vault); await b.close(); return; }
