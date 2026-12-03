@@ -28,6 +28,14 @@ from .chain import NETWORKS, OracleClient
 from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, ustry_in_usdc
 
 
+def decide_for(kind: str, update: Update, current, ledger_now: int, max_jump: int) -> str:
+    """The relay's timestamp is its staler leg (USTRY). A new USDC leg under the same USTRY
+    observation is not new information: keep the on-chain value (skip)."""
+    if kind == "redstone_mainnet" and current is not None and update.timestamp == current.timestamp:
+        return "skip"
+    return decide(update, current, ledger_now, max_jump_bps=max_jump)
+
+
 def derive(env: dict[str, str]) -> tuple[Update, str, int]:
     """Fetch and convert for this feeder's kind: (update, description, jump limit in bps)."""
     kind = env.get("FEEDER_KIND", "ecb_eurc")
@@ -70,7 +78,7 @@ def run_once(env: dict[str, str]) -> tuple[str, str]:
 
     update, what, max_jump = derive(env)
     current = client.get_source(feeder.public_key, source_id)
-    action = decide(update, current, int(time.time()), max_jump_bps=max_jump)
+    action = decide_for(env.get("FEEDER_KIND", "ecb_eurc"), update, current, int(time.time()), max_jump)
     if action == "skip":
         return "skip", f"{source_id}: {what} already on-chain ({update.price})"
     tx_hash = client.update_price(feeder, source_id, update)
