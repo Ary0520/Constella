@@ -43,6 +43,10 @@ env = {
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
+    # Step 16: USTRY's two price sources, each with its own key (testnet/ustry_setup.py creates them)
+    **({"USTRY_FEEDER_SECRET": k["feeder_ustry_ef"], "USTRY_SOURCE_ID": "ETHERFUSE_USTRY",
+        "USTRY_RS_FEEDER_SECRET": k["feeder_ustry_rs"], "USTRY_RS_SOURCE_ID": "REDSTONE_USTRY",
+        "USTRY_FEEDER_INTERVAL": "1800"} if "feeder_ustry_ef" in k else {}),
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
