@@ -246,7 +246,7 @@ def cli() -> None:
         llm = lambda: OpenRouterClient(guard)
         # Stella chat: its own daily budget (default $0.30/day, ~300+ turns on Claude Haiku), short answers.
         daily = DailyGuard(float(env.get("CHAT_DAILY_BUDGET_USD", "0.30")))
-        chat = lambda: OpenRouterClient(daily.guard(), max_tokens=500, timeout=30.0)
+        chat = lambda: OpenRouterClient(daily.guard(), max_tokens=1200, timeout=30.0)
     engine = Engine(load, llm, yields, chat_factory=chat)
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
