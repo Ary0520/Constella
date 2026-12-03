@@ -187,3 +187,8 @@ def test_the_failure_reason_is_logged_without_secrets(capsys):
     Engine(fixture_registry, chat_factory=lambda: Down()).chat({"messages": MSGS})
     err = capsys.readouterr().err
     assert "OpenRouter HTTP 500: boom" in err and "Bearer" not in err
+
+
+def test_stella_knows_the_us_treasury_asset_and_who_cannot_hold_it():
+    from src.chat import CHAT_SYSTEM
+    assert "USTRY" in CHAT_SYSTEM and "Etherfuse" in CHAT_SYSTEM and "US persons" in CHAT_SYSTEM

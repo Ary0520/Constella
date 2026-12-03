@@ -90,3 +90,16 @@ describe("build progress never freezes", () => {
     expect(buildStage(31)).not.toBe(buildStage(30)); // the line keeps moving
   });
 });
+
+describe("US Treasuries (step 16)", () => {
+  it("names and explains USTRY in plain words, with its issuer powers", async () => {
+    const { plainReason } = await import("../src/core/stella");
+    const { assetName } = await import("../src/core/labels");
+    expect(assetName("USTRY")).toBe("US Treasuries (USTRY)");
+    const r = plainReason("USTRY");
+    expect(r).toMatch(/US government/);
+    expect(r).toMatch(/Etherfuse/);
+    expect(r).toMatch(/freeze/);
+    expect(r).not.toMatch(/guarant|risk-free|safe as/i);
+  });
+});
