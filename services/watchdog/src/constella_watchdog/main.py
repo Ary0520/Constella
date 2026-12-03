@@ -15,6 +15,8 @@ only logged.
 """
 from __future__ import annotations
 
+from stellar_sdk import scval
+
 import json
 import os
 import sys
@@ -22,7 +24,7 @@ import time
 from typing import Dict, List
 
 from constella_watchdog.alerts import Finding, Smtp, deliver, transitions
-from constella_watchdog.checks import Reader, check_balance, check_relayer, check_vault
+from constella_watchdog.checks import Reader, addr, check_balance, check_relayer, check_vault
 
 
 def log(**kw) -> None:
@@ -52,6 +54,22 @@ def parse_accounts(spec: str):
     return out
 
 
+def vaults_to_watch(read, static: List[str], factories: List[str]) -> List[str]:
+    """The static vaults plus every basket each factory created (vault_count /
+    vault_at), each once; a factory that cannot count (older version) is skipped."""
+    out = list(dict.fromkeys(static))
+    for f in factories:
+        try:
+            n = int(read(f, "vault_count"))
+        except Exception:
+            continue
+        for i in range(n):
+            v = addr(read(f, "vault_at", scval.to_uint32(i)))
+            if v not in out:
+                out.append(v)
+    return out
+
+
 def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
     findings: List[Finding] = []
     for label, account, min_xlm in parse_accounts(env.get("WATCHDOG_ACCOUNTS", "")):
@@ -59,10 +77,12 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
             findings.append(check_balance(reader, label, account, min_xlm))
         except Exception as e:
             findings.append(Finding(f"balance:{label}", False, f"{label} balance unreadable ({type(e).__name__})"))
-    for v in filter(None, (x.strip() for x in env.get("WATCHDOG_VAULTS", "").split(","))):
+    static = [x.strip() for x in env.get("WATCHDOG_VAULTS", "").split(",") if x.strip()]
+    factories = [x.strip() for x in env.get("WATCHDOG_FACTORIES", "").split(",") if x.strip()]
+    for v in vaults_to_watch(reader.read, static, factories):
         try:
             findings += check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
-                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "7")))
+                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "15")))
         except Exception as e:
             findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300]))
     if env.get("RELAYER_HEALTH_URL"):

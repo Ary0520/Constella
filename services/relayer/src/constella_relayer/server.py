@@ -14,12 +14,23 @@ Configuration (environment only - the secret is never logged):
   RELAYER_SECRETS (comma-separated pool, D-I; each must be in the fee-sponsor's
   relayer set) or RELAYER_SECRET (pool of one),
   SPONSOR_CONTRACT_ID, SPONSOR_ALLOWED ("C...:deposit,redeem;C...:fn"),
+  SPONSOR_VAULT_FUNCTIONS ("deposit,redeem,withdraw,redeem_frozen": also allowed on
+  any vault the fee-sponsor proves via a trusted factory; empty = off),
   RELAYER_MAX_FEE_STROOPS (default 1_000_000), RELAYER_HOST, RELAYER_PORT,
   ACCOUNT_FACTORY_ID (enables /accounts, audit A2), ACCOUNTS_PER_IP_PER_DAY (3),
-  ACCOUNTS_PER_DAY (200), ACCOUNT_MAX_FEE_STROOPS (30_000_000: an account
+  SPONSOR_ACCOUNT_FUNCTIONS ("propose_recovery,cancel_recovery": on accounts the
+  fee-sponsor proves via a trusted account factory; empty = off), RECOVERY_REGISTRY_ID
+  (enables /recovery/finish), RECOVERY_STATE_FILE (guardian approvals; /data/recovery.json),
+  BRIDGE_ENABLED=1 (/bridge/complete: CCTP into Stellar; the CctpForwarder must be whitelisted on the
+  fee-sponsor), BRIDGE_STATE_FILE (/data/bridge.json),
+  RELAYER_FN_MAX_FEE ("add_device:30000000": per-function caps for calls that
+  create storage), ACCOUNTS_PER_DAY (200), ACCOUNT_MAX_FEE_STROOPS (30_000_000: an account
   deployment pays its storage rent), RELAYER_TRUST_PROXY=1 (use X-Forwarded-For's first
   address as the client; only behind your own proxy), RELAYER_CORS_ORIGIN
-  (unset = no CORS headers; set to one browser origin, e.g. the sandbox).
+  (unset = no CORS headers; a comma-separated list of browser origins, e.g. the console and the app),
+  FAUCET_SECRET + FAUCET_ASSET (enables POST /faucet {"address"} on TEST
+  networks only; FAUCET_AMOUNT 1_000_000_000 = 100 units, per address 1/day,
+  per IP 3/day, 200/day total).
 """
 from __future__ import annotations
 
@@ -32,6 +43,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from stellar_sdk import Keypair, SorobanServer
 
 from .accounts import RateLimiter, parse_owner_key
+from .faucet import Faucet, parse_address
+from .pairing import Pairing
+from .recovery import RecoveryMailbox
+from .bridge import Bridge
 from .gateway import Rejected
 from .relayer import Relayer
 
@@ -51,8 +66,55 @@ def parse_allowed(spec: str) -> dict[str, frozenset[str]]:
     return allowed
 
 
+# Step 3: the only functions that may be sponsored on users' own factory
+# vaults (new addresses, proven on chain by a trusted factory).
+VAULT_USER_FUNCTIONS = frozenset({"deposit", "redeem", "withdraw", "redeem_frozen"})
+
+
+def parse_vault_functions(spec: str) -> frozenset[str]:
+    names = frozenset(f.strip() for f in spec.split(",") if f.strip())
+    if names - VAULT_USER_FUNCTIONS:
+        raise ValueError(f"SPONSOR_VAULT_FUNCTIONS may only contain {sorted(VAULT_USER_FUNCTIONS)}")
+    return names
+
+
+# Step 8: the only account functions that may be sponsored on users' own smart
+# accounts (proven on chain by a trusted account factory). Finishing a recovery
+# goes through the recovery registry (relayer-built, /recovery/finish).
+ACCOUNT_RECOVERY_FUNCTIONS = frozenset({"propose_recovery", "cancel_recovery"})
+
+
+def parse_account_functions(spec: str) -> frozenset[str]:
+    names = frozenset(f.strip() for f in spec.split(",") if f.strip())
+    if names - ACCOUNT_RECOVERY_FUNCTIONS:
+        raise ValueError(f"SPONSOR_ACCOUNT_FUNCTIONS may only contain {sorted(ACCOUNT_RECOVERY_FUNCTIONS)}")
+    return names
+
+
+def parse_fee_caps(spec: str) -> dict[str, int]:
+    """'fn:stroops,fn:stroops' -> {fn: stroops} (per-function fee caps)."""
+    out: dict[str, int] = {}
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        fn, _, cap = part.partition(":")
+        if not fn or not cap.isdigit():
+            raise ValueError(f"bad RELAYER_FN_MAX_FEE entry: {part!r}")
+        out[fn.strip()] = int(cap)
+    return out
+
+
 def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimiter | None = None,
-                 trust_proxy: bool = False, cors_origin: str | None = None):
+                 *args, **kwargs):
+    return _make_handler(relayer, factory, limiter, *args, **kwargs)
+
+
+def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimiter | None = None,
+                 trust_proxy: bool = False, cors_origin: str | None = None, faucet: "Faucet | None" = None,
+                 pairing: Pairing | None = None, recovery: "RecoveryMailbox | None" = None,
+                 recovery_registry: str | None = None, bridge: "Bridge | None" = None):
+    pairing = pairing or Pairing()
+    # Comma-separated allow-list of browser origins (the console, the app).
+    cors_allowed = frozenset(o.strip().rstrip("/") for o in (cors_origin or "").split(",") if o.strip())
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "constella-relayer"
 
@@ -63,9 +125,12 @@ def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimi
             data = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
-            if cors_origin:  # opt-in, one origin (e.g. the local sandbox console)
-                self.send_header("Access-Control-Allow-Origin", cors_origin)
-                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            if cors_allowed:  # opt-in: answer only a listed caller origin
+                self.send_header("Vary", "Origin")
+                origin = (self.headers.get("Origin") or "").rstrip("/")
+                if origin in cors_allowed:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -75,7 +140,7 @@ def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimi
 
         def do_GET(self):
             if self.path == "/health":
-                self._reply(200, {"ok": True, "relayers": [k.public_key for k in relayer.keypairs]})
+                self._reply(200, {"ok": True, "relayers": [k.public_key for k in relayer.keypairs], "faucet": faucet is not None})
             else:
                 self._reply(404, {"error": "NOT_FOUND"})
 
@@ -97,6 +162,34 @@ def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimi
                     return self._reply(200, relayer.prepare(body.get("func")))
                 if self.path == "/submit":
                     return self._reply(200, asdict(relayer.submit(body.get("func"), body.get("auth"))))
+                if self.path == "/pair/start":
+                    return self._reply(200, pairing.start(body.get("account")))
+                if self.path == "/pair/join":
+                    return self._reply(200, pairing.join(body.get("code"), body.get("device_key"), body.get("name")))
+                if self.path == "/pair/status":
+                    return self._reply(200, pairing.status(body.get("code")))
+                if self.path == "/bridge/complete" and bridge is not None:
+                    return self._reply(200, bridge.complete(body.get("source_domain"), body.get("tx_hash")))
+                if self.path.startswith("/recovery/") and recovery is not None:
+                    if self.path == "/recovery/request":
+                        return self._reply(200, recovery.open(body.get("account"), body.get("new_key"), body.get("threshold"),
+                                                              body.get("func"), body.get("entry")))
+                    if self.path == "/recovery/get":
+                        return self._reply(200, recovery.get(body.get("id")))
+                    if self.path == "/recovery/approve":
+                        out = recovery.approve(body.get("id"), body.get("entry"))
+                        if out["ready"] and not recovery.get(out["id"])["submitted"]:
+                            done = dict(vars(relayer.submit(out["func"], [out["entry"]])))
+                            recovery.mark_submitted(out["id"], done["hash"])
+                            out["submitted"] = done
+                        return self._reply(200, out)
+                    if self.path == "/recovery/finish" and recovery_registry:
+                        return self._reply(200, relayer.finish_recovery(recovery_registry, body.get("account")))
+                if self.path == "/faucet" and faucet:
+                    client = self.client_address[0]
+                    if trust_proxy and self.headers.get("X-Forwarded-For"):
+                        client = self.headers["X-Forwarded-For"].split(",")[0].strip()
+                    return self._reply(200, faucet.send(parse_address(body.get("address")), client))
                 if self.path == "/accounts" and factory and limiter:
                     key = parse_owner_key(body.get("owner_key"))
                     client = self.client_address[0]
@@ -127,12 +220,30 @@ def cli() -> None:
         allowed=parse_allowed(env["SPONSOR_ALLOWED"]),
         max_fee_stroops=int(env.get("RELAYER_MAX_FEE_STROOPS", "1000000")),
         account_max_fee_stroops=int(env.get("ACCOUNT_MAX_FEE_STROOPS", "30000000")),
+        function_max_fee=parse_fee_caps(env.get("RELAYER_FN_MAX_FEE", "add_device:30000000")),
+        vault_functions=parse_vault_functions(env.get("SPONSOR_VAULT_FUNCTIONS", ""))
+        | parse_account_functions(env.get("SPONSOR_ACCOUNT_FUNCTIONS", "")),
     )
     host, port = env.get("RELAYER_HOST", "127.0.0.1"), int(env.get("RELAYER_PORT", "8787"))
     sys.stderr.write(f"constella-relayer pool of {len(relayer.keypairs)} on {host}:{port}\n")
     factory = env.get("ACCOUNT_FACTORY_ID") or None
     limiter = RateLimiter(int(env.get("ACCOUNTS_PER_IP_PER_DAY", "3")), int(env.get("ACCOUNTS_PER_DAY", "200")))
-    handler = make_handler(relayer, factory, limiter, env.get("RELAYER_TRUST_PROXY") == "1", env.get("RELAYER_CORS_ORIGIN") or None)
+    faucet = None
+    if env.get("FAUCET_SECRET"):  # test networks only (the Faucet refuses others)
+        faucet = Faucet(relayer.server, env["CONSTELLA_NETWORK_PASSPHRASE"], env["FAUCET_SECRET"], env["FAUCET_ASSET"],
+                        int(env.get("FAUCET_AMOUNT", "1000000000")),
+                        RateLimiter(int(env.get("FAUCET_PER_ADDRESS_PER_DAY", "1")), int(env.get("FAUCET_PER_DAY", "200"))),
+                        RateLimiter(int(env.get("FAUCET_PER_IP_PER_DAY", "3")), int(env.get("FAUCET_PER_DAY", "200"))))
+    # Step 8: account recovery - guardian approvals persist across restarts.
+    recovery_registry = env.get("RECOVERY_REGISTRY_ID") or None
+    recovery = RecoveryMailbox(env.get("RECOVERY_STATE_FILE") or ("/data/recovery.json" if os.path.isdir("/data") else "recovery.json"))
+    # Step 11: complete CCTP transfers into Stellar (BRIDGE_ENABLED=1); completed ones persist.
+    bridge = None
+    if env.get("BRIDGE_ENABLED") == "1":
+        bridge = Bridge(env.get("BRIDGE_STATE_FILE") or ("/data/bridge.json" if os.path.isdir("/data") else "bridge.json"),
+                        submit=lambda m, a: relayer.bridge_mint(m, a)["hash"])
+    handler = make_handler(relayer, factory, limiter, env.get("RELAYER_TRUST_PROXY") == "1", env.get("RELAYER_CORS_ORIGIN") or None, faucet,
+                           recovery=recovery, recovery_registry=recovery_registry, bridge=bridge)
     ThreadingHTTPServer((host, port), handler).serve_forever()
 
 

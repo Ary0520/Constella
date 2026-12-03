@@ -1,0 +1,77 @@
+"""Run every Constella service in one container and restart any that exits
+(exponential backoff, capped). The feeder runs once every FEEDER_INTERVAL
+seconds (ECB publishes on business days). Logs are prefixed per service."""
+import os
+import subprocess
+import sys
+import threading
+import time
+
+SERVICES = {
+    "proxy": (["python", "/app/proxy.py"], "/app"),
+    "relayer": (["constella-relayer"], "/app"),
+    "keeper": (["constella-keeper"], "/data"),
+    "watchdog": (["constella-watchdog"], "/data"),
+    "thesis-api": (["python", "-m", "src.api"], "/app/services/ai-engine"),
+}
+
+
+def pump(name, stream):
+    for line in iter(stream.readline, b""):
+        sys.stdout.write(f"[{name}] {line.decode(errors='replace')}")
+    stream.close()
+
+
+def run_forever(name, cmd, cwd):
+    delay = 2
+    while True:
+        started = time.time()
+        p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        pump(name, p.stdout)
+        code = p.wait()
+        if time.time() - started > 60:
+            delay = 2  # it ran fine for a while: restart quickly
+        sys.stdout.write(f"[supervisor] {name} exited ({code}); restarting in {delay}s\n")
+        time.sleep(delay)
+        delay = min(delay * 2, 300)
+
+
+def feeder_loop(tag, interval, env):
+    """Run one feeder every `interval` seconds while its secret is set."""
+    while True:
+        if env.get("FEEDER_SECRET"):
+            p = subprocess.run(["constella-feeder"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd="/data", env=env)
+            for line in p.stdout.decode(errors="replace").splitlines():
+                sys.stdout.write(f"[{tag}] {line}\n")
+        time.sleep(interval)
+
+
+def feeders():
+    """ECB_EURC (FEEDER_*) and, when configured, the Etherfuse USTRY source (step 16),
+    each with its OWN key and source id (oracle O7a: one key per source)."""
+    base = dict(os.environ)
+    out = [("feeder", int(base.get("FEEDER_INTERVAL", "21600")), base)]
+    if base.get("USTRY_FEEDER_SECRET"):
+        env = {k: v for k, v in base.items() if not k.startswith("FEEDER_")}
+        env.update(FEEDER_KIND="etherfuse", ETHERFUSE_SYMBOL="USTRY", FEEDER_SECRET=base["USTRY_FEEDER_SECRET"],
+                   FEEDER_SOURCE_ID=base.get("USTRY_SOURCE_ID", "ETHERFUSE_USTRY"))
+        out.append(("feeder-ustry", int(base.get("USTRY_FEEDER_INTERVAL", "1800")), env))
+    if base.get("USTRY_RS_FEEDER_SECRET"):
+        # Testnet only: RedStone's mainnet USTRY price relayed by its own key (no USTRY feed on testnet).
+        env = {k: v for k, v in base.items() if not k.startswith("FEEDER_")}
+        env.update(FEEDER_KIND="redstone_mainnet", REDSTONE_FEED="USTRY", FEEDER_SECRET=base["USTRY_RS_FEEDER_SECRET"],
+                   FEEDER_SOURCE_ID=base.get("USTRY_RS_SOURCE_ID", "REDSTONE_USTRY"))
+        out.append(("feeder-ustry-rs", int(base.get("USTRY_FEEDER_INTERVAL", "1800")), env))
+    return out
+
+
+if __name__ == "__main__":
+    enabled = os.environ.get("SERVICES", ",".join(SERVICES)).split(",")
+    for name, (cmd, cwd) in SERVICES.items():
+        if name in enabled:
+            threading.Thread(target=run_forever, args=(name, cmd, cwd), daemon=True).start()
+    if "feeder" in os.environ.get("SERVICES", "feeder"):
+        for tag, interval, env in feeders():
+            threading.Thread(target=feeder_loop, args=(tag, interval, env), daemon=True).start()
+    while True:
+        time.sleep(3600)

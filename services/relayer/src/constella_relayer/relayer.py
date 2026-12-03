@@ -59,6 +59,8 @@ class Relayer:
         inclusion_fee: int = 100,
         timeout_seconds: int = 30,
         account_max_fee_stroops: int = 30_000_000,
+        function_max_fee: dict[str, int] | None = None,
+        vault_functions: frozenset[str] = frozenset(),
     ):
         if max_fee_stroops <= inclusion_fee:
             raise ValueError("max_fee_stroops must exceed the inclusion fee")
@@ -69,10 +71,14 @@ class Relayer:
         self.keypairs = list(keypairs)
         self.sponsor = sponsor_contract
         self.allowed = allowed
+        self.vault_functions = vault_functions
         self.max_fee = max_fee_stroops
         # Deploying an account pays its storage rent (~1.8 XLM on a local
         # network, measured): its own cap, so user calls stay tightly capped.
         self.account_max_fee = account_max_fee_stroops
+        # Calls that create storage pay its rent up front (measured on testnet:
+        # add_device ~2.37 XLM): their own caps; every other call keeps max_fee.
+        self.function_max_fee = dict(function_max_fee or {})
         self.inclusion_fee = inclusion_fee
         self.timeout = timeout_seconds
         self.relayer_addresses = frozenset(k.public_key for k in keypairs)
@@ -131,7 +137,8 @@ class Relayer:
             raise Rejected("NOT_A_CONTRACT_CALL", str(host_fn.type))
         contract = Address.from_xdr_sc_address(host_fn.invoke_contract.contract_address).address
         function = host_fn.invoke_contract.function_name.sc_symbol.decode()
-        if function not in self.allowed.get(contract, frozenset()):
+        if function not in self.allowed.get(contract, frozenset()) and not (
+                contract not in self.allowed and function in self.vault_functions):
             raise Rejected("FUNCTION_NOT_ALLOWED", f"{contract}.{function}")
         source = self.keypairs[0].public_key
         seq = self.server.load_account(source).sequence
@@ -142,8 +149,10 @@ class Relayer:
         return {"auth": list(sim.results[0].auth or []), "latest_ledger": sim.latest_ledger}
 
     def submit(self, func_b64: str, auth_b64: list[str]) -> Submitted:
-        v = validate(func_b64, auth_b64, self.allowed, self.relayer_addresses)
-        return self._sponsor(v.host_function, v.auth, v.user, v.contract, v.function)
+        v = validate(func_b64, auth_b64, self.allowed, self.relayer_addresses, self.vault_functions)
+        # Calls marked needs_chain_proof rely on _sponsor's on-chain
+        # is_whitelisted check (factory-proven vault), which runs for every call.
+        return self._sponsor(v.host_function, v.auth, v.user, v.contract, v.function, self.function_max_fee.get(v.function))
 
     def _read(self, contract: str, fn: str, args: list[xdr.SCVal]):
         source = self.keypairs[0].public_key
@@ -171,6 +180,34 @@ class Relayer:
                                                    function_name=xdr.SCSymbol(b"create_account"), args=[key]))
         done = self._sponsor(hf, [], user, factory, "create_account", self.account_max_fee)
         return {"account": user, "existing": False, **{k: v for k, v in done.__dict__.items() if k != "user"}}
+
+    def finish_recovery(self, registry: str, account: str) -> dict:
+        """Step 8: complete a due recovery through the recovery registry
+        (`finish(account)`: the account enforces the 48 h delay, the registry
+        records the new owner key). Built HERE, never client-supplied; needs
+        no signature (like account creation)."""
+        if not (isinstance(account, str) and account.startswith("C") and len(account) == 56):
+            raise Rejected("INVALID_ADDRESS", "account must be a C... address")
+        hf = xdr.HostFunction(
+            type=xdr.HostFunctionType.HOST_FUNCTION_TYPE_INVOKE_CONTRACT,
+            invoke_contract=xdr.InvokeContractArgs(contract_address=Address(registry).to_xdr_sc_address(),
+                                                   function_name=xdr.SCSymbol(b"finish"), args=[scval.to_address(account)]))
+        done = self._sponsor(hf, [], account, registry, "finish", self.function_max_fee.get("finish"))
+        return {"account": account, **{k: v for k, v in done.__dict__.items() if k != "user"}}
+
+    def bridge_mint(self, message: bytes, attestation: bytes) -> dict:
+        """Step 11: CctpForwarder.mint_and_forward(message, attestation) - built
+        here from a message the Bridge already validated (Stellar domain,
+        forwarder as recipient and caller, forward hook). Needs no signature."""
+        from .bridge import FORWARDER, parse_message
+        msg = parse_message(message)
+        hf = xdr.HostFunction(
+            type=xdr.HostFunctionType.HOST_FUNCTION_TYPE_INVOKE_CONTRACT,
+            invoke_contract=xdr.InvokeContractArgs(contract_address=Address(FORWARDER).to_xdr_sc_address(),
+                                                   function_name=xdr.SCSymbol(b"mint_and_forward"),
+                                                   args=[scval.to_bytes(message), scval.to_bytes(attestation)]))
+        done = self._sponsor(hf, [], msg.recipient, FORWARDER, "mint_and_forward", self.function_max_fee.get("mint_and_forward"))
+        return {k: v for k, v in done.__dict__.items() if k != "user"}
 
     def _sponsor(self, host_function, auth, user: str, contract: str, function: str,
                  max_fee: int | None = None) -> Submitted:

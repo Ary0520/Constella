@@ -2,9 +2,11 @@
 HTTP API for the thesis engine (used by the sandbox console and, later, the
 real frontend). stdlib only.
 
-  POST /thesis   {"text", "jurisdiction", "investor_class", "use_llm"?}
+  POST /thesis   {"text", "jurisdiction", "investor_class", "owner"?, "use_llm"?}
+  POST /chat     {"messages": [{"role": "user"|"stella", "text"}], "profile"?, "context"?}  (Stella; 503 = fall back to /thesis)
        -> draft, allocation, simulation, explanation (+ optional AI summary),
-          canonical policy + hash, and the exact on-chain bind_policy terms.
+          the exact on-chain bind_policy terms, and - only when `owner` (the
+          signing G/C address) is given - the canonical policy + its hash.
           422 {"error": "INFEASIBLE", "reasons", "nearest"?} when the rules
           cannot all hold (the optimizer fails closed).
   GET  /registry?jurisdiction=..&investor_class=..  -> assets + why not eligible
@@ -13,7 +15,7 @@ real frontend). stdlib only.
 
 Config (env): CONSTELLA_RPC_URL, CONSTELLA_NETWORK_PASSPHRASE, REGISTRY_ID,
 ORACLE_ID, READ_SOURCE (any existing account, for simulations), API_HOST
-(127.0.0.1), API_PORT (8790), API_CORS_ORIGIN (http://localhost:5173),
+(127.0.0.1), API_PORT (8790), API_CORS_ORIGIN (comma-separated browser origins; http://localhost:5173),
 LLM_ENABLED=1 to allow "use_llm" (then OPENROUTER_API_KEY and
 LLM_RUN_BUDGET_USD, default 0.05 for the whole process).
 """
@@ -28,36 +30,43 @@ from typing import Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
 from src.explainer import generate_explanation
-from src.optimizer import InfeasibleAllocation, optimize_portfolio
+from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
 from src.parser import parse_thesis
 from src.retriever import AssetRegistry, retrieve_candidates
-from src.signer import assemble_canonical_policy, compute_policy_hash
+from src.signer import assemble_canonical_policy, compute_policy_hash, onchain_terms, validate_owner
 from src.simulator import simulate_portfolio
 
 MAX_BODY = 16 * 1024
-DEFAULT_SLIPPAGE_BPS = 50
-DEFAULT_REBALANCE_BAND_BPS = 200
 
 
-def bind_terms(draft, canonical, numeraire: str) -> Dict:
-    """The on-chain bind_policy arguments matching the signed policy."""
-    sleeves = []
-    for s in canonical.sleeves:
-        kind = "numeraire" if s.asset_id == numeraire else s.sleeve_type
-        sleeves.append({"asset_id": s.asset_id, "target_weight_bps": s.target_weight_bps,
-                        "min_band_bps": max(0, s.target_weight_bps - s.band_bps),
-                        "max_band_bps": min(10_000, s.target_weight_bps + s.band_bps), "sleeve_type": kind})
-    return {"min_liquidity_sleeve_bps": round(draft.min_liquidity_sleeve * 10_000),
-            "max_single_asset_bps": round(draft.max_single_asset_weight * 10_000),
-            "max_issuer_bps": round(draft.max_issuer_weight * 10_000),
-            "max_slippage_bps": DEFAULT_SLIPPAGE_BPS, "rebalance_band_bps": DEFAULT_REBALANCE_BAND_BPS,
-            "sleeves": sleeves}
+# Only used to derive preview terms; never hashed or returned (see Engine.thesis).
+_PREVIEW_OWNER = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
+
+
+class DailyGuard:
+    """Stella chat's own spend budget, reset each UTC day (kept apart from the
+    thesis engine's budget so chatting can never starve basket building)."""
+
+    def __init__(self, budget_usd: float, today: Callable[[], str] = lambda: time.strftime("%Y-%m-%d", time.gmtime())):
+        self.budget_usd, self.today = budget_usd, today
+        self._day, self._guard = None, None
+
+    def guard(self):
+        from src.llm import SpendGuard
+        if self._day != self.today():
+            self._day, self._guard = self.today(), SpendGuard(self.budget_usd)
+        return self._guard
 
 
 class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
-                 live_yields: Optional[Callable] = None, cache_seconds: float = 60.0):
+                 live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
+                 vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None):
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
+        self.chat_factory = chat_factory
+        # Step 4: vault currencies the chain can price today - the NAV oracle's
+        # base (vault-factory refuses any other, NumeraireNotOracleBase).
+        self.vault_numeraires = tuple(vault_numeraires)
         self.cache_seconds = cache_seconds
         self._reg, self._at = None, 0.0
 
@@ -72,10 +81,36 @@ class Engine:
             self._reg, self._at = reg, time.time()
         return self._reg
 
+    def chat(self, body: Dict) -> tuple[int, Dict]:
+        """One Stella turn. 503 CHAT_UNAVAILABLE = the app falls back to sending
+        the user's words straight to /thesis (rule-based reading)."""
+        from src.chat import ChatInputError, chat_turn
+        from src.llm import BudgetExceeded, LLMError
+        if not self.chat_factory:
+            return 503, {"error": "CHAT_UNAVAILABLE", "detail": "AI chat is off"}
+        last: Optional[Exception] = None
+        for attempt in (1, 2):  # one retry for a hiccup (live 2 Dec: a single LLMError broke a conversation)
+            try:
+                return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory())
+            except ChatInputError as e:
+                return 400, {"error": "INVALID_CHAT", "detail": str(e)}
+            except LLMError as e:  # messages never carry the key (llm._request)
+                last = e
+                sys.stderr.write(f"chat attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}\n")
+                if isinstance(e, BudgetExceeded):
+                    break
+        return 503, {"error": "CHAT_UNAVAILABLE", "detail": type(last).__name__}
+
     def thesis(self, body: Dict) -> tuple[int, Dict]:
         text = body.get("text")
         if not isinstance(text, str) or not text.strip() or len(text) > 4000:
             return 400, {"error": "INVALID_TEXT", "detail": "1-4000 characters"}
+        owner = body.get("owner")
+        if owner is not None:
+            try:
+                validate_owner(owner)
+            except ValueError:
+                return 400, {"error": "INVALID_OWNER", "detail": "a G account or C smart-account address"}
         jur = str(body.get("jurisdiction", "")).strip()
         cls = str(body.get("investor_class", "retail")).strip()
         if not jur:
@@ -90,10 +125,15 @@ class Engine:
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
         reg = self.registry()
         cands = retrieve_candidates(draft, reg)
+        ids = [c.asset_id for c in cands]
+        wanted = choose_numeraire(draft, cands)
+        numeraire = wanted if wanted in self.vault_numeraires else next((n for n in self.vault_numeraires if n in ids), None)
+        note = ([f"a {wanted} vault needs a price feed based on {wanted} on chain (coming); your vault currency is "
+                 f"{numeraire} - euro holdings are kept within your caps"] if wanted and wanted != numeraire else [])
         try:
-            opt = optimize_portfolio(draft, cands)
+            opt = optimize_portfolio(draft, cands, numeraire=numeraire)
         except InfeasibleAllocation as e:
-            return 422, {"error": "INFEASIBLE", "reasons": e.reasons, "relaxed": e.relaxed,
+            return 422, {"error": "INFEASIBLE", "reasons": note + e.reasons, "relaxed": e.relaxed,
                          "nearest": e.nearest.model_dump() if e.nearest else None, "draft": draft.model_dump()}
         except ValueError as e:
             return 422, {"error": "INFEASIBLE", "reasons": [str(e)], "draft": draft.model_dump()}
@@ -103,18 +143,25 @@ class Engine:
         if body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import explain_llm
             summary, ai_note = explain_llm(draft, opt, exp, cands, self.llm_factory())
-        canonical = assemble_canonical_policy(draft, opt, cands)
-        hex_hash, _ = compute_policy_hash(canonical)
+        # OPEN-ISSUES #3: the hash commits to the real owner and to exactly the
+        # terms enforced on chain. Without an owner the response is a preview:
+        # the same terms, but no signable hash.
+        canonical = assemble_canonical_policy(draft, opt, cands, owner=owner or _PREVIEW_OWNER)
+        hex_hash = compute_policy_hash(canonical)[0] if owner else None
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),
             "simulation": sim.model_dump(), "explanation": exp.model_dump(), "ai_summary": summary,
-            "policy": json.loads(canonical.model_dump_json()), "policy_hash": hex_hash,
-            "bind_policy": bind_terms(draft, canonical, opt.numeraire),
+            "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
+            "signable": bool(owner), "bind_policy": onchain_terms(canonical),
+            "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
             "ineligible": reg.eligibility(jur, cls),
         }
 
 
 def make_handler(engine: Engine, cors_origin: str):
+    # Comma-separated allow-list of browser origins (the console, the app).
+    allowed = frozenset(o.strip().rstrip("/") for o in (cors_origin or "").split(",") if o.strip())
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "constella-thesis-api"
 
@@ -125,8 +172,11 @@ def make_handler(engine: Engine, cors_origin: str):
             data = json.dumps(body, default=str).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", cors_origin)
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Vary", "Origin")
+            origin = (self.headers.get("Origin") or "").rstrip("/")
+            if origin in allowed:  # answer only a listed caller origin
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -155,7 +205,8 @@ def make_handler(engine: Engine, cors_origin: str):
                 return self._reply(500, {"error": "INTERNAL", "detail": type(e).__name__})
 
         def do_POST(self):
-            if urlparse(self.path).path != "/thesis":
+            route = urlparse(self.path).path
+            if route not in ("/thesis", "/chat"):
                 return self._reply(404, {"error": "NOT_FOUND"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -169,7 +220,7 @@ def make_handler(engine: Engine, cors_origin: str):
             except Exception:
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": "JSON object expected"})
             try:
-                status, out = engine.thesis(body)
+                status, out = engine.chat(body) if route == "/chat" else engine.thesis(body)
                 return self._reply(status, out)
             except ValueError as e:  # e.g. unknown investor class
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": str(e)[:200]})
@@ -188,12 +239,15 @@ def cli() -> None:
     if env.get("ORACLE_ID"):
         from src.yields import live_lending_yields
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
-    llm = None
+    llm = chat = None
     if env.get("LLM_ENABLED") == "1":
         from src.llm import OpenRouterClient, SpendGuard
         guard = SpendGuard(float(env.get("LLM_RUN_BUDGET_USD", "0.05")))  # shared by every request
         llm = lambda: OpenRouterClient(guard)
-    engine = Engine(load, llm, yields)
+        # Stella chat: its own daily budget (default $0.30/day, ~300+ turns on Claude Haiku), short answers.
+        daily = DailyGuard(float(env.get("CHAT_DAILY_BUDGET_USD", "0.30")))
+        chat = lambda: OpenRouterClient(daily.guard(), max_tokens=1200, timeout=30.0)
+    engine = Engine(load, llm, yields, chat_factory=chat)
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()

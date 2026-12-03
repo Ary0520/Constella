@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 
 from .ecb import EcbRate
+from .etherfuse import BondPrice
 
 ORACLE_DECIMALS = 7
 
@@ -51,7 +52,26 @@ class OnChain:
     timestamp: int
 
 
-def decide(update: Update, current: OnChain | None, ledger_now: int) -> str:
+# USTRY (Etherfuse US Treasury stablebond, step 16). Its value accrues the bond
+# yield slowly (~0.01%/day): it launched near 1.00 in 2025 and reads 1.0824 on
+# 3 Dec 2026. Outside [0.90, 1.50] is a data error; a move above 50 bps between
+# runs needs a human (the source then goes stale and the sleeve fails closed).
+USTRY_SANE_MIN = Decimal("0.90")
+USTRY_SANE_MAX = Decimal("1.50")
+USTRY_MAX_JUMP_BPS = 50
+
+
+def ustry_in_usdc(p: BondPrice) -> Update:
+    """USTRY is priced in USD; USDC redeems 1:1 for USD (as for EURC). Round DOWN."""
+    if p.currency != "USD":
+        raise GateRejected(f"{p.symbol} is priced in {p.currency}, not USD")
+    if not (USTRY_SANE_MIN <= p.price <= USTRY_SANE_MAX):
+        raise GateRejected(f"{p.symbol} {p.price} outside sanity band [{USTRY_SANE_MIN}, {USTRY_SANE_MAX}]")
+    units = (p.price * (Decimal(10) ** ORACLE_DECIMALS)).to_integral_value(rounding=ROUND_DOWN)
+    return Update(price=int(units), timestamp=p.as_of_unix)
+
+
+def decide(update: Update, current: OnChain | None, ledger_now: int, max_jump_bps: int = MAX_JUMP_BPS) -> str:
     """Return "submit" or "skip"; raise GateRejected when unsafe.
 
     * skip when the same data is already on-chain (idempotent re-runs)
@@ -69,6 +89,6 @@ def decide(update: Update, current: OnChain | None, ledger_now: int) -> str:
             raise GateRejected("data older than the price already on-chain")
         if current.price > 0:
             jump_bps = abs(update.price - current.price) * 10_000 // current.price
-            if jump_bps > MAX_JUMP_BPS:
-                raise GateRejected(f"jump of {jump_bps} bps exceeds {MAX_JUMP_BPS} bps; needs human review")
+            if jump_bps > max_jump_bps:
+                raise GateRejected(f"jump of {jump_bps} bps exceeds {max_jump_bps} bps; needs human review")
     return "submit"

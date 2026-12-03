@@ -265,3 +265,23 @@ def test_duplicate_model_readings_alone_resolve_to_the_safer_value():
                       {"field": "min_cash", "pct": 20, "quote": "20% on hand"}]
     d = merge_parse(t, base, ans)
     assert d.max_issuer_weight == 0.15 and d.min_liquidity_sleeve == 0.20
+
+
+def test_a_retired_fallback_model_does_not_take_the_ai_down(monkeypatch):
+    """2 Dec 2026: google/gemini-2.5-flash left OpenRouter and every call failed
+    ("pinned models not offered"). Retired pins are dropped; only none left fails."""
+    api = FakeAPI()
+    live = [m for m in llm.DEFAULT_MODELS[:2]]
+    orig = api.__call__
+    def call(method, path, key, body=None, timeout=60.0):
+        if path == "/models":
+            return {"data": [{"id": m, "pricing": {"prompt": "0.000001", "completion": "0.000004"}} for m in live]}
+        return orig(method, path, key, body, timeout)
+    monkeypatch.setattr(llm, "_request", call)
+    c = OpenRouterClient(SpendGuard(0.01), key="sk-test", models=live + ["retired/model"])
+    assert c.chat_json("s", "u", "n", {"type": "object"}) == {"a": 1}
+    assert api.calls[-1][2]["models"] == live and api.calls[-1][2]["model"] == live[0]
+    live.clear()
+    c2 = OpenRouterClient(SpendGuard(0.01), key="sk-test", models=["retired/model"])
+    with pytest.raises(LLMError):
+        c2.chat_json("s", "u", "n", {"type": "object"})

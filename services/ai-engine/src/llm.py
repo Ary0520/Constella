@@ -32,7 +32,7 @@ API = "https://openrouter.ai/api/v1"
 
 # D-J model choice (17 Nov 2026, OpenRouter /models): structured outputs
 # supported; Claude Haiku 5.5 ~$0.0004 per parse; fallbacks ~$0.0014-0.0017.
-DEFAULT_MODELS = ["anthropic/claude-haiku-5.5", "openai/gpt-5-mini", "google/gemini-2.5-flash"]
+DEFAULT_MODELS = ["anthropic/claude-haiku-5.5", "openai/gpt-5-mini"]  # gemini-2.5-flash retired by 2 Dec 2026
 
 
 class LLMError(RuntimeError):
@@ -105,10 +105,13 @@ class OpenRouterClient:
         if self._prices is None:
             data = _request("GET", "/models", self.key, timeout=self.timeout)["data"]
             table = {m["id"]: (float(m["pricing"]["prompt"]), float(m["pricing"]["completion"])) for m in data}
-            missing = [m for m in self.models if m not in table]
-            if missing:
-                raise LLMError(f"pinned models not offered: {missing}")
-            self._prices = {m: table[m] for m in self.models}
+            # A retired pin is dropped (gemini-2.5-flash left OpenRouter on or before
+            # 2 Dec 2026 and took every call down); only no model left is an error.
+            offered = [m for m in self.models if m in table]
+            if not offered:
+                raise LLMError(f"none of the pinned models is offered: {self.models}")
+            self.models = offered
+            self._prices = {m: table[m] for m in offered}
         return self._prices
 
     def balance(self) -> float:

@@ -1,4 +1,3 @@
-#![cfg(test)]
 #![allow(clippy::bool_assert_comparison)]
 
 extern crate std;

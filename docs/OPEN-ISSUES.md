@@ -1,0 +1,42 @@
+# Open issues (must fix before mainnet)
+
+Found 23 Nov 2026 while fact-checking the landing page against the code. Each one is
+open until a fix is merged **and** a test proves it. Keep this list current; delete an
+entry only in the commit that fixes it.
+
+Fixed: #1 (device rule could propose a recovery) - 24 Nov 2026, smart-account `RecoveryRequiresRecoveryRule`.
+Fixed: #2 (no recovery if every passkey is lost) - 1 Dec 2026: guardian recovery proven end to end on testnet, finish included, on old-code (CDG4NITV…, tx cf3ecc7c…) and fixed-code (CAE5P7SI…, tx 1a5c9fb2…) accounts; the finish call pays ~10 XLM code-TTL rent on testnet (relayer cap 12 XLM).
+Fixed (1 Dec 2026, found by the app's regression run): the keeper's storage-rent renewal failed on every tick once vaults shared ledger entries (the RPC rejects duplicate keys), so no vault was renewed; users then paid the TTL extension (a redeem asked 4.1 XLM). Keys are now deduplicated (keeper test_rent.py); all 12 baskets renewed. Follow-up done 1 Dec: the watchdog now checks vault code lifetime, watches every factory basket and alarms at 15 days (keeper renews at 20); email delivery still waits on the SMTP app password.
+Fixed: #3 (policy hash placeholder admin, band 500 vs 200) - 24 Nov 2026, `signer.onchain_terms` + real `owner`.
+**Rolled out 26 Nov 2026 02:48 UTC:** the testnet account factory now deploys the fixed WASM `284b9a9e…` (verified =
+local build of `9ceeaea`; new account CAMZMFZQ… runs it). Accounts created before keep the old WASM (no upgrade path
+by design) - on mainnet every account will be created with the fixed code.
+
+| # | Severity | Issue | Where | Done when |
+|---|---|---|---|---|
+| 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. |
+| 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | **Fixed in code 1 Dec 2026 (D-T, d10f575):** a pause ends by itself after 7 days and no new pause for 7 days after any pause ends. **CLOSED 3 Dec 2026:** activated on testnet after the 48 h timelock (factory now deploys wasm b890b263…; the shared Cash Reserve upgraded and reports `pause_state`). Facts page wording updated. Users' own baskets created earlier keep their code until their owner (the user) upgrades. |
+
+Also noted (not bugs, product gaps):
+- **2 Dec 2026, testnet incident:** Reflector's testnet feed stopped updating (every asset, ~17.7 h stale). Our oracle
+  needs both EURC sources, so the euro price fails closed: euro baskets show "unpriced", normal deposits/redemptions
+  of them halt, the frozen-price exit still works - working as designed, external cause. Our ECB feeder is healthy (it
+  stamps prices with the ECB publication time, once per business day). Same day the Soroswap USDC/EURC pool was
+  drained (~2,650 USDC in for ~220 EURC: price 133 USDC/EUR); the keeper refused to trade on it (off-oracle). We held
+  91 % of the pool: withdrew, arbitraged the rest back to the ECB rate, re-added with the owner's 120 EURC -> 153.5
+  USDC / 141.1 EURC at 1.0877. Follow-ups: a watchdog check on our own pool vs the oracle (alert when > 2 % apart);
+  a testnet price fallback policy is an owner decision (do not weaken the two-source rule silently).
+- Keeper plans are all-or-nothing: one leg the market cannot take (e.g. a thin EURC pool) also blocks legs that need no
+  market (Blend supply). Seen 26 Nov on vault CBVTIMFS... (Blend 0 % for that reason). **Checked 1 Dec: not fixable in the
+  keeper** - the vault's post-trade check requires EVERY holding to end inside its band, so a plan that skips the EURC
+  leg (leaving EURC at 0 % vs 34 %) is rejected whole. A fix needs a contract rule change ("each holding ends in band OR
+  strictly closer to its target than before, never crossing it") - a redesign of the safety check itself; plan + red
+  tests first, not rushed. Watch: on mainnet, deep markets make this rare.
+- Euro-currency vaults need a EUR-based price feed on chain (the NAV oracle is USDC-based; the factory refuses
+  other vault currencies). Until then a mostly-euro thesis stays in a USDC vault with the reason shown.
+- Testnet Soroswap USDC/EURC depth is demo-scale (~240 EURC after the owner's faucet EURC was added on 25 Nov 2026): the keeper refuses
+  larger EURC legs (correctly). More testnet EURC is needed for bigger baskets.
+- (Resolved 23 Nov 2026) The AI model is now **on** for the hosted testnet services: `LLM_ENABLED=1`,
+  `LLM_RUN_BUDGET_USD=1.00` per process run (falls back to the rules parser when spent). Verified live:
+  `parse_source: llm+rules`.
+- The draft-policy screen shows the on-chain terms but cannot yet bind them to a user's own vault.

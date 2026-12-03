@@ -62,6 +62,41 @@ For users who don't own XLM and don't want to think about blockchain, this is a 
 
 The relayer exposes `POST /accounts {"owner_key": hex}`: it builds the call itself (never client-supplied), pays through the normal sponsored path (whitelist, enforcing simulation, `record_sponsored_op` against the on-chain daily budget), and limits abuse per client IP per day (3) and globally per day (200). **Cost:** deploying an account pays its storage rent - **~1.82 XLM measured on a local network** (re-measure on testnet) - so account creation has its own fee cap (`ACCOUNT_MAX_FEE_STROOPS`, 3 XLM) separate from user calls (0.1 XLM). This is a real per-user acquisition cost.
 
+### One account, several devices (implemented `33b35bc`, `aca65a1`, `35b4019`)
+
+`contracts/device-registry`: `add_device(account, device_key, name)` is authorized by the **account** (its owner passkey signs) and adds a context rule whose **only** signer is the new device's passkey (OpenZeppelin requires every signer of a policy-less rule, so each device has its own rule and signs alone), and records `device key -> (account, rule id)` for sign-in on that device. The account guard (S4) keeps device management on the owner rule: an added device can deposit / redeem / withdraw / transfer (full spending power: its rule is `Default` scope) but cannot add or remove devices, cancel a recovery, or **propose** one - only a rule scoped `CallContract(account)` (the guardian recovery rule) may propose (OPEN-ISSUES #1, fixed 24 Nov 2026, error `RecoveryRequiresRecoveryRule` = 9). Existing accounts keep the WASM they were deployed with (accounts have no upgrade path by design); new accounts get the fix once the factory's 48-hour WASM change activates. Pairing: the first device opens a code at the relayer (`/pair/start`), the new device joins with its public key (`/pair/join`), both screens show the same 6-character check code, the first device approves. Cost on testnet: ~2.37 XLM per device (storage rent), sponsored under a per-function relayer cap. Proven with real signatures on the live local stack and in two browsers on the live testnet site.
+
+Sign-in on any device: "Sign in with an existing passkey" asks the device for any passkey it holds for the site, recovers the P-256 public key from the signature, and finds the account via `account_factory.account_of` or `device_registry.device_of`.
+
+### Account recovery: guardians (step 8, OPEN-ISSUES #2; implemented 25 Nov 2026)
+
+`contracts/recovery-registry` (one fixed address the relayer can sponsor, like the device registry):
+- **Set up (owner):** `set_guardians(account, guardian_keys, threshold)` is authorized by the account's owner passkey
+  and installs ONE rule scoped `CallContract(account)` named "recovery": signers = the guardians' passkeys
+  (`External(webauthn_verifier, key)`), policy = the shared `threshold-policy` with M = `threshold`. Limits: 1 <= M <= N
+  <= 5 guardians, distinct valid P-256 keys, never the owner's own key, once per account. `guardians_of(account)`,
+  `accounts_guarded_by(key)`.
+- **Recover (new device):** a new passkey is created; the console prepares `account.propose_recovery(External(verifier,
+  new_key))` and fixes the authorization entry's expiry (~7 days) so every guardian signs the SAME entry. The relayer's
+  guardian mailbox (`/recovery/request | get | approve`, persisted in `/data/recovery.json`, 7-day expiry) accepts only
+  signatures over exactly that entry and rule, merges them (signer map in Soroban key order) and, at M approvals, submits
+  through the normal sponsored path. The account checks every guardian signature, the threshold, and that only the
+  recovery rule may propose (S4).
+- **48 hours later:** `/recovery/finish` - the relayer builds `recovery_registry.finish(account)` itself (no signature):
+  it executes the recovery on the account (which enforces the delay) and records `new key -> account`
+  (`owner_account`), so "Sign in with an existing passkey" on the new device finds the account.
+- **Cancel (owner):** `account.cancel_recovery`, sponsored on accounts the fee-sponsor proves via the account factory
+  (`SPONSOR_ACCOUNT_FUNCTIONS` = `propose_recovery,cancel_recovery` only).
+- **Check codes:** the guardian invitation reuses device pairing (same 6-character code on both screens); a recovery
+  request shows the new passkey's code on the new device and on the guardian's approval screen - the guardian should
+  confirm it with the owner (e.g. by phone) before approving.
+- Credentials: testnet simulation returns CAP-71 `ADDRESS_V2` entries; the mailbox accepts `ADDRESS` and `ADDRESS_V2`.
+
+Proven on Stellar testnet, 25 Nov 2026: `testnet/e2e_recovery.py` (2-of-2 through the hosted relayer: one approval
+submits nothing, the second submits; pending on chain for 48.0 h; finishing early refused; owner cancel on a second
+account) and `sandbox/e2e/recovery.cjs` (owner, guardian and new device as three browser profiles on the hosted console).
+`--finish` completes the first account after 2026-11-27 13:00 UTC.
+
 ## Fee Sponsorship Architecture
 
 ```
@@ -81,6 +116,7 @@ User Account
 - Sponsor account has daily spend limits
 - Rate limits on fee-bumps per user
 - Minimum trust: fee sponsorship is for vault interactions only
+- Users' own vaults (step 3, 24 Nov 2026): the fee-sponsor trusts vaults proven by a registered Constella factory (`trust_factory`, `is_vault`); the relayer allows only `deposit`, `redeem`, `withdraw`, `redeem_frozen` on such a vault (`SPONSOR_VAULT_FUNCTIONS`) and pays only if the on-chain check holds. The one-signature setup `vault_factory.create_vault_with_policy` is sponsored with its own fee cap (7 XLM; it deploys a contract).
 - Monitor for unusual fee patterns; alert if limits approached
 
 **Cost modeling:**
@@ -186,5 +222,5 @@ Using **Stellar Wallets Kit** for wallet connection:
 - [ ] Partner SDK with account creation
 - [ ] Bell readiness: W-address (CAP-84) design documented, implementation deferred
 - [ ] Bell readiness: ML-DSA (CAP-87) design documented, implementation deferred
-- [ ] Emergency: account recovery flow for passkey accounts
+- [x] Emergency: account recovery flow for passkey accounts (guardians; testnet 25 Nov 2026 - finish proof due 27 Nov)
 - [ ] Security: sponsor account monitoring and alerting

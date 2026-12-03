@@ -14,6 +14,7 @@ use soroban_sdk::{
 const VAULT_WASM: &[u8] = include_bytes!("../../target/wasm32v1-none/release/constella_vault_strategy.wasm");
 const ONE: i128 = 10_000_000;
 const MAX_TVL: i128 = 1_000_000 * ONE; // ROADMAP 3.2 beta cap, Rule 6
+const DEFAULT_FEE: u32 = 1_000; // D-D: 10 % of profit, Constella's fee for factory vaults
 
 struct F {
     env: Env,
@@ -21,6 +22,9 @@ struct F {
     usdc: Address,
     usdc_admin: token::StellarAssetClient<'static>,
     registry: Address,
+    tbill: Address,
+    keeper: Address,
+    router: Address,
 }
 
 fn setup() -> F {
@@ -45,13 +49,32 @@ fn setup() -> F {
         is_active: true,
         added_at: 0,
     });
+    // A second, non-cash registry asset so a basket can hold more than USDC.
+    let tbill = env.register_stellar_asset_contract_v2(Address::generate(&env)).address();
+    AssetRegistryClient::new(&env, &registry).add_asset(&AssetEntry {
+        contract_address: tbill.clone(),
+        asset_id: Symbol::new(&env, "TBILL"),
+        issuer: Symbol::new(&env, "FUNDCO"),
+        sleeve_type: SleeveType::UsdGovFund,
+        liquidity_tier: 1,
+        permissionless: true,
+        oracle_sources: vec![&env, Symbol::new(&env, "TBILL_A"), Symbol::new(&env, "TBILL_B")],
+        eligible_jurisdictions: vec![&env],
+        blocked_jurisdictions: vec![&env],
+        investor_classes_required: vec![&env],
+        is_active: true,
+        added_at: 0,
+    });
     let oracle = env.register(NavOracle, (admin.clone(), usdc.clone(), 7u32, 300u32));
     let policy = env.register(PolicyContract, (admin.clone(), oracle.clone()));
     let hash = env.deployer().upload_contract_wasm(VAULT_WASM);
     let treasury = Address::generate(&env);
-    let factory = env.register(VaultFactory, (admin, hash, registry.clone(), oracle, policy, treasury, MAX_TVL));
+    let keeper = Address::generate(&env);
+    let router = Address::generate(&env);
+    let factory = env.register(VaultFactory, (admin, hash, registry.clone(), oracle, policy, treasury, MAX_TVL, DEFAULT_FEE,
+                                              keeper.clone(), Some(router.clone())));
     let usdc_admin = token::StellarAssetClient::new(&env, &usdc);
-    F { env: env.clone(), factory: VaultFactoryClient::new(&env, &factory), usdc, usdc_admin, registry }
+    F { env: env.clone(), factory: VaultFactoryClient::new(&env, &factory), usdc, usdc_admin, registry, tbill, keeper, router }
 }
 
 fn params(f: &F, owner: &Address, salt: u8) -> VaultParams {
@@ -192,4 +215,361 @@ fn each_creator_has_a_bounded_index() {
     let mut p = params(&f, &c, 0xEE);
     p.salt = BytesN::from_array(&f.env, &[0xEE; 32]);
     assert_eq!(f.factory.try_create_vault(&c, &p), Err(Ok(FactoryError::TooManyVaults.into())));
+}
+
+// -------------------------------------------------------------------------
+// Decision D-O (24 Nov 2026): Constella's fee on a factory vault is set by
+// Constella (the factory admin), never by the creator - the pattern of Yearn
+// v3's factory-held protocol fee config with governance-set per-vault custom
+// fees. A creator gets the factory default; any other rate (a negotiated
+// Treasury-plan discount) needs the factory admin's co-signature. Changing
+// the default affects future vaults only; a vault's fee is fixed for life.
+// -------------------------------------------------------------------------
+mod protocol_fee {
+    use super::*;
+
+    fn creator_only(f: &F, creator: &Address, p: &VaultParams) {
+        f.env.mock_auths(&[MockAuth { address: creator, invoke: &MockAuthInvoke { contract: &f.factory.address,
+            fn_name: "create_vault", args: (creator.clone(), p.clone()).into_val(&f.env), sub_invokes: &[] } }]);
+    }
+
+    #[test]
+    fn a_creator_alone_gets_exactly_the_default_fee() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 10);
+        p.performance_fee_bps = DEFAULT_FEE;
+        creator_only(&f, &c, &p);
+        let v = f.factory.create_vault(&c, &p);
+        assert_eq!(StrategyVaultClient::new(&f.env, &v).get_config().performance_fee_bps, DEFAULT_FEE);
+    }
+
+    #[test]
+    fn a_creator_alone_cannot_choose_constellas_fee() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        for fee in [0u32, 1, 500, DEFAULT_FEE - 1] {
+            let mut p = params(&f, &c, 11);
+            p.performance_fee_bps = fee;
+            creator_only(&f, &c, &p);
+            assert!(f.factory.try_create_vault(&c, &p).is_err(), "creator set Constella's fee to {fee}");
+        }
+        assert!(f.factory.vaults_of(&c).is_empty());
+    }
+
+    #[test]
+    fn a_custom_fee_needs_the_factory_admins_cosignature() {
+        let f = setup();
+        let admin = f.factory.get_settings().admin;
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 12);
+        p.performance_fee_bps = 500; // Treasury plan: 5 % of profit
+        f.env.mock_auths(&[
+            MockAuth { address: &c, invoke: &MockAuthInvoke { contract: &f.factory.address,
+                fn_name: "create_vault", args: (c.clone(), p.clone()).into_val(&f.env), sub_invokes: &[] } },
+            MockAuth { address: &admin, invoke: &MockAuthInvoke { contract: &f.factory.address,
+                fn_name: "create_vault", args: (c.clone(), p.clone()).into_val(&f.env), sub_invokes: &[] } },
+        ]);
+        let v = f.factory.create_vault(&c, &p);
+        assert_eq!(StrategyVaultClient::new(&f.env, &v).get_config().performance_fee_bps, 500);
+    }
+
+    #[test]
+    fn the_default_changes_only_future_vaults_and_only_by_the_admin() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 13);
+        p.performance_fee_bps = DEFAULT_FEE;
+        let before = f.factory.create_vault(&c, &p);
+        // A stranger cannot change it.
+        let stranger = Address::generate(&f.env);
+        f.env.mock_auths(&[MockAuth { address: &stranger, invoke: &MockAuthInvoke { contract: &f.factory.address,
+            fn_name: "set_default_fee", args: (700u32,).into_val(&f.env), sub_invokes: &[] } }]);
+        assert!(f.factory.try_set_default_fee(&700).is_err());
+        f.env.mock_all_auths();
+        // Never above the D-D ceiling.
+        assert_eq!(f.factory.try_set_default_fee(&(MAX_PERFORMANCE_FEE_BPS + 1)), Err(Ok(FactoryError::InvalidParams.into())));
+        f.factory.set_default_fee(&700);
+        assert_eq!(f.factory.get_settings().default_fee_bps, 700);
+        // Existing vault unchanged; a new creator-only vault gets the new default.
+        assert_eq!(StrategyVaultClient::new(&f.env, &before).get_config().performance_fee_bps, DEFAULT_FEE);
+        let mut q = params(&f, &c, 14);
+        q.performance_fee_bps = 700;
+        creator_only(&f, &c, &q);
+        let after = f.factory.create_vault(&c, &q);
+        assert_eq!(StrategyVaultClient::new(&f.env, &after).get_config().performance_fee_bps, 700);
+    }
+
+    #[test]
+    #[should_panic]
+    fn the_constructor_refuses_a_default_above_the_ceiling() {
+        let f = setup();
+        let s = f.factory.get_settings();
+        f.env.register(VaultFactory, (s.admin, s.vault_wasm_hash, s.registry, s.oracle, s.policy, s.treasury,
+                                      MAX_TVL, MAX_PERFORMANCE_FEE_BPS + 1, s.keeper, s.router));
+    }
+}
+
+// -------------------------------------------------------------------------
+// Step 3: a global, append-only index so services (keeper, relayer, console)
+// can find every factory vault without scanning events.
+// -------------------------------------------------------------------------
+mod index {
+    use super::*;
+
+    #[test]
+    fn every_factory_vault_is_indexed_in_creation_order() {
+        let f = setup();
+        assert_eq!(f.factory.vault_count(), 0);
+        assert_eq!(f.factory.vault_at(&0), None);
+        let (a, b) = (Address::generate(&f.env), Address::generate(&f.env));
+        let mut p = params(&f, &a, 20);
+        p.performance_fee_bps = DEFAULT_FEE;
+        let va = f.factory.create_vault(&a, &p);
+        let mut q = params(&f, &b, 21);
+        q.performance_fee_bps = DEFAULT_FEE;
+        let vb = f.factory.create_vault(&b, &q);
+        assert_eq!(f.factory.vault_count(), 2);
+        assert_eq!(f.factory.vault_at(&0), Some(va));
+        assert_eq!(f.factory.vault_at(&1), Some(vb));
+        assert_eq!(f.factory.vault_at(&2), None);
+    }
+
+    #[test]
+    fn a_failed_creation_is_not_indexed() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 22);
+        p.tvl_cap = MAX_TVL + 1;
+        assert!(f.factory.try_create_vault(&c, &p).is_err());
+        assert_eq!(f.factory.vault_count(), 0);
+    }
+}
+
+// -------------------------------------------------------------------------
+// Step 3: a signed thesis becomes the creator's own live vault in ONE
+// transaction under ONE signature: deploy, bind the policy (creator = owner),
+// sleeves from the registry, Constella's keeper and router.
+// -------------------------------------------------------------------------
+mod with_policy {
+    use super::*;
+    use constella_policy::PolicyContractClient;
+    use constella_vault_strategy::TradeRoute;
+    use soroban_sdk::testutils::AuthorizedFunction;
+
+    fn target(f: &F, id: &str, w: u32, lo: u32, hi: u32, kind: &str) -> PolicySleeveTarget {
+        PolicySleeveTarget { asset_id: Symbol::new(&f.env, id), target_weight_bps: w, min_band_bps: lo, max_band_bps: hi,
+                             sleeve_type: Symbol::new(&f.env, kind) }
+    }
+
+    fn terms(f: &F) -> PolicyTerms {
+        PolicyTerms {
+            policy_hash: BytesN::from_array(&f.env, &[7; 32]),
+            min_liquidity_sleeve_bps: 1000,
+            max_single_asset_bps: 2500,
+            max_issuer_bps: 3000,
+            max_slippage_bps: 50,
+            rebalance_band_bps: 200,
+            sleeves: vec![&f.env, target(f, "USDC", 8500, 8300, 8700, "numeraire"), target(f, "TBILL", 1500, 1300, 1700, "usd_gov_fund")],
+        }
+    }
+
+    fn own(f: &F, c: &Address, salt: u8) -> VaultParams {
+        let mut p = params(f, c, salt);
+        p.performance_fee_bps = DEFAULT_FEE;
+        p
+    }
+
+    #[test]
+    fn one_call_creates_a_fully_configured_vault_owned_by_the_creator() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let t = terms(&f);
+        let vault = f.factory.create_vault_with_policy(&c, &own(&f, &c, 30), &t);
+        let v = StrategyVaultClient::new(&f.env, &vault);
+        // Policy bound: the creator is the owner, the signed hash and terms are on chain.
+        let policy = PolicyContractClient::new(&f.env, &f.factory.get_settings().policy);
+        let cfg = policy.get_policy_config(&vault).unwrap();
+        assert_eq!((cfg.owner.clone(), cfg.policy_hash.clone()), (c.clone(), t.policy_hash.clone()));
+        assert_eq!((cfg.min_liquidity_sleeve_bps, cfg.rebalance_band_bps), (1000, 200));
+        // Sleeves built from the registry, equal to the signed targets.
+        let sl = v.get_sleeves();
+        assert_eq!(sl.len(), 2);
+        let usdc = sl.iter().find(|s| s.contract_address == f.usdc).unwrap();
+        let tbill = sl.iter().find(|s| s.contract_address == f.tbill).unwrap();
+        assert_eq!((usdc.target_weight_bps, tbill.target_weight_bps), (8500, 1500));
+        assert_eq!(tbill.liquidity_tier, 1, "liquidity tier from the registry");
+        assert_eq!(usdc.asset_id, String::from_str(&f.env, "USDC"));
+        // Constella's keeper and router; the creator is admin and pause authority.
+        assert_eq!(v.get_keeper(), Some(f.keeper.clone()));
+        assert_eq!(v.get_router(&TradeRoute::Soroswap), Some(f.router.clone()));
+        let vc = v.get_config();
+        assert_eq!((vc.admin.clone(), vc.pause_authority.clone()), (c.clone(), c.clone()));
+        // Indexed and usable at once.
+        assert_eq!(f.factory.vault_at(&0), Some(vault.clone()));
+        assert!(f.factory.is_vault(&vault));
+        f.usdc_admin.mint(&c, &(100 * ONE));
+        assert_eq!(v.deposit(&(100 * ONE), &c, &c, &c), 100 * ONE);
+    }
+
+    #[test]
+    fn the_creator_signs_once_for_every_step() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let vault = f.factory.create_vault_with_policy(&c, &own(&f, &c, 31), &terms(&f));
+        let auths = f.env.auths();
+        let mine: std::vec::Vec<_> = auths.iter().filter(|(a, _)| *a == c).collect();
+        assert_eq!(mine.len(), 1, "one authorization tree for the creator");
+        let root = &mine[0].1;
+        let name = |inv: &soroban_sdk::testutils::AuthorizedInvocation| match &inv.function {
+            AuthorizedFunction::Contract((addr, f, _)) => (addr.clone(), f.clone()),
+            _ => panic!("unexpected"),
+        };
+        let sym = |n: &str| Symbol::new(&f.env, n);
+        assert_eq!(name(root), (f.factory.address.clone(), sym("create_vault_with_policy")));
+        let subs: std::vec::Vec<_> = root.sub_invocations.iter().map(name).collect();
+        for fname in ["bind_policy", "set_sleeves", "set_keeper", "propose_router"] {
+            assert!(subs.contains(&(vault.clone(), sym(fname))), "{fname} covered by the one signature");
+        }
+        let bind = root.sub_invocations.iter().find(|s| name(s).1 == sym("bind_policy")).unwrap();
+        assert!(bind.sub_invocations.iter().any(|s| name(s).1 == sym("register_policy")), "owner consent inside the same tree");
+    }
+
+    #[test]
+    fn the_creator_must_be_the_vaults_admin_and_pause_authority() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let other = Address::generate(&f.env);
+        let mut p = own(&f, &c, 32);
+        p.admin = other.clone();
+        assert_eq!(f.factory.try_create_vault_with_policy(&c, &p, &terms(&f)), Err(Ok(FactoryError::InvalidParams.into())));
+        let mut p = own(&f, &c, 32);
+        p.pause_authority = other;
+        assert_eq!(f.factory.try_create_vault_with_policy(&c, &p, &terms(&f)), Err(Ok(FactoryError::InvalidParams.into())));
+        assert_eq!(f.factory.vault_count(), 0);
+    }
+
+    #[test]
+    fn sleeves_must_be_active_registry_assets() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut t = terms(&f);
+        t.sleeves = vec![&f.env, target(&f, "USDC", 8500, 8300, 8700, "numeraire"), target(&f, "NOPE", 1500, 1300, 1700, "lending")];
+        assert_eq!(f.factory.try_create_vault_with_policy(&c, &own(&f, &c, 33), &t), Err(Ok(FactoryError::AssetNotRegistered.into())));
+        assert_eq!(f.factory.vault_count(), 0);
+    }
+
+    #[test]
+    fn a_deactivated_registry_asset_is_refused_by_the_factory() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        AssetRegistryClient::new(&f.env, &f.registry).deactivate_asset(&Symbol::new(&f.env, "TBILL"));
+        assert_eq!(f.factory.try_create_vault_with_policy(&c, &own(&f, &c, 38), &terms(&f)),
+                   Err(Ok(FactoryError::AssetNotRegistered.into())));
+        assert_eq!(f.factory.vault_count(), 0);
+    }
+
+    #[test]
+    fn a_policy_the_vault_rejects_rolls_everything_back() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut t = terms(&f);
+        // Targets that do not sum to 100 %: the vault's own set_sleeves refuses.
+        t.sleeves = vec![&f.env, target(&f, "USDC", 8000, 7800, 8200, "numeraire"), target(&f, "TBILL", 1500, 1300, 1700, "usd_gov_fund")];
+        assert!(f.factory.try_create_vault_with_policy(&c, &own(&f, &c, 34), &t).is_err());
+        assert_eq!(f.factory.vault_count(), 0);
+        assert!(f.factory.vaults_of(&c).is_empty());
+    }
+
+    #[test]
+    fn the_fee_rule_and_creator_authorization_still_apply() {
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let mut p = own(&f, &c, 35);
+        p.performance_fee_bps = 0;
+        let t = terms(&f);
+        f.env.mock_auths(&[MockAuth { address: &c, invoke: &MockAuthInvoke { contract: &f.factory.address,
+            fn_name: "create_vault_with_policy", args: (c.clone(), p.clone(), t.clone()).into_val(&f.env), sub_invokes: &[] } }]);
+        assert!(f.factory.try_create_vault_with_policy(&c, &p, &t).is_err(), "creator alone cannot set Constella's fee");
+        // A stranger cannot create a vault in someone else's name.
+        let mallory = Address::generate(&f.env);
+        let p = own(&f, &c, 36);
+        f.env.mock_auths(&[MockAuth { address: &mallory, invoke: &MockAuthInvoke { contract: &f.factory.address,
+            fn_name: "create_vault_with_policy", args: (c.clone(), p.clone(), t.clone()).into_val(&f.env), sub_invokes: &[] } }]);
+        assert!(f.factory.try_create_vault_with_policy(&c, &p, &t).is_err());
+    }
+
+    #[test]
+    fn the_whole_setup_fits_the_network_limits() {
+        // Testnet limits read 24 Nov 2026 (`stellar network settings`):
+        // 400M instructions, 40 MiB memory per transaction.
+        let f = setup();
+        let c = Address::generate(&f.env);
+        let p = own(&f, &c, 37);
+        let t = terms(&f);
+        f.env.cost_estimate().budget().reset_default();
+        f.factory.create_vault_with_policy(&c, &p, &t);
+        let b = f.env.cost_estimate().budget();
+        assert!(b.cpu_instruction_cost() < 400_000_000, "cpu {}", b.cpu_instruction_cost());
+        assert!(b.memory_bytes_cost() < 41_943_040, "mem {}", b.memory_bytes_cost());
+    }
+}
+
+// -------------------------------------------------------------------------
+// Step 4: thesis baskets on chain.
+// (a) A vault values its own currency at face value and everything else with
+//     the NAV oracle, whose prices are in the oracle's BASE asset. A vault
+//     whose currency is not that base would add two units together, so the
+//     factory refuses it (euro vaults wait for a euro-based feed).
+// (b) A registry cash asset that is NOT the vault currency (EURC next to
+//     USDC) is held as an oracle-priced foreign-currency sleeve, never at
+//     face value - the vault allows exactly one cash sleeve, its own.
+// -------------------------------------------------------------------------
+mod basket_on_chain {
+    use super::*;
+    use constella_vault_strategy::SleeveType as VaultSleeve;
+
+    fn add_eurc(f: &F) -> Address {
+        let eurc = f.env.register_stellar_asset_contract_v2(Address::generate(&f.env)).address();
+        AssetRegistryClient::new(&f.env, &f.registry).add_asset(&AssetEntry {
+            contract_address: eurc.clone(), asset_id: Symbol::new(&f.env, "EURC"), issuer: Symbol::new(&f.env, "CIRCLE"),
+            sleeve_type: SleeveType::Cash, liquidity_tier: 0, permissionless: true,
+            oracle_sources: vec![&f.env, Symbol::new(&f.env, "EURC_A"), Symbol::new(&f.env, "EURC_B")],
+            eligible_jurisdictions: vec![&f.env], blocked_jurisdictions: vec![&f.env], investor_classes_required: vec![&f.env],
+            is_active: true, added_at: 0 });
+        eurc
+    }
+
+    #[test]
+    fn a_vault_currency_other_than_the_oracle_base_is_refused() {
+        let f = setup();
+        let eurc = add_eurc(&f);
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 40);
+        p.performance_fee_bps = DEFAULT_FEE;
+        p.numeraire = eurc;
+        assert_eq!(f.factory.try_create_vault(&c, &p), Err(Ok(FactoryError::NumeraireNotOracleBase.into())));
+        assert_eq!(f.factory.vault_count(), 0);
+    }
+
+    #[test]
+    fn a_second_cash_asset_is_an_oracle_priced_sleeve() {
+        let f = setup();
+        let eurc = add_eurc(&f);
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 41);
+        p.performance_fee_bps = DEFAULT_FEE;
+        let target = |id: &str, w: u32, kind: &str| PolicySleeveTarget { asset_id: Symbol::new(&f.env, id), target_weight_bps: w,
+            min_band_bps: w.saturating_sub(200), max_band_bps: w + 200, sleeve_type: Symbol::new(&f.env, kind) };
+        let terms = PolicyTerms { policy_hash: BytesN::from_array(&f.env, &[9; 32]), min_liquidity_sleeve_bps: 1000,
+            max_single_asset_bps: 4000, max_issuer_bps: 4000, max_slippage_bps: 50, rebalance_band_bps: 200,
+            sleeves: vec![&f.env, target("USDC", 6700, "numeraire"), target("EURC", 3300, "cash")] };
+        let vault = f.factory.create_vault_with_policy(&c, &p, &terms);
+        let sl = StrategyVaultClient::new(&f.env, &vault).get_sleeves();
+        let e = sl.iter().find(|s| s.contract_address == eurc).unwrap();
+        let u = sl.iter().find(|s| s.contract_address == f.usdc).unwrap();
+        assert_eq!(u.sleeve_type, VaultSleeve::CashStable);
+        assert_eq!(e.sleeve_type, VaultSleeve::EurSovereign, "priced by the oracle, never at face value");
+        assert_eq!(e.target_weight_bps, 3300);
+    }
 }
