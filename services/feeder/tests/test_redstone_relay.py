@@ -38,3 +38,17 @@ def test_the_kind_uses_the_bond_jump_limit(monkeypatch):
     monkeypatch.setattr(main, "read_redstone_mainnet", lambda feed, env: USTRY if feed == "USTRY" else USDC)
     upd, label, jump = main.derive({"FEEDER_KIND": "redstone_mainnet", "REDSTONE_FEED": "USTRY"})
     assert upd.price == 10_826_246 and jump == USTRY_MAX_JUMP_BPS and "RedStone" in label
+
+
+def test_a_new_usdc_leg_with_the_same_ustry_observation_keeps_the_onchain_value(monkeypatch):
+    """Live 3 Dec 14:52 UTC: RedStone's USDC moved while USTRY did not, so the cross
+    price changed under the same (staler-leg) timestamp and the gate refused. Same
+    USTRY observation = nothing new to publish: skip, never refuse, never restate."""
+    from constella_feeder import main
+    from constella_feeder.pricing import OnChain
+    upd = redstone_cross_usdc(USTRY, USDC)
+    cur = OnChain(price=upd.price + 15, timestamp=upd.timestamp)
+    assert main.decide_for("redstone_mainnet", upd, cur, upd.timestamp + 60, USTRY_MAX_JUMP_BPS) == "skip"
+    # Other kinds keep the strict rule.
+    with pytest.raises(GateRejected):
+        main.decide_for("ecb_eurc", upd, cur, upd.timestamp + 60, 500)

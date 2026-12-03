@@ -192,3 +192,11 @@ def test_the_failure_reason_is_logged_without_secrets(capsys):
 def test_stella_knows_the_us_treasury_asset_and_who_cannot_hold_it():
     from src.chat import CHAT_SYSTEM
     assert "USTRY" in CHAT_SYSTEM and "Etherfuse" in CHAT_SYSTEM and "US persons" in CHAT_SYSTEM
+
+
+def test_stella_has_room_to_answer():
+    """Live 3 Dec 14:57 UTC: 'model output truncated at max_tokens' at 500 tokens."""
+    import os
+    from src import api
+    src = open(api.__file__).read()
+    assert "max_tokens=500" not in src and "max_tokens=1200" in src
