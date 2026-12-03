@@ -42,6 +42,18 @@ USTRY's issuer can freeze and claw back (auth_revocable + clawback, verified). R
 (own 40% issuer cap), sleeve `usd_gov_fund`, liquidity tier 1 (within 24 h), blocked US. Facts page + Stella say it;
 the issuer-freeze stress test already covers it.
 
+## Status (3 Dec 2026, evening) - LIVE ON TESTNET
+- Correction to D-U2: the oracle contract has a hard floor of 2 valid sources (`MIN_VALID_SOURCES_FLOOR`), so a
+  single testnet source was impossible (good). RedStone's gateway now needs an API key (403), so the second testnet
+  source relays RedStone's MAINNET USTRY price (`feeder` kind `redstone_mainnet`, own key). Disclosed on the facts page.
+- Feeders live on Railway: ETHERFUSE_USTRY (1.0824) + REDSTONE_USTRY (1.0827) -> oracle 1.0826 (sleeve TBILL, 100 bps, 2 sources).
+- Registry: USTRY (ETHERFUSE, US gov fund, tier 1, permissionless, US blocked). Engine: IN theses get 25% USTRY; US never.
+- Soroswap pool `CDBA6TSDRLM27GRIN6MMLKMBE5EFGCT4SIPZSHSRTW2G7UWLDJJ722EF`: 2,165 USDC / 2,000 USTRY at the bond's value.
+- PROOF: basket `CBDFNYGHHU5EOIXUVEKRDKOMO3S5ZVPMOOIAVB5GUCAWPU5CHPTXU34V` made with Stella, $10 deposit; keeper
+  rebalanced at 15:13 UTC (2 operations) -> 2.30 USTRY + 6.00 USDC + 1.50 Blend = $9.99.
+- Incidents fixed on the way: Stella truncated at 500 tokens; RedStone relay refused a USDC-only move; CORS reset to
+  localhost by re-rendering the env (live app cut off ~25 min; default fixed).
+
 ## Build order (each: red test -> code -> gate -> commit; many commits)
 1. **Feeder**: `ETHERFUSE_USTRY` source - fetch Etherfuse Lookup API, parse `USTRY.tokenPriceDecimal`, gates
    (band 0.9-1.5, jump <= 50 bps, ordering, idempotent). Unit tests on a recorded response; mutation check.
