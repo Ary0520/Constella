@@ -63,3 +63,20 @@ def test_a_bond_jump_over_half_a_percent_needs_a_human():
 def test_the_euro_feeder_keeps_its_own_limit():
     cur = OnChain(price=11_000_000, timestamp=100)
     assert decide(Update(price=11_300_000, timestamp=200), cur, 300) == "submit"  # +2.7% is fine for EUR/USD
+
+
+def test_the_conversion_itself_refuses_a_non_dollar_bond():
+    """Defence in depth: even if parsing skipped the currency check, a peso bond never becomes a USDC price."""
+    from constella_feeder.etherfuse import BondPrice
+    with pytest.raises(GateRejected):
+        ustry_in_usdc(BondPrice(symbol="CETES", currency="MXN", price=Decimal("1.19"), as_of_unix=1))
+
+
+def test_the_feeder_kind_selects_source_conversion_and_jump_limit():
+    from constella_feeder.main import derive
+    upd, label, jump = derive({"FEEDER_KIND": "etherfuse", "ETHERFUSE_SYMBOL": "USTRY", "ETHERFUSE_URL": FIXTURE.resolve().as_uri()})
+    assert upd.price == 10_824_200 and jump == USTRY_MAX_JUMP_BPS and "USTRY" in label
+    with pytest.raises(ValueError):
+        derive({"FEEDER_KIND": "something-else"})
+    with pytest.raises(ValueError):
+        derive({"FEEDER_KIND": "etherfuse", "ETHERFUSE_SYMBOL": "CETES", "ETHERFUSE_URL": FIXTURE.resolve().as_uri()})  # not USD
