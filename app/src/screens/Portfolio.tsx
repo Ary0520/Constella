@@ -7,7 +7,7 @@ import { formatUnits, listBaskets, readPosition, readVault, type SleeveView } fr
 import { sv } from "../core/chain";
 import { assetName, COLORS } from "../core/labels";
 import { loadProfile } from "../core/profile";
-import { navigate } from "../router";
+import { appPath, navigate } from "../router";
 import { useAsync } from "../ui/hooks";
 import { Icon } from "../ui/kit";
 import { Beads, MixBeads, Odo, Skel, SkelCard, Status } from "../ui/v2";
@@ -118,7 +118,7 @@ export function Portfolio() {
               const st = basketStatus(r.vault);
               const m = mix(r.vault.sleeves);
               return (
-                <a key={r.address} href={`/vault/${r.address}`} className="c-bcard c-rise" data-basket={r.address} onClick={open(`/vault/${r.address}`)}>
+                <a key={r.address} href={appPath(`/vault/${r.address}`)} className="c-bcard c-rise" data-basket={r.address} onClick={open(`/vault/${r.address}`)}>
                   <div className="c-bcard-top">
                     <div><h3>{r.vault.name}</h3><span className="muted small">{r.shared ? "Shared basket" : "Your basket"} · {r.vault.symbol}</span></div>
                     <span className="c-arrow"><Icon name="out" /></span>
@@ -133,7 +133,7 @@ export function Portfolio() {
                 </a>
               );
             })}
-            <a href="/new" className="c-bcard c-bcard-new c-rise" onClick={open("/new")}>
+            <a href={appPath("/new")} className="c-bcard c-bcard-new c-rise" onClick={open("/new")}>
               <span className="c-orb" style={{ width: 44, height: 44 }} />
               <h3>Build a basket with Stella</h3>
               <p className="muted small">Tell her what the money is for. She proposes, you confirm every rule, one signature creates it.</p>

@@ -1,3 +1,4 @@
+import { appPath, inviteLink } from "../router";
 /** Signed out: the three ways in (step 10.2). Passkeys need no seed phrase and
  * no XLM (the relayer pays); a Stellar wallet signs and pays its own fees. */
 import { useEffect, useState } from "react";
@@ -118,7 +119,7 @@ export function Welcome() {
               <input className="c-input addr" placeholder="Your account address (C…)" value={acct} onChange={(e) => setAcct(e.target.value.trim())} id="recAccount" />
               {req ? (
                 <div className="c-note c-note-ok" data-request><span>Send this link to your guardians ({req.threshold} of {req.guardians} must approve):
-                  <span className="addr" style={{ display: "block" }}>{`${location.origin}/?recover=${req.id}`}</span>
+                  <span className="addr" style={{ display: "block" }}>{inviteLink(location.origin, "recover", req.id)}</span>
                   Tell them your check code <b className="mono">{req.check}</b>.</span></div>
               ) : (
                 <button className="c-btn c-btn-dark" disabled={!!busy || !acct} data-act="start-recovery"
@@ -127,7 +128,7 @@ export function Welcome() {
             </div>
           )}
           {err && <div className="c-note c-note-bad" role="alert">{err}</div>}
-          <a href="/facts" className="small muted" style={{ alignSelf: "center" }} data-way="facts">Facts you can check: every contract, rule and admin power</a>
+          <a href={appPath("/facts")} className="small muted" style={{ alignSelf: "center" }} data-way="facts">Facts you can check: every contract, rule and admin power</a>
         </section>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { APP_BASE } from "../router";
 /** Invitation links (step 10.6): ?pair (join an account as a new device),
  * ?guard (become someone's guardian), ?recover (approve a recovery). They work
  * signed in or out: a guardian may have no Constella account at all. */
@@ -10,7 +11,7 @@ import { useAction, useAsync } from "../ui/hooks";
 import { Badge, Logo } from "../ui/kit";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const done = () => { history.replaceState(null, "", "/"); dispatchEvent(new PopStateEvent("popstate")); };
+const done = () => { history.replaceState(null, "", APP_BASE); dispatchEvent(new PopStateEvent("popstate")); };
 
 function Frame({ title, children }: { title: string; children: React.ReactNode }) {
   return (
