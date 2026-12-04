@@ -33,7 +33,7 @@ const { APP, launch, signedIn, text } = require("./lib.cjs");
   console.log("CONSTELLA ACCOUNT:", me, "| EVM:", account.address);
   const cfg = await (await fetch(new URL("/config.json", APP))).json();
   // From a basket's page: "Bring USDC into this basket" (pre-selects it).
-  await page.goto(new URL(`/vault/${cfg.contracts.vault}`, APP).href); await page.click('[data-act="bring-here"]');
+  await page.goto(new URL(`/app/vault/${cfg.contracts.vault}`, APP).href); await page.click('[data-act="bring-here"]');
   await page.waitForSelector('[data-act="connect-evm"]'); await page.click('[data-act="connect-evm"]');
   await page.waitForSelector("#amt", { timeout: 60000 });
   console.log("WALLET:", (await text(page, ".c-card")).slice(0, 160));
@@ -43,7 +43,7 @@ const { APP, launch, signedIn, text } = require("./lib.cjs");
   if (process.env.RESUME === "1") {
     // Close the page while Circle is confirming; reopening must finish (deposit included).
     await page.waitForFunction(() => /Circle confirms[^]*now/.test(document.querySelector("[data-steps]")?.textContent || ""), null, { timeout: 120000 });
-    await page.goto(new URL("/bring", APP).href);
+    await page.goto(new URL("/app/bring", APP).href);
     await page.waitForFunction(() => /started earlier/.test(document.body.textContent) || document.querySelector('[role="status"]'), null, { timeout: 60000 });
     console.log("RESUMED AFTER RELOAD");
   }

@@ -6,7 +6,7 @@ const { APP, launch, signedIn, text } = require("./lib.cjs");
   const account = await signedIn(page);
   console.log("ACCOUNT:", account);
   const cfg = await (await fetch(new URL("/config.json", APP))).json();
-  await page.goto(new URL(`/vault/${cfg.contracts.vault}`, APP).href); await page.waitForSelector('[data-act="faucet"]', { timeout: 60000 });
+  await page.goto(new URL(`/app/vault/${cfg.contracts.vault}`, APP).href); await page.waitForSelector('[data-act="faucet"]', { timeout: 60000 });
   const settle = async (label) => {
     await page.waitForFunction(() => document.querySelector('[role="status"],[role="alert"]'), null, { timeout: 180000 });
     const out = await text(page, '[role="status"],[role="alert"]');

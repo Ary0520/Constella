@@ -4,7 +4,7 @@
 const { APP, launch, text } = require("./lib.cjs");
 (async () => {
   const { b, page, errs } = await launch();
-  await page.goto(new URL("/facts", APP).href);
+  await page.goto(new URL("/app/facts", APP).href);
   await page.waitForSelector("[data-backing]", { timeout: 90000 });
   const live = await text(page, "[data-live]"); console.log("LIVE:", live);
   if (/…/.test(live)) throw new Error("live numbers did not load");
