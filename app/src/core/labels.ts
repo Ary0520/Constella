@@ -11,3 +11,14 @@ const NAMES: Record<string, string> = {
 };
 export const assetName = (id: string) => NAMES[id] ?? id.replace(/_/g, " ");
 export const COLORS = ["#14121C", "#6A5CE0", "#B9B0F2", "#2F9E6E", "#B7791F", "#A19EB0"];
+
+/** Plain words for a registry sleeve type (the Assets page never shows internal codes). */
+const SLEEVES: Record<string, string> = {
+  cash: "Cash", lending: "Lending", usd_gov_fund: "US government fund", eur_sovereign: "Euro government bonds",
+  yield_dollar: "Yield dollar", equity: "Equities", xlm: "XLM",
+};
+export const sleeveLabel = (type: string, currency: string) =>
+  `${SLEEVES[type] ?? (type.charAt(0).toUpperCase() + type.slice(1)).replace(/_/g, " ")} · ${currency}`;
+
+/** An asset id that wraps only after its underscores on narrow screens. */
+export const breakableId = (id: string) => id.replace(/_/g, "_​");
