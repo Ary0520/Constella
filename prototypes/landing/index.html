@@ -195,6 +195,7 @@ h2 .soft{color:rgba(20,18,28,.36)}
 .statement .sig{display:block;text-align:center;margin-top:40px;color:var(--faint)}
 /* HORIZON coins */
 .h .tok i{position:relative;overflow:hidden}
+.h .tok i img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .h:not(.live) .tok i:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.95) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.6s ease-in-out infinite}
 .h:nth-child(3) .tok i:after{animation-delay:.6s}.h:nth-child(4) .tok i:after{animation-delay:1.2s}
 @keyframes shine{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
@@ -306,9 +307,9 @@ footer{padding:96px 0 0;overflow:hidden}
 <section class="hero">
   <div class="hero-card grain" id="hero">
     <div class="hero-copy">
-      <div class="badge mono"><b></b>Real-world assets on Stellar</div>
+      <div class="badge mono"><b></b>Real-world assets on Stellar · live on testnet</div>
       <h1 class="rv">Your thesis.<br><span class="soft">One token.</span></h1>
-      <p class="lede rv">Describe what your money should do. Constella’s AI builds a rule-bound basket of tokenized T-bill funds, bonds and dollars on Stellar, wraps it in one token you own, and makes that token ready to borrow against.</p>
+      <p class="lede rv">Tell Stella, our AI, what your money should do. She builds a rule-bound basket of tokenized US Treasuries, lending and dollars on Stellar, and wraps it in one token you own, built to be borrowed against.</p>
       <div class="hero-ctas rv">
         <a class="btn btn-dark btn-big" href="/app">Get started <span class="dot"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
         <a class="link" href="#engrave">How it works</a>
@@ -322,11 +323,11 @@ footer{padding:96px 0 0;overflow:hidden}
   <div class="engrave-card" id="engraveCard">
     <div class="engrave-copy">
       <h2 class="rv">Write the thesis.<br><span class="soft">Get the basket.</span></h2>
-      <p class="rv">Plain English in, a signed policy out: weights, bands, issuer caps, a liquidity floor, and what you can’t hold and why. The AI only picks assets that really exist on Stellar and that you’re allowed to hold.</p>
+      <p class="rv">Tell Stella in plain English. She asks a few questions, then you sign a policy: weights, bands, issuer caps, a liquidity floor, and what you can’t hold and why. She only picks assets that really exist on Stellar and that you’re allowed to hold.</p>
       <div class="brief rv">
-        <div class="mono">A treasury thesis</div>
+        <div class="mono">Your brief</div>
         <div class="q" id="q"></div>
-        <div class="chips" id="chips"><span class="chip">USD T-BILLS 57%</span><span class="chip">EURO T-BILLS 33%</span><span class="chip">CASH ≥ 10%</span><span class="chip soft">COLLATERAL-READY</span></div>
+        <div class="chips" id="chips"><span class="chip">US TREASURIES 25%</span><span class="chip">BLEND LENDING 15%</span><span class="chip">CASH ≥ 25%</span><span class="chip soft">COLLATERAL-READY</span></div>
       </div>
     </div>
     <div class="prog mono"><i><b id="progBar"></b></i><span id="progLabel">Writing the brief</span></div>
@@ -337,8 +338,8 @@ footer{padding:96px 0 0;overflow:hidden}
   <div class="hole-card grain" id="holeCard">
     <div class="hole-glow" id="holeGlow"></div>
     <canvas id="holeCanvas"></canvas>
-    <div class="hole-cap in" id="capIn"><div class="eyebrow mono">Deposit</div><h2>Everything goes in.</h2><p>Dollars or euros from Face ID or any Stellar wallet — Freighter, xBull, LOBSTR, Albedo, Hana — together with the thesis you wrote.</p></div>
-    <div class="hole-cap out" id="capOut"><div class="eyebrow mono">Hold</div><h2>One token<br><span class="soft">comes out.</span></h2><p>One share that holds your whole basket: T-bill funds, euro bonds, cash and lending, kept inside your rules. Hold it, redeem it, or borrow against it.</p></div>
+    <div class="hole-cap in" id="capIn"><div class="eyebrow mono">Deposit</div><h2>Everything goes in.</h2><p>USDC from Face ID or any Stellar wallet — Freighter, xBull, LOBSTR, Albedo, Hana — or straight from Base and Ethereum, together with the rules you agreed with Stella.</p></div>
+    <div class="hole-cap out" id="capOut"><div class="eyebrow mono">Hold</div><h2>One token<br><span class="soft">comes out.</span></h2><p>One share that holds your whole basket: US Treasuries, lending and cash today, more tokenized funds as their issuers join, kept inside your rules. Hold it, redeem it, and soon borrow against it.</p></div>
     <div class="hole-flash" id="holeFlash"></div>
     <div class="hole-prog mono" id="holeProg">Deposit</div>
   </div>
@@ -347,26 +348,26 @@ footer{padding:96px 0 0;overflow:hidden}
 <section class="sec" id="vault"><div class="wrap">
   <div class="split">
     <div><div class="eyebrow mono">One token, many assets</div><h2 class="rv">Meet your<br><span class="soft">basket.</span></h2></div>
-    <p>One vault-share token holding what your thesis calls for: Franklin Templeton’s BENJI, Ondo’s USDY, Spiko’s dollar and euro T-bills, USDC, EURC and Blend lending, each inside the band you signed.</p>
+    <p>One token holding what your thesis calls for. Live on testnet today: USDC, EURC, Blend lending and Etherfuse US Treasuries, with BENJI, USDY and Spiko T-bills joining as their issuers do. Every holding stays inside the band you signed.</p>
   </div>
   <div class="bento">
     <div class="card lilac rv">
-      <div><h3>It looks after<br>itself.</h3><p>New deposits flow to underweight sleeves first, so most days need no trading. When a weight leaves its band, the keeper rebalances through issuers first and markets second, and only with trades your policy allows.</p></div>
+      <div><h3>It looks after<br>itself.</h3><p>New deposits flow to underweight holdings first, so most days need no trading. When a weight leaves its band, the keeper rebalances through Soroswap and Blend, only at oracle-checked prices your policy allows.</p></div>
       <div class="log" id="log">
-        <div class="r"><b><i></i>Deposit routed to euro T-bills</b><span>netted</span></div>
-        <div class="r"><b><i></i>Issuer redemption · BENJI</b><span>settled</span></div>
+        <div class="r"><b><i></i>Deposit routed to US Treasuries</b><span>netted</span></div>
+        <div class="r"><b><i></i>Swap on Soroswap · USTRY at fair price</b><span>settled</span></div>
         <div class="r"><b><i></i>Rebalanced back inside bands</b><span>checked</span></div>
-        <div class="r"><b><i></i>Price check · 3 of 3 sources agree</b><span>ok</span></div>
+        <div class="r"><b><i></i>Price check · 2 of 2 sources agree</b><span>ok</span></div>
       </div>
     </div>
     <div class="card night rv">
-      <div><h3>Withdraw<br>any day.</h3><p>A liquidity floor stays in cash, so redemptions settle at once. Larger exits follow a published redemption ladder, never a surprise.</p></div>
+      <div><h3>Withdraw<br>any day.</h3><p>A liquidity floor stays in cash, so that part pays out at once; the keeper raises the rest, usually within a day. How fast your basket turns into cash is published on chain, never a surprise.</p></div>
       <div><div class="num">10<small>%</small></div>
         <div class="meter"><i style="width:10%;background:#E9E6F8"></i><i style="width:90%;background:#8E83E0"></i></div>
-        <div class="legend mono"><span>Cash · instant</span><span>Funds · issuer redemption</span></div></div>
+        <div class="legend mono"><span>Cash · instant</span><span>Treasuries &amp; lending · within a day</span></div></div>
     </div>
     <div class="card night rv">
-      <div><h3>Signed rules.<br>No surprises.</h3><p>You sign the policy with your passkey. A change that adds risk waits 48 hours in public, so holders can leave first. A change that cuts risk applies at once.</p></div>
+      <div><h3>Signed rules.<br>No surprises.</h3><p>You sign the policy with your passkey. A change that adds risk waits 48 hours in public, so holders can leave first. A change that cuts risk applies at once, and any pause ends by itself within 7 days.</p></div>
       <div class="seal"><div class="fp"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1830" stroke-width="1.6" stroke-linecap="round"><path d="M12 4a7 7 0 0 0-7 7v2"/><path d="M19 11a7 7 0 0 0-3-5.7"/><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2"/><path d="M12 13c0 3.4-.8 6-2 8"/><path d="M16.5 14.5c-.2 2.3-.8 4.3-1.6 5.8"/></svg></div>
         <div><b style="font-weight:500">Policy signed</b><p>Passkey · risk-adding changes: 48h notice</p></div></div>
     </div>
@@ -377,9 +378,9 @@ footer{padding:96px 0 0;overflow:hidden}
   <div style="margin-bottom:80px"><div class="eyebrow mono">How it works</div><h2 class="rv">Three steps.<br><span class="soft">No seed phrase.</span></h2></div>
   <div class="how-grid">
     <div class="steps">
-      <div class="step on"><div class="k mono">01 — Sign in</div><h3>Your face is the key.</h3><p>Face ID, fingerprint or Windows Hello. No seed phrase, no extension, and no gas, ever.</p></div>
-      <div class="step"><div class="k mono">02 — Write the thesis</div><h3>Say it in plain English.</h3><p>The AI drafts a basket, stress-tests it (redemption ladder, a depeg, an issuer outage) and shows where it differs from what you asked. You sign only what you’ve read.</p></div>
-      <div class="step"><div class="k mono">03 — Hold, redeem, borrow</div><h3>Then put it to work.</h3><p>One token that rebalances itself inside your rules. Redeem any day, or post it as collateral and keep earning while you borrow.</p></div>
+      <div class="step on"><div class="k mono">01 — Sign in</div><h3>Your face is the key.</h3><p>Face ID, fingerprint or Windows Hello. No seed phrase, no extension, and no gas with a passkey account.</p></div>
+      <div class="step"><div class="k mono">02 — Tell Stella</div><h3>Say it in plain English.</h3><p>Stella asks a few questions, drafts a basket, stress-tests it (redemption ladder, a depeg, an issuer outage), shows where it differs from what you asked, and confirms every rule with you. You sign only what you’ve read.</p></div>
+      <div class="step"><div class="k mono">03 — Hold, redeem, borrow</div><h3>Then put it to work.</h3><p>One token that rebalances itself inside your rules. Redeem any day; posting it as collateral to borrow switches on with our lending pool.</p></div>
     </div>
     <div>
       <div class="panel"><div class="device"><div class="app passkey">
@@ -389,24 +390,24 @@ footer{padding:96px 0 0;overflow:hidden}
         <div class="mono" style="color:var(--faint)">Or connect a Stellar wallet</div>
       </div></div></div>
       <div class="panel"><div class="device"><div class="app">
-        <div class="top mono"><span>AI draft</span><span>Needs your signature</span></div>
-        <h4>cRUNWAY</h4><div class="big" style="font-size:40px">Your basket</div>
-        <div class="row"><span>USD T-bill funds</span><span>57% · BENJI, USDY</span></div>
-        <div class="row"><span>Euro T-bills</span><span>33% · Spiko EUR</span></div>
-        <div class="row"><span>Cash floor</span><span>≥ 10% · USDC</span></div>
+        <div class="top mono"><span>Stella’s draft</span><span>Needs your signature</span></div>
+        <h4>cSTABLE</h4><div class="big" style="font-size:40px">Your basket</div>
+        <div class="row"><span>US Treasuries</span><span>25% · Etherfuse USTRY</span></div>
+        <div class="row"><span>Lending</span><span>15% · Blend</span></div>
+        <div class="row"><span>Cash floor</span><span>≥ 25% · USDC</span></div>
         <div class="row"><span>Per issuer</span><span>≤ 30%</span></div>
         <div class="row"><span>Not eligible</span><span style="color:var(--faint)">JQQQ · professional investors only</span></div>
         <div class="row"><span>Fee</span><span>10% of profit · ≤ 0.20%/yr</span></div>
         <a class="btn btn-dark" style="margin-top:14px;width:100%;justify-content:center">Sign with passkey</a>
       </div></div></div>
       <div class="panel"><div class="device"><div class="app">
-        <div class="top mono"><span>cRUNWAY basket</span><span class="pill">● Within policy</span></div>
-        <h4>Your balance</h4><div class="big">$25,040.18</div><div class="sub">+ $40.18 realised</div>
-        <div class="meter" style="margin-top:24px"><i style="width:90%;background:#14121C"></i><i style="width:10%;background:#8E83E0"></i></div>
-        <div class="legend mono" style="color:var(--faint)"><span>Funds 90.0%</span><span>Cash 10.0%</span></div>
+        <div class="top mono"><span>cSTABLE basket</span><span class="pill">● Within policy</span></div>
+        <h4>Your balance</h4><div class="big">$10,000.00</div><div class="sub">Treasuries, lending and cash</div>
+        <div class="meter" style="margin-top:24px"><i style="width:40%;background:#14121C"></i><i style="width:60%;background:#8E83E0"></i></div>
+        <div class="legend mono" style="color:var(--faint)"><span>Treasuries &amp; lending 40%</span><span>Cash 60%</span></div>
         <div class="row" style="margin-top:14px"><span>Rebalanced by keeper</span><span>2 min ago</span></div>
-        <div class="row"><span>Price check</span><span>3 of 3 sources agree</span></div>
-        <div class="row"><span>Borrowing power</span><span>$21,284 · on Blend</span></div>
+        <div class="row"><span>Price check</span><span>2 of 2 sources agree</span></div>
+        <div class="row"><span>Borrowing power</span><span>Coming soon · Blend</span></div>
       </div></div></div>
     </div>
   </div>
@@ -414,7 +415,7 @@ footer{padding:96px 0 0;overflow:hidden}
 
 <section class="sec" id="ai" style="padding-top:40px"><div class="wrap">
   <div class="split"><div><div class="eyebrow mono">The AI</div><h2 class="rv">The AI proposes.<br><span class="soft">The contracts dispose.</span></h2></div>
-  <p>Constella’s AI does an analyst’s work in seconds. It never holds a key: only the policy you sign ever executes, and nothing on-chain trusts the model’s output.</p></div>
+  <p>Stella, Constella’s AI, does an analyst’s work in seconds. It never holds a key: only the policy you sign ever executes, and nothing on-chain trusts the model’s output.</p></div>
   <div class="horizon">
     <div class="h live"><div class="tok"><i style="opacity:1;background:radial-gradient(circle at 35% 30%,#fff,#C9C2EE 60%,#6A5CE0)"></i><div><b>Reads your thesis</b><small>Into a typed policy</small></div></div><p>Turns plain English into weights, bands, caps, a liquidity floor and a rebalance rule.</p><div class="state mono">01 · Parse</div></div>
     <div class="h live"><div class="tok"><i style="opacity:1;background:radial-gradient(circle at 35% 30%,#fff,#C9C2EE 60%,#6A5CE0)"></i><div><b>Picks only what’s real</b><small>From the diligence registry</small></div></div><p>Only assets on Stellar that you’re eligible to hold. A made-up ticker can’t appear.</p><div class="state mono">02 · Retrieve</div></div>
@@ -443,21 +444,21 @@ footer{padding:96px 0 0;overflow:hidden}
     <svg class="flow" id="flow"></svg>
     <div><div class="colh mono">Put in</div><div class="stack" id="hubIn">
       <div class="ht"><div class="ic" style="background:#E8F0FB;color:#2775CA"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-.9-1.5-1.3-2.5-1.3-1.4 0-2.5.8-2.5 1.9 0 2.6 5 1.4 5 4 0 1.1-1.1 1.9-2.5 1.9-1.1 0-2.1-.5-2.6-1.4M12 6.5v1.7M12 15.8v1.7"/></svg></div><div><b>USDC</b><small>Dollars, issued by Circle</small></div><span class="st">Live</span></div>
-      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M15 8.5a4 4 0 1 0 0 7M7.5 11h5M7.5 13h5"/></svg></div><div><b>EURC</b><small>Euros, issued by Circle</small></div><span class="st">Live</span></div>
+      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15c3-5 15-5 18 0"/><path d="M3 15v4M21 15v4M9 12v7M15 12v7"/></svg></div><div><b>USDC from Base</b><small>Or Ethereum, via Circle</small></div><span class="st">Live</span></div>
       <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 4h9l3 3v13H6z"/><path d="M9 10h6M9 13.5h6M9 17h4"/></svg></div><div><b>Your thesis</b><small>Becomes the rules it follows</small></div><span class="st">Live</span></div>
     </div></div>
     <div class="share" id="hubShare">
-      <div class="tp"><div class="coin"></div><span class="mono">cRUNWAY share</span></div>
+      <div class="tp"><div class="coin"></div><span class="mono">cSTABLE share</span></div>
       <h4>Your share is worth</h4><div class="v">$1.0000</div>
-      <div class="bar"><i style="width:90%;background:#14121C"></i><i style="width:10%;background:#8E83E0"></i></div>
-      <div class="lg mono"><span>Funds 90%</span><span>Cash 10%</span></div>
+      <div class="bar"><i style="width:40%;background:#14121C"></i><i style="width:60%;background:#8E83E0"></i></div>
+      <div class="lg mono"><span>Invested 40%</span><span>Cash 60%</span></div>
       <div class="sealed">● Policy signed · within rules</div>
     </div>
     <div><div class="colh mono">Then</div><div class="stack" id="hubOut">
       <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/></svg></div><div><b>Withdraw any day</b><small>At a conservative price</small></div><span class="st">Live</span></div>
       <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg></div><div><b>Hold and earn</b><small>Inside your rules</small></div><span class="st">Live</span></div>
-      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></div><div><b>Private vault</b><small>Your own policy and multisig</small></div><span class="st">Live</span></div>
-      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></div><div><b>Collateral Passport</b><small>Borrow against your share</small></div><span class="st">Live</span></div>
+      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></div><div><b>Private vault</b><small>Your own policy and multisig</small></div></div>
+      <div class="ht"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></div><div><b>Collateral Passport</b><small>Borrow against your share</small></div></div>
     </div></div>
   </div>
   <div class="hub-foot"><span><b>No lock-ups.</b> Redeem any day.</span><span><b>Non-custodial.</b> Your share stays in your account.</span></div>
@@ -474,7 +475,7 @@ footer{padding:96px 0 0;overflow:hidden}
   <div class="nums" id="nums">
     <div class="n"><div class="v" data-to="2">0<small>+</small></div><p>Independent price sources every asset needs. If they disagree, that sleeve pauses.</p></div>
     <div class="n"><div class="v" data-to="48">0<small>h</small></div><p>Minimum public notice before any change that adds risk. Cuts to risk apply at once.</p></div>
-    <div class="n"><div class="v" data-to="0">0<small>XLM</small></div><p>Gas you’ll ever pay. Fees, reserves and storage rent are on us.</p></div>
+    <div class="n"><div class="v" data-to="0">0<small>XLM</small></div><p>Gas with a passkey account. Fees, reserves and storage rent are on us.</p></div>
     <div class="n"><div class="v" data-to="0.20" data-dec="2">0<small>%</small></div><p>Most you’ll pay in fees a year. Earn nothing, pay nothing.</p></div>
   </div>
   <div class="fee">
@@ -485,11 +486,11 @@ footer{padding:96px 0 0;overflow:hidden}
       <div class="ctl"><div class="lab"><span class="mono">Yield over a year</span><b id="feeYldV">2.40%</b></div><input type="range" id="feeYld" min="0" max="600" value="240"></div>
     </div>
     <div class="fee-out">
-      <div><div class="mono" style="color:var(--ink-2)">You keep</div><div class="big" id="feeKeep">$2,160</div>
+      <div><div class="mono" style="color:var(--ink-2)">You keep</div><div class="big" id="feeKeep">$2,200</div>
         <div class="feebar"><i id="feeBarKeep" style="background:#14121C"></i><i id="feeBarFee" style="background:#8E83E0"></i></div>
         <div class="rows">
           <div class="r"><span>Profit this year</span><span id="feeProfit">$2,400</span></div>
-          <div class="r"><span>Constella fee</span><span id="feeFee">$240 · 10% of profit</span></div>
+          <div class="r"><span>Constella fee</span><span id="feeFee">$200 · capped at 0.20%</span></div>
           <div class="r"><span>Fee on money that didn’t grow</span><span>$0</span></div>
         </div></div>
       <p class="note">Illustration only — not a forecast. The fee is 10% of profit above the vault’s previous high, never more than 0.20% of your deposit a year, enforced by the contract. Not a bank account, not insured, and it can lose value.</p>
@@ -505,30 +506,33 @@ footer{padding:96px 0 0;overflow:hidden}
 
 <section class="sec" style="padding-top:40px"><div class="wrap">
   <div class="split"><div><div class="eyebrow mono">The asset universe</div><h2 class="rv">Real assets,<br><span class="soft">diligence first.</span></h2></div>
-  <p>An asset joins the registry only after we review its issuer, custody, redemption terms, price feeds and transfer rules. Tokenized US equities join as they arrive on Stellar.</p></div>
+  <p>An asset joins the registry only after we review its issuer, custody, redemption terms, price feeds and transfer rules. Live on testnet today: USDC, EURC, Blend lending and Etherfuse US Treasuries. Tokenized funds and US equities join as their issuers do.</p></div>
   <div class="horizon">
-    <div class="h live"><div class="tok"><i style="opacity:1;background:radial-gradient(circle at 35% 30%,#fff,#9DB8F2 60%,#3D6FD6)"></i><div><b>USDC</b><small>Circle</small></div></div><p>Dollars that settle instantly. The cash sleeve of every basket.</p><div class="state mono">Cash</div></div>
-    <div class="h live"><div class="tok"><i style="opacity:1"></i><div><b>BENJI</b><small>Franklin Templeton</small></div></div><p>A US government money-market fund, on-chain.</p><div class="state mono">US T-bills</div></div>
-    <div class="h live"><div class="tok"><i style="opacity:1"></i><div><b>USDY</b><small>Ondo</small></div></div><p>Tokenized US treasuries for eligible non-US holders.</p><div class="state mono">Yield dollar</div></div>
-    <div class="h live"><div class="tok"><i style="opacity:1"></i><div><b>Spiko</b><small>USD · EUR</small></div></div><p>T-bill funds in dollars and euros, built for companies.</p><div class="state mono">Euro &amp; US T-bills</div></div>
+    <div class="h live"><div class="tok"><i style="opacity:1;background:#fff"><img src="/logos/usdc.svg" alt="" loading="lazy"></i><div><b>USDC</b><small>Circle</small></div></div><p>Dollars that settle instantly. The cash sleeve of every basket.</p><div class="state mono">Live · Cash</div></div>
+    <div class="h live"><div class="tok"><i style="opacity:1;background:#fff"><img src="/logos/eurc.png" alt="" loading="lazy"></i><div><b>EURC</b><small>Circle</small></div></div><p>Euros that settle instantly, for the euro part of your plans.</p><div class="state mono">Live · Euro cash</div></div>
+    <div class="h live"><div class="tok"><i style="opacity:1;background:#fff"><img src="/logos/blend.svg" alt="" loading="lazy"></i><div><b>Blend</b><small>Lending on Stellar</small></div></div><p>USDC lent out to earn interest; back within about a day.</p><div class="state mono">Live · Lending</div></div>
+    <div class="h live"><div class="tok"><i style="opacity:1;background:#fff"><img src="/logos/ustry.png" alt="" loading="lazy"></i><div><b>USTRY</b><small>Etherfuse</small></div></div><p>Tokenized US Treasuries, priced from the bond’s own value.</p><div class="state mono">Live · US Treasuries</div></div>
+    <div class="h"><div class="tok"><i class="mono" style="opacity:1;display:grid;place-items:center;font-size:11px;font-weight:600;color:#3B3848">BENJI</i><div><b>BENJI</b><small>Franklin Templeton</small></div></div><p>A US government money-market fund, on-chain.</p><div class="state mono">Coming · US T-bills</div></div>
+    <div class="h"><div class="tok"><i class="mono" style="opacity:1;display:grid;place-items:center;font-size:11px;font-weight:600;color:#3B3848">USDY</i><div><b>USDY</b><small>Ondo</small></div></div><p>Tokenized US treasuries for eligible non-US holders.</p><div class="state mono">Coming · Yield dollar</div></div>
+    <div class="h"><div class="tok"><i style="opacity:1;background:#fff"><img src="/logos/spiko-usd.svg" alt="" loading="lazy"></i><div><b>Spiko</b><small>USD · EUR</small></div></div><p>T-bill funds in dollars and euros, built for companies.</p><div class="state mono">Coming · Euro &amp; US T-bills</div></div>
   </div>
 </div></section>
 
 <section class="cta grain">
   <h2 class="rv">Put your assets<br><span class="soft">to work.</span></h2>
-  <p>Describe a thesis, get one token, and borrow against it. Open an account in seconds with your face or fingerprint.</p>
+  <p>Tell Stella what your money should do, get one token, and soon borrow against it. Open an account in seconds with your face or fingerprint.</p>
   <a class="btn btn-dark btn-big" href="/app">Get started <span class="dot"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
 </section>
 
 <footer><div class="wrap">
   <div class="foot">
     <div><a class="logo" href="#"><svg class="mark" viewBox="11.75 11.75 70.5 70.5" aria-hidden="true"><path d="M11.75 11.75H57.2812V20.5625H66.0938V27.9062H27.9062V52.875H19.0938V61.6875H11.75V11.75Z"/><path d="M61.6875 11.75H82.25V57.2812H73.4375V66.0938H66.0938V32.3125H70.5V16.1562H61.6875V11.75Z"/><path d="M82.25 61.6875V82.25H11.75V66.0938H23.5V57.2812H27.9062V66.0938H61.6875V70.5H77.8438V61.6875H82.25Z"/></svg>Constella</a><p class="tagl">Thesis-driven baskets of real-world assets on Stellar.</p></div>
-    <div><h6>Product</h6><a>Cash Reserve vault</a><a>Own vaults</a><a>Collateral Passport</a></div>
-    <div><h6>Trust</h6><a>Security</a><a>Policy spec</a><a>Contracts</a></div>
-    <div><h6>Company</h6><a>Docs</a><a>GitHub</a><a>Contact</a></div>
+    <div><h6>Product</h6><a href="/app/vault/CD2NXS6SELXXLZLE4AWHG7QWSY3ZQBJZYTDQDR3CI6BS5IN4W5Y5K63R">Cash Reserve vault</a><a href="/app/new">Own vaults</a><a href="/app/passport">Collateral Passport</a></div>
+    <div><h6>Trust</h6><a href="/app/facts">Security</a><a href="https://github.com/Ary0520/Constella/tree/main/docs/build-spec" rel="noopener">Policy spec</a><a href="/app/facts">Contracts</a></div>
+    <div><h6>Company</h6><a href="https://github.com/Ary0520/Constella/tree/main/docs" rel="noopener">Docs</a><a href="https://github.com/Ary0520/Constella" rel="noopener">GitHub</a></div>
   </div>
   <div class="giant" id="giant">Constella</div>
-  <div class="fine"><span>© 2026 Constella · Not financial advice</span><span>Built on Stellar</span></div>
+  <div class="fine"><span>© 2026 Constella · Live on Stellar testnet · Not audited yet · Not financial advice</span><span>Built on Stellar</span></div>
 </div></footer>
 
 
@@ -638,9 +642,9 @@ const back = faceCanvas((g, C, lines) => {
   g.font = '500 28px "Geist Mono", monospace'; g.fillText('YOUR RULES', C, C - 170);
   g.font = `600 50px ${fam()}`; lines.forEach((l, i) => g.fillText(l, C, C - 82 + i * 76)); });
 for (const f of [front, back]) { f.tex.center.set(.5, .5); f.tex.rotation = Math.PI / 2; } // cylinder caps map UVs a quarter-turn off
-const DEFAULT = 'Keep 18 months of runway safe, hold a third in euro, and stay liquid enough to borrow against.';
+const DEFAULT = 'Put my idle USDC to work in US Treasuries and a little lending, but let me pull a quarter out any day.';
 const IDLE = ' CONSTELLA · ONE TOKEN · REAL-WORLD ASSETS · CONSTELLA · ONE TOKEN · REAL-WORLD ASSETS · ';
-const parse = (t) => { const m = (t || '').match(/(\d{1,3}(?:\.\d+)?)\s*%/); const cash = clamp(m ? parseFloat(m[1]) : 85, 85, 100); return ['USD T-BILLS 57%', 'EURO T-BILLS 33%', 'CASH ≥ 10%', 'COLLATERAL-READY']; };
+const parse = (t) => { const m = (t || '').match(/(\d{1,3}(?:\.\d+)?)\s*%/); const cash = clamp(m ? parseFloat(m[1]) : 85, 85, 100); return ['US TREASURIES 25%', 'BLEND LENDING 15%', 'CASH ≥ 25%', 'COLLATERAL-READY']; };
 front.draw(IDLE); back.draw(parse(DEFAULT));
 
 // ----- the coin -----
@@ -674,7 +678,7 @@ function updateEngrave(e) {
   flip.v = Math.PI * ease(win(e, .58, .78));
   chips.forEach((c, i) => { const v = win(e, .72 + i * .04, .8 + i * .04); c.style.opacity = v; c.style.transform = `translateY(${(1 - v) * 10}px)`; });
   bar.style.transform = `scaleX(${e})`;
-  label.textContent = e < .52 ? 'Writing the thesis' : e < .74 ? 'AI building the basket' : 'Signed · enforced';
+  label.textContent = e < .52 ? 'Writing the thesis' : e < .74 ? 'Stella building the basket' : 'Signed · enforced';
 }
 addEventListener('fontchange', () => { shownWords = -1; back.draw(parse(DEFAULT)); });
 
@@ -751,7 +755,7 @@ function tileTexture(kind, title, sub) {
   const grd = g.createLinearGradient(0, 0, 0, S); grd.addColorStop(0, 'rgba(201,194,238,.0)'); grd.addColorStop(1, 'rgba(201,194,238,.35)'); g.fillStyle = grd; g.fill();
   if (kind === 'brief') {
     g.fillStyle = '#9a96ab'; g.font = '500 30px "Geist Mono", monospace'; g.fillText('YOUR BRIEF', 56, 104);
-    g.fillStyle = '#14121C'; g.font = `400 46px ${fam()}`; ['Keep 18 months', 'of runway safe,', 'a third in euro,', 'borrowable.'].forEach((l, i) => g.fillText(l, 56, 196 + i * 66));
+    g.fillStyle = '#14121C'; g.font = `400 46px ${fam()}`; ['Idle USDC into', 'US Treasuries,', 'a little lending,', 'a quarter instant.'].forEach((l, i) => g.fillText(l, 56, 196 + i * 66));
   } else {
     g.save(); g.translate(S / 2, 196);
     if (kind === 'faceid') { g.beginPath(); g.arc(0, 0, 92, 0, 7); g.fillStyle = '#EEEAFE'; g.fill(); g.scale(6, 6); g.translate(-12, -12); g.strokeStyle = '#6A5CE0'; g.lineWidth = 1.4; g.lineCap = 'round'; FP.forEach(d => g.stroke(new Path2D(d))); }
