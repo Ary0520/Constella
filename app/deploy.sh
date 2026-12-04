@@ -12,6 +12,7 @@ cp -r dist/* "$D/" && cp vercel.json "$D/"
 # One domain (4 Dec 2026): the landing page is "/", the product is served for /app/* (vercel.json rewrites).
 mv "$D/index.html" "$D/app.html"
 cp ../prototypes/landing/index.html "$D/index.html"
+mkdir -p "$D/logos" && cp ../prototypes/landing/logos/*.svg ../prototypes/landing/logos/*.png "$D/logos/"
 grep -q '"LOCAL_ONLY_secrets"' "$D/config.json" && { echo "refusing: config has secrets"; exit 1; }
 cd "$D"
 [ -d .vercel ] || vercel link --yes --project constella-app >/dev/null
