@@ -14,7 +14,7 @@ by design) - on mainnet every account will be created with the fixed code.
 
 | # | Severity | Issue | Where | Done when |
 |---|---|---|---|---|
-| 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. |
+| 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. **CLOSED 4 Dec 2026:** the coin sizes itself to the gap above the text on any screen; header on one line; steps, numbers, wormhole and footer fixed; checked at 360/390/430/768/1024 (no overflow, no text under the coin). App screens audited too (`app/e2e/responsive.cjs` PASS). |
 | 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | **Fixed in code 1 Dec 2026 (D-T, d10f575):** a pause ends by itself after 7 days and no new pause for 7 days after any pause ends. **CLOSED 3 Dec 2026:** activated on testnet after the 48 h timelock (factory now deploys wasm b890b263…; the shared Cash Reserve upgraded and reports `pause_state`). Facts page wording updated. Users' own baskets created earlier keep their code until their owner (the user) upgrades. |
 
 Also noted (not bugs, product gaps):
