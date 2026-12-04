@@ -293,6 +293,20 @@ footer{padding:96px 0 0;overflow:hidden}
 .typesw button{border:0;background:transparent;color:#fff;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer;font-family:inherit}
 .typesw button.on{background:#fff;color:var(--ink)}
 @media (max-width:900px){.links{display:none}.gcards,.fee,.hub,.bento,.how-grid,.split,.nums,.trust,.horizon,.foot{grid-template-columns:1fr}.hero-copy,.engrave-copy{top:auto;bottom:70px;transform:none}}
+/* Responsive pass (4 Dec 2026): steps flow instead of sticking; numbers and cards scale; header stays on one line. */
+@media (max-width:900px){.steps{position:static}.step{opacity:1}.panel{height:auto;padding:28px 0}.horizon{grid-template-columns:1fr 1fr}.nav .btn{white-space:nowrap}}
+@media (max-width:600px){
+  .nav .btn-line{display:none}
+  .btn{white-space:nowrap}.hero-ctas{gap:16px;flex-wrap:wrap}
+  .nav-in{padding:8px 8px 8px 16px}
+  .horizon{grid-template-columns:1fr}
+  .app .big{font-size:clamp(28px,8.6vw,40px);white-space:nowrap}.share .v{font-size:clamp(30px,9vw,42px);white-space:nowrap}.device{padding:20px;border-radius:24px}
+  .giant{font-size:24vw;margin-top:48px}
+  .step h3{font-size:28px}.step p{font-size:16px}
+  .hole-cap.out{left:20px;right:20px;top:8%;max-width:none}.hole-cap p{font-size:16px}.hole-prog{right:20px;bottom:20px}
+  .engrave-copy{bottom:28px}.engrave-copy p{font-size:15.5px;line-height:1.5}
+  .fine{flex-direction:column;gap:6px;text-align:center}
+}
 </style>
 </head>
 <body>
@@ -664,6 +678,7 @@ scene.add(shadow);
 
 // ----- scroll-scrubbed engraving: the brief writes itself, the coin follows, then flips -----
 const engraveEl = document.getElementById('engrave');
+const heroCopyEl = document.querySelector('.hero-copy'), engraveCopyEl = document.querySelector('.engrave-copy');
 const q = document.getElementById('q'), chips = [...document.querySelectorAll('#chips .chip')];
 const bar = document.getElementById('progBar'), label = document.getElementById('progLabel');
 q.innerHTML = DEFAULT.split(' ').map(w => `<span>${w}</span>`).join(' ');
@@ -695,11 +710,18 @@ renderer.setAnimationLoop(() => {
   const k = ease(travel), out = ease(leave);
   const wide = innerWidth > 900;
   const vw = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-  const homeX = wide ? vw * .2 : 0, homeY = wide ? 0 : 1.9;
+  const vh = vw / camera.aspect;
+  // Narrow screens: the coin fits the gap between the header and where the text actually starts on THIS screen
+  // (both cards are pinned 16px from the top), so it never sits on the copy at any phone size.
+  const wpp = vh / innerHeight, NAV = 84, GAP = 14;
+  const textTop = (16 + heroCopyEl.offsetTop) * (1 - k) + (16 + engraveCopyEl.offsetTop) * k;
+  const room = Math.max(40, textTop - NAV - 2 * GAP) * wpp;
+  const sNarrow = Math.min(.25 * vw, room / 2);
+  const homeX = wide ? vw * .2 : 0, homeY = wide ? 0 : vh / 2 - (NAV + GAP) * wpp - sNarrow;
   // a gentle arc between the two sections, then up and away
-  const x = homeX + Math.sin(k * Math.PI) * -.6 + (wide ? k * vw * .035 : 0), y = homeY + Math.sin(t * .7) * .12 - Math.sin(k * Math.PI) * .5 + out * 7;
+  const x = homeX + (wide ? Math.sin(k * Math.PI) * -.6 + k * vw * .035 : 0), y = homeY + Math.sin(t * .7) * .12 - (wide ? Math.sin(k * Math.PI) * .5 : 0) + out * 7;
   coin.position.set(x, y, 0);
-  const s = (wide ? 2.35 : 1.6) * (1 + .025 * pulse); pulse *= .9; coin.scale.setScalar(s);
+  const s = (wide ? 2.35 : sNarrow) * (1 + .025 * pulse); pulse *= .9; coin.scale.setScalar(s);
   // idle: slow turn + mouse tilt · travel: two full spins that settle face-on · engrave: face the visitor, flip on reveal
   const idleY = Math.sin(t * .35) * .35 + mx * .5;
   const spin = k * Math.PI * 4;
@@ -819,7 +841,7 @@ const eMat = new THREE.MeshPhysicalMaterial({ color: TINT, metalness: 1, roughne
 const coin = new THREE.Group(); { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .16, 128), [eMat, fMat, fMat]); m.rotation.x = Math.PI / 2; coin.add(m);
   for (const z of [.08, -.08]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.985, .028, 12, 128), eMat); r.position.z = z; coin.add(r); } }
 out.add(coin);
-const tagSpec = [['T-bill funds', '57%', 'live', .1, 2.65], ['Euro T-bills', '33%', 'work', 3.4, 1.75], ['Policy sealed', '48h notice', 'live', 3.95, .3], ['Keeper', 'inside your rules', 'live', 3.75, -1.15], ['Collateral Passport', 'borrow against it', 'live', 3.55, -2.6], ['Withdraw', 'any day', 'live', -.65, -2.65]];
+const tagSpec = [['US Treasuries', '25%', 'live', .1, 2.65], ['Blend lending', '15%', 'work', 3.4, 1.75], ['Policy sealed', '48h notice', 'live', 3.95, .3], ['Keeper', 'inside your rules', 'live', 3.75, -1.15], ['Collateral Passport', 'coming soon', 'soon', 3.55, -2.6], ['Withdraw', 'any day', 'live', -.65, -2.65]];
 const tags = tagSpec.map(([t, sub, st, x, y], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.5, .665), new THREE.MeshBasicMaterial({ map: tagTexture(t, sub, st), transparent: true, depthWrite: false, fog: false, toneMapped: false }));
   m.userData = { x, y, ph: i * 1.3 }; out.add(m); return m; });
 
@@ -849,15 +871,16 @@ renderer.setAnimationLoop(() => {
     scene.fog.near = 200; scene.fog.far = 400; camera.up.set(0, 1, 0); camera.position.set(mx * .8, -my * .5, 13); camera.lookAt(1.2, 0, 0);
     tiles.forEach(g => g.visible = false);
     const k = backOut(win(p, .64, .76));
-    coin.position.set(1.6, Math.sin(t * .7) * .1, 0); coin.scale.setScalar(Math.max(.001, 2.0 * k));
+    const narrow = innerWidth <= 600;
+    coin.position.set(narrow ? 1.2 : 1.6, (narrow ? -1.5 : 0) + Math.sin(t * .7) * .1, 0); coin.scale.setScalar(Math.max(.001, (narrow ? 1.25 : 2.0) * k));
     coin.rotation.set(-.15 + Math.sin(t * .5) * .05, (1 - k) * Math.PI * 3 + Math.sin(t * .35) * .3, 0);
     tags.forEach((m, i) => { const u = m.userData, e = easeOut(win(p, .70 + i * .025, .82 + i * .025));
-      m.position.set(mix(1.6, 1.6 + u.x, e), mix(0, u.y, e) + Math.sin(t * .8 + u.ph) * .06 * e, mix(-2, .6, e)); m.scale.setScalar(Math.max(.001, e)); m.material.opacity = e; });
+      m.position.set(mix(1.6, 1.6 + u.x, e), mix(0, u.y, e) + Math.sin(t * .8 + u.ph) * .06 * e, mix(-2, .6, e)); m.scale.setScalar(Math.max(.001, narrow ? 0 : e)); m.material.opacity = narrow ? 0 : e; });
   }
   flash.style.opacity = Math.max(0, 1 - Math.abs(p - .62) / .045);
   glow.style.opacity = win(p, .62, .72);
   capIn.style.opacity = 1 - win(p, .05, .12); capIn.style.transform = `translate(-50%, ${-win(p, .05, .12) * 30}px)`;
-  capOut.style.opacity = win(p, .76, .82); capOut.style.transform = `translateY(calc(-50% + ${(1 - win(p, .76, .82)) * 24}px))`;
+  capOut.style.opacity = win(p, .76, .82); capOut.style.transform = innerWidth <= 600 ? `translateY(${(1 - win(p, .76, .82)) * 24}px)` : `translateY(calc(-50% + ${(1 - win(p, .76, .82)) * 24}px))`;
   prog.textContent = p < .44 ? 'Deposit' : p < .62 ? 'Into the vault' : 'Your share';
   renderer.render(scene, camera);
 });
