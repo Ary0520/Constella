@@ -295,17 +295,41 @@ footer{padding:96px 0 0;overflow:hidden}
 @media (max-width:900px){.links{display:none}.gcards,.fee,.hub,.bento,.how-grid,.split,.nums,.trust,.horizon,.foot{grid-template-columns:1fr}.hero-copy,.engrave-copy{top:auto;bottom:70px;transform:none}}
 /* Responsive pass (4 Dec 2026): steps flow instead of sticking; numbers and cards scale; header stays on one line. */
 @media (max-width:900px){.steps{position:static}.step{opacity:1}.panel{height:auto;padding:28px 0}.horizon{grid-template-columns:1fr 1fr}.nav .btn{white-space:nowrap}}
+@media (max-width:900px){
+  .gcards,.fee,.hub,.bento,.how-grid,.split,.nums,.trust,.foot{grid-template-columns:minmax(0,1fr)}
+  .hero-copy,.engrave-copy{left:24px;right:24px;max-width:none}
+}
 @media (max-width:600px){
+  .wrap{padding:0 20px}
   .nav .btn-line{display:none}
-  .btn{white-space:nowrap}.hero-ctas{gap:16px;flex-wrap:wrap}
   .nav-in{padding:8px 8px 8px 16px}
-  .horizon{grid-template-columns:1fr}
-  .app .big{font-size:clamp(28px,8.6vw,40px);white-space:nowrap}.share .v{font-size:clamp(30px,9vw,42px);white-space:nowrap}.device{padding:20px;border-radius:24px}
-  .giant{font-size:24vw;margin-top:48px}
+  .btn{white-space:nowrap}
+  .hero .badge,.hero-ctas .link,.hint,#progLabel{display:none}
+  .horizon{grid-template-columns:minmax(0,1fr)}
+  /* section rhythm: desktop gaps are far too tall on a phone */
+  .sec{padding:80px 0}.split{margin-bottom:36px;gap:20px}.split p{font-size:19px}
+  .statement{padding:96px 0 64px}.fee{margin-top:40px}.trust{margin-top:40px}.horizon{margin-top:36px}
+  h2{font-size:clamp(32px,9.6vw,42px);line-height:1.04}
+  /* how it works: steps flow, mockups grow with their content instead of cropping it */
   .step h3{font-size:28px}.step p{font-size:16px}
+  .panel{height:auto;padding:20px 0}
+  .device{aspect-ratio:auto;padding:14px;border-radius:24px}
+  .app{position:relative;inset:auto;padding:20px}
+  .app .big{font-size:clamp(24px,7.4vw,40px)!important;white-space:nowrap}
+  .app .row{display:flex;justify-content:space-between;align-items:baseline;gap:14px}.app .row span:first-child{flex:none}.app .row span:last-child{text-align:right}
+  .app .top{flex-wrap:wrap;gap:6px}
+  .app *{min-width:0;max-width:100%}.app .btn{white-space:normal;text-align:center}
+  /* hub */
+  .hub{padding:28px 18px;gap:28px}.share{padding:22px}.share .v{font-size:clamp(30px,9vw,42px);white-space:nowrap}
+  .hub-foot{flex-direction:column;align-items:center;gap:8px;text-align:center}
+  /* fees */
+  .fee-in,.fee-out{padding:22px}.fee .big{font-size:52px}.fee h3{font-size:26px}
+  .fee .rows .r{gap:12px}.fee .rows .r span:last-child{text-align:right}
+  /* wormhole + footer */
   .hole-cap.out{left:20px;right:20px;top:8%;max-width:none}.hole-cap p{font-size:16px}.hole-prog{right:20px;bottom:20px}
   .engrave-copy{bottom:28px}.engrave-copy p{font-size:15.5px;line-height:1.5}
   .fine{flex-direction:column;gap:6px;text-align:center}
+  .giant{font-size:19vw;margin-top:48px}
 }
 </style>
 </head>
@@ -678,7 +702,6 @@ scene.add(shadow);
 
 // ----- scroll-scrubbed engraving: the brief writes itself, the coin follows, then flips -----
 const engraveEl = document.getElementById('engrave');
-const heroCopyEl = document.querySelector('.hero-copy'), engraveCopyEl = document.querySelector('.engrave-copy');
 const q = document.getElementById('q'), chips = [...document.querySelectorAll('#chips .chip')];
 const bar = document.getElementById('progBar'), label = document.getElementById('progLabel');
 q.innerHTML = DEFAULT.split(' ').map(w => `<span>${w}</span>`).join(' ');
@@ -710,18 +733,11 @@ renderer.setAnimationLoop(() => {
   const k = ease(travel), out = ease(leave);
   const wide = innerWidth > 900;
   const vw = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-  const vh = vw / camera.aspect;
-  // Narrow screens: the coin fits the gap between the header and where the text actually starts on THIS screen
-  // (both cards are pinned 16px from the top), so it never sits on the copy at any phone size.
-  const wpp = vh / innerHeight, NAV = 84, GAP = 14;
-  const textTop = (16 + heroCopyEl.offsetTop) * (1 - k) + (16 + engraveCopyEl.offsetTop) * k;
-  const room = Math.max(40, textTop - NAV - 2 * GAP) * wpp;
-  const sNarrow = Math.min(.25 * vw, room / 2);
-  const homeX = wide ? vw * .2 : 0, homeY = wide ? 0 : vh / 2 - (NAV + GAP) * wpp - sNarrow;
+  const homeX = wide ? vw * .2 : 0, homeY = wide ? 0 : 1.9;
   // a gentle arc between the two sections, then up and away
-  const x = homeX + (wide ? Math.sin(k * Math.PI) * -.6 + k * vw * .035 : 0), y = homeY + Math.sin(t * .7) * .12 - (wide ? Math.sin(k * Math.PI) * .5 : 0) + out * 7;
+  const x = homeX + Math.sin(k * Math.PI) * -.6 + (wide ? k * vw * .035 : 0), y = homeY + Math.sin(t * .7) * .12 - Math.sin(k * Math.PI) * .5 + out * 7;
   coin.position.set(x, y, 0);
-  const s = (wide ? 2.35 : sNarrow) * (1 + .025 * pulse); pulse *= .9; coin.scale.setScalar(s);
+  const s = (wide ? 2.35 : 1.6) * (1 + .025 * pulse); pulse *= .9; coin.scale.setScalar(s);
   // idle: slow turn + mouse tilt · travel: two full spins that settle face-on · engrave: face the visitor, flip on reveal
   const idleY = Math.sin(t * .35) * .35 + mx * .5;
   const spin = k * Math.PI * 4;
