@@ -241,6 +241,17 @@ Never promise returns or safety: do not say guaranteed, risk-free, insured, cann
 summary: at most 120 words. key_risks: 2-4 short sentences, each naming one real risk from the facts."""
 
 FORBIDDEN = re.compile(r"guarant|risk[- ]?free|no risk|cannot lose|can't lose|insured|fdic|safe as a bank|principal protect", re.I)
+# Honest disclaimers ("not guaranteed", "no guarantee", "isn't FDIC-insured", "nothing here is risk-free") say the
+# opposite of a promise. Live 6 Dec 2026 the guard blocked 1 in 3 of Stella's replies for them. A negator followed
+# within three plain words by the term is removed before checking; anything else still counts as a promise.
+_DISCLAIMER = re.compile(
+    r"\bno\s+guarant\w*"  # "no" only in "no guarantee": "no doubt it's risk-free" is a promise
+    r"|\b(?:not|never|nothing|without|aren['’]t|isn['’]t|wasn['’]t|won['’]t|cannot\s+be|can['’]t\s+be)"
+    r"(?:\s+\w+){0,3}?\s+(?:guarant\w*|risk[- ]?free|(?:fdic[- ])?insured|fdic\w*)", re.I)
+
+
+def makes_promise(text: str) -> bool:
+    return bool(FORBIDDEN.search(_DISCLAIMER.sub(" ", text or "")))
 
 
 def explain_facts(policy: PolicyDraft, opt: OptimizationResult, report: ExplanationReport,
@@ -273,7 +284,7 @@ def _numbers(text: str) -> set:
 
 def check_summary(text: str, facts: Dict) -> Optional[str]:
     """None if acceptable, else the reason it is rejected."""
-    if FORBIDDEN.search(text):
+    if makes_promise(text):
         return "contains a promise of safety or returns"
     extra = _numbers(text) - _numbers(json.dumps(facts))
     if extra:
