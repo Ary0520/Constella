@@ -11,6 +11,7 @@ find "$D" -mindepth 1 -maxdepth 1 ! -name .vercel -exec rm -rf {} +
 cp -r dist/* "$D/" && cp vercel.json "$D/"
 # One domain (4 Dec 2026): the landing page is "/", the product is served for /app/* (vercel.json rewrites).
 mv "$D/index.html" "$D/app.html"
+grep -q "__CONTACT_EMAIL__" ../prototypes/landing/index.html && { echo "refusing: the launch-list privacy line still needs a contact email (__CONTACT_EMAIL__)"; exit 1; }
 cp ../prototypes/landing/index.html "$D/index.html"
 mkdir -p "$D/logos" && cp ../prototypes/landing/logos/*.svg ../prototypes/landing/logos/*.png "$D/logos/"
 grep -q '"LOCAL_ONLY_secrets"' "$D/config.json" && { echo "refusing: config has secrets"; exit 1; }
