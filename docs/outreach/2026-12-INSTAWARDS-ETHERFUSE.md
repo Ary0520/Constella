@@ -48,7 +48,7 @@ carries weight); fall back to a direct, specific message to their team. Never le
 > you know the right person at **Etherfuse**, I'd be grateful for an intro: we've built on their bonds and have a
 > concrete proposal.
 >
-> App: https://constella-app-rho.vercel.app · Facts: https://constella-app-rho.vercel.app/facts
+> Website: https://constella-app-rho.vercel.app · App: https://constella-app-rho.vercel.app/app · Facts: https://constella-app-rho.vercel.app/app/facts
 
 ## Draft B - Etherfuse, warm (after the intro)
 > Hi [name], thanks [introducer] for connecting us. I'm Aryan, building Constella on Stellar: people describe a goal to

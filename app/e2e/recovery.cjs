@@ -13,10 +13,10 @@ const status = async (p, label) => {
   const ctx = async () => { const p = await (await b.newContext()).newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.errs = errs; return p; };
   const O = await ctx(), G = await ctx(), N = await ctx();
   const account = await signedIn(O); console.log("OWNER:", account);
-  await O.goto(new URL("/account", APP).href); await O.waitForSelector('[data-act="invite-guardian"]', { timeout: 60000 });
+  await O.goto(new URL("/app/account", APP).href); await O.waitForSelector('[data-act="invite-guardian"]', { timeout: 60000 });
   await O.click('[data-act="invite-guardian"]'); await O.waitForSelector("[data-guard-link]");
   const link = (await text(O, "[data-guard-link]")).match(/https?:\S+\?guard=[A-Z0-9]{8}/)[0]; console.log("GUARDIAN LINK:", link);
-  await G.goto(APP); await virtualPasskey(G); await G.goto(link); await G.click('[data-act="become-guardian"]');
+  await G.goto(new URL("/app", APP).href); await virtualPasskey(G); await G.goto(link); await G.click('[data-act="become-guardian"]');
   await G.waitForSelector("[data-check]", { timeout: 120000 });
   const gCheck = (await text(G, "[data-check]")).match(/code ([0-9A-F]{6})/)[1];
   const oMsg = await status(O, "OWNER SEES GUARDIAN");
@@ -24,7 +24,7 @@ const status = async (p, label) => {
   await O.click('[data-act="save-guardians"]'); await O.waitForFunction(() => /Guardians saved/.test(document.body.textContent), null, { timeout: 240000 });
   console.log("GUARDIANS SAVED");
 
-  await N.goto(APP); await virtualPasskey(N); await N.click('[data-way="lost"]'); await N.fill("#recAccount", account);
+  await N.goto(new URL("/app", APP).href); await virtualPasskey(N); await N.click('[data-way="lost"]'); await N.fill("#recAccount", account);
   await N.click('[data-act="start-recovery"]'); await N.waitForSelector("[data-request]", { timeout: 180000 });
   const req = await text(N, "[data-request]");
   const rlink = req.match(/https?:\S+\?recover=[A-Z0-9]{8}/)[0], nCheck = req.match(/check code ([0-9A-F]{6})/)[1];

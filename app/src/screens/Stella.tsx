@@ -21,10 +21,10 @@ type Action = { label: string; act: () => void; primary?: boolean };
 const hours = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 24 ? "a day" : h >= 1 ? `${Math.round(h)} hours` : "under an hour");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const STARTERS: Record<string, string[]> = {
-  runway: ["18 months of runway, mostly dollars", "Runway, with a fifth in euros for payroll", "Keep half of it instantly available"],
-  savings: ["Savings I won't touch for years", "Savings, no lending please", "Savings with a third in euros"],
+  runway: ["Keep it in dollars, earning US Treasury yield", "Keep a quarter instantly available", "No lending, just Treasuries and cash"],
+  savings: ["Put my idle USDC into US Treasuries", "Savings, no lending", "A little lending, a quarter instant"],
   reserve: ["A reserve I may need any time", "Keep half instantly available", "A reserve, no lending"],
-  exploring: ["Keep 18 months of runway safe", "Savings I won't touch for years", "What can a basket hold?"],
+  exploring: ["Put my idle USDC into US Treasuries", "A little lending, a quarter instant", "What can a basket hold?"],
 };
 
 export function Orb({ size = 36 }: { size?: number }) {

@@ -1,8 +1,12 @@
 {
   "rewrites": [
     {
-      "source": "/((?!assets/|config\\.json|facts\\.json).*)",
-      "destination": "/index.html"
+      "source": "/app",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/app/:path*",
+      "destination": "/app.html"
     }
   ],
   "headers": [
@@ -44,6 +48,43 @@
           "value": "DENY"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/new",
+      "destination": "/app/new",
+      "permanent": false
+    },
+    {
+      "source": "/assets",
+      "destination": "/app/assets",
+      "permanent": false
+    },
+    {
+      "source": "/passport",
+      "destination": "/app/passport",
+      "permanent": false
+    },
+    {
+      "source": "/account",
+      "destination": "/app/account",
+      "permanent": false
+    },
+    {
+      "source": "/bring",
+      "destination": "/app/bring",
+      "permanent": false
+    },
+    {
+      "source": "/facts",
+      "destination": "/app/facts",
+      "permanent": false
+    },
+    {
+      "source": "/vault/:id",
+      "destination": "/app/vault/:id",
+      "permanent": false
     }
   ]
 }

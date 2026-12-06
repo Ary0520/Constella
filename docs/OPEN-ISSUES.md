@@ -14,7 +14,7 @@ by design) - on mainnet every account will be created with the fixed code.
 
 | # | Severity | Issue | Where | Done when |
 |---|---|---|---|---|
-| 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. |
+| 4 | Low (UI) | Landing page on phones: the hero coin overlaps the copy and the nav buttons wrap. | `prototypes/landing/index.html` (media query at max-width 900px) | Hero readable at 390 px wide, verified by screenshot. **CLOSED 4 Dec 2026:** the coin sizes itself to the gap above the text on any screen; header on one line; steps, numbers, wormhole and footer fixed; checked at 360/390/430/768/1024 (no overflow, no text under the coin). App screens audited too (`app/e2e/responsive.cjs` PASS). |
 | 5 | Medium (users can be locked in) | A paused basket blocks every exit (redeem, redeem_frozen, withdraw, transfers) and a pause has no time limit. For the shared Cash Reserve the admin is Constella, so an indefinite pause would trap users. Found 1 Dec 2026 while writing the facts page. | `contracts/vault-strategy` (pause, is_vault_paused checks) | **Fixed in code 1 Dec 2026 (D-T, d10f575):** a pause ends by itself after 7 days and no new pause for 7 days after any pause ends. **CLOSED 3 Dec 2026:** activated on testnet after the 48 h timelock (factory now deploys wasm b890b263…; the shared Cash Reserve upgraded and reports `pause_state`). Facts page wording updated. Users' own baskets created earlier keep their code until their owner (the user) upgrades. |
 
 Also noted (not bugs, product gaps):
@@ -40,3 +40,16 @@ Also noted (not bugs, product gaps):
   `LLM_RUN_BUDGET_USD=1.00` per process run (falls back to the rules parser when spent). Verified live:
   `parse_source: llm+rules`.
 - The draft-policy screen shows the on-chain terms but cannot yet bind them to a user's own vault.
+
+## Follow-ups found 4 Dec 2026 (while moving to one domain)
+- **Keeper rent gap (medium):** the keeper renews each basket's storage, but not the SHARED code entries every passkey
+  transaction touches (smart-account code, WebAuthn verifier code + instance). They fell to 3.7 days and every passkey
+  transaction started paying the extension (~0.98 XLM), above the relayer's 0.3 XLM cap, so deposits failed
+  (FEE_TOO_HIGH). Fixed by hand (extended to ~87 days; 116 testnet XLM paid by admin). Proper fix: the keeper renews
+  these shared entries too (and the watchdog alarms on them); `threshold_policy` code has already expired (unused today).
+- **Fee estimate (low, unexplained):** a redeem simulation from a fresh holder quoted 0.98 XLM while the same redeem
+  executed for 0.015 XLM. After the extension above, the passkey deposit/withdraw e2e passes. Investigate if it recurs.
+- **No persistent storage on Railway (medium, found 6 Dec 2026):** `/data` has no volume, so every deploy wipes the
+  relayer's recovery mailbox (pending guardian approvals), bridge state (resume of in-flight transfers) and rate
+  limits, and the keeper's state file. On-chain state is unaffected and CCTP mints cannot repeat. Fix: a Railway
+  volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live.

@@ -7,7 +7,7 @@ const RULE10 = "This simulation uses historical data. Past performance does not 
   const { b, page, errs } = await launch();
   const account = await signedIn(page);
   console.log("ACCOUNT:", account);
-  await page.goto(new URL("/new", APP).href);
+  await page.goto(new URL("/app/new", APP).href);
   await page.waitForSelector(".c-bubble.stella", { timeout: 30000 });
   const type = async (t) => { await page.fill("[data-composer]", t); await page.click("[data-send]"); console.log("ME:", t); };
   await type("I run a small startup. Keep our 18 months of runway safe in dollars, at least 10% instantly available, and a little lending is fine. Please build it.");

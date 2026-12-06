@@ -2,7 +2,7 @@
  * are, an always-visible "Ask Stella", the network; bottom tabs on phones. */
 import type { ReactNode } from "react";
 import { loadProfile } from "../core/profile";
-import { navigate, type RouteName } from "../router";
+import { appPath, navigate, type RouteName } from "../router";
 import { useSession } from "../session";
 import { Icon, Logo, short } from "./kit";
 import { useLoading } from "./hooks";
@@ -20,7 +20,7 @@ const TITLES: Partial<Record<RouteName, string>> = { home: "Home", new: "Stella"
 
 function Link({ to, current, children, label, className }: { to: string; current: boolean; children: ReactNode; label?: string; className?: string }) {
   return (
-    <a href={to} aria-current={current ? "page" : undefined} aria-label={label} data-tip={label} className={className}
+    <a href={appPath(to)} aria-current={current ? "page" : undefined} aria-label={label} data-tip={label} className={className}
        onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate(to); }}>{children}</a>
   );
 }
@@ -35,7 +35,7 @@ export function Shell({ route, children }: { route: RouteName; children: ReactNo
     <div className="c-shell v2">
       <div className={`c-loadline${busy ? " on" : ""}`} role="progressbar" aria-label="Loading" aria-hidden={!busy} />
       <aside className="c-rail2">
-        <a href="/" className="c-rail-logo" aria-label="Constella home" onClick={(e) => { e.preventDefault(); navigate("/"); }}><Logo label={false} /></a>
+        <a href={appPath("/")} className="c-rail-logo" aria-label="Constella home" onClick={(e) => { e.preventDefault(); navigate("/"); }}><Logo label={false} /></a>
         <nav className="c-rail-group" aria-label="Main">
           {NAV.map((n) => <Link key={n.to} to={n.to} current={current(n.name)} label={n.label}><Icon name={n.icon} /></Link>)}
         </nav>

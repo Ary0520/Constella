@@ -103,3 +103,14 @@ describe("US Treasuries (step 16)", () => {
     expect(r).not.toMatch(/guarant|risk-free|safe as/i);
   });
 });
+
+describe("asset type labels (Assets page)", () => {
+  it("uses plain words, never internal sleeve codes", async () => {
+    const { sleeveLabel, breakableId } = await import("../src/core/labels");
+    expect(sleeveLabel("usd_gov_fund", "USD")).toBe("US government fund · USD");
+    expect(sleeveLabel("lending", "USD")).toBe("Lending · USD");
+    expect(sleeveLabel("cash", "EUR")).toBe("Cash · EUR");
+    expect(sleeveLabel("something_new", "USD")).toBe("Something new · USD");
+    expect(breakableId("BLEND_USDC_SUPPLY")).toBe("BLEND_​USDC_​SUPPLY");
+  });
+});

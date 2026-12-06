@@ -1,3 +1,4 @@
+import { inviteLink } from "../router";
 /** Account & security (step 10.6): identity, devices, guardians, recovery. */
 import { useEffect, useRef, useState } from "react";
 import type { Chain } from "../core/chain";
@@ -8,7 +9,7 @@ import { Badge } from "../ui/kit";
 import { Page } from "../ui/Shell";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const linkFor = (kind: string, code: string) => `${location.origin}/?${kind}=${code}`;
+const linkFor = (kind: string, code: string) => inviteLink(location.origin, kind, code);
 
 /** Owner side of a pairing: show the link, wait for the other side, return what joined. */
 function usePairing(chain: Chain) {

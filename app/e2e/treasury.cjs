@@ -7,7 +7,7 @@ let P = null;
   const { b, page, errs } = await launch(); P = page;
   const account = await signedIn(page);
   console.log("ACCOUNT:", account);
-  await page.goto(new URL("/new", APP).href);
+  await page.goto(new URL("/app/new", APP).href);
   await page.waitForSelector(".c-bubble.stella:not(.c-typing)", { timeout: 30000 });
   await page.fill("[data-composer]", "I run a small startup. Keep our 18 months of runway safe in dollars, at least 10% instantly available, a little lending is fine, and earn US Treasury yield. Please build it.");
   await page.click("[data-send]");

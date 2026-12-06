@@ -47,6 +47,8 @@ from .faucet import Faucet, parse_address
 from .pairing import Pairing
 from .recovery import RecoveryMailbox
 from .bridge import Bridge
+from .waitlist import Waitlist
+import hmac
 from .gateway import Rejected
 from .relayer import Relayer
 
@@ -110,7 +112,9 @@ def make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimi
 def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLimiter | None = None,
                  trust_proxy: bool = False, cors_origin: str | None = None, faucet: "Faucet | None" = None,
                  pairing: Pairing | None = None, recovery: "RecoveryMailbox | None" = None,
-                 recovery_registry: str | None = None, bridge: "Bridge | None" = None):
+                 recovery_registry: str | None = None, bridge: "Bridge | None" = None,
+                 waitlist: "Waitlist | None" = None, waitlist_token: str | None = None,
+                 waitlist_limiter: RateLimiter | None = None):
     pairing = pairing or Pairing()
     # Comma-separated allow-list of browser origins (the console, the app).
     cors_allowed = frozenset(o.strip().rstrip("/") for o in (cors_origin or "").split(",") if o.strip())
@@ -135,12 +139,32 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
             self.end_headers()
             self.wfile.write(data)
 
+        def _client(self) -> str:
+            client = self.client_address[0]
+            if trust_proxy and self.headers.get("X-Forwarded-For"):
+                client = self.headers["X-Forwarded-For"].split(",")[0].strip()
+            return client
+
+        def _csv(self, text: str) -> None:
+            data = text.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_OPTIONS(self):
             self._reply(204, {})
 
         def do_GET(self):
             if self.path == "/health":
                 self._reply(200, {"ok": True, "relayers": [k.public_key for k in relayer.keypairs], "faucet": faucet is not None})
+            elif self.path == "/waitlist/export" and waitlist is not None and waitlist_token and len(waitlist_token) >= 16:
+                given = self.headers.get("Authorization") or ""
+                if not hmac.compare_digest(given.encode(), waitlist_token.encode()):
+                    return self._reply(401, {"error": "UNAUTHORIZED"})
+                self._csv(waitlist.export_csv())
             else:
                 self._reply(404, {"error": "NOT_FOUND"})
 
@@ -185,6 +209,14 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                         return self._reply(200, out)
                     if self.path == "/recovery/finish" and recovery_registry:
                         return self._reply(200, relayer.finish_recovery(recovery_registry, body.get("account")))
+                if self.path == "/waitlist" and waitlist is not None:
+                    client = self._client()
+                    if waitlist_limiter:
+                        waitlist_limiter.check(client)
+                    out = waitlist.add(body)
+                    if waitlist_limiter:
+                        waitlist_limiter.count(client)
+                    return self._reply(200, out)
                 if self.path == "/faucet" and faucet:
                     client = self.client_address[0]
                     if trust_proxy and self.headers.get("X-Forwarded-For"):
@@ -242,8 +274,12 @@ def cli() -> None:
     if env.get("BRIDGE_ENABLED") == "1":
         bridge = Bridge(env.get("BRIDGE_STATE_FILE") or ("/data/bridge.json" if os.path.isdir("/data") else "bridge.json"),
                         submit=lambda m, a: relayer.bridge_mint(m, a)["hash"])
+    # Step 17: the launch list (WAITLIST_FILE on the persistent volume; export needs WAITLIST_ADMIN_TOKEN, >= 16 chars).
+    waitlist = Waitlist(env.get("WAITLIST_FILE") or ("/data/waitlist.jsonl" if os.path.isdir("/data") else "waitlist.jsonl"))
     handler = make_handler(relayer, factory, limiter, env.get("RELAYER_TRUST_PROXY") == "1", env.get("RELAYER_CORS_ORIGIN") or None, faucet,
-                           recovery=recovery, recovery_registry=recovery_registry, bridge=bridge)
+                           recovery=recovery, recovery_registry=recovery_registry, bridge=bridge,
+                           waitlist=waitlist, waitlist_token=env.get("WAITLIST_ADMIN_TOKEN") or None,
+                           waitlist_limiter=RateLimiter(int(env.get("WAITLIST_PER_IP_PER_DAY", "5")), int(env.get("WAITLIST_PER_DAY", "1000"))))
     ThreadingHTTPServer((host, port), handler).serve_forever()
 
 

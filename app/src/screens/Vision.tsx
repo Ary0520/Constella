@@ -8,6 +8,7 @@ import { useSession } from "../session";
 import { useAsync } from "../ui/hooks";
 import { Badge } from "../ui/kit";
 import { Beads, Skel, Status } from "../ui/v2";
+import { breakableId, sleeveLabel } from "../core/labels";
 import { Page } from "../ui/Shell";
 import { userAddress } from "./Portfolio";
 
@@ -32,8 +33,8 @@ export function Assets() {
         <table className="c-table">
           <thead><tr><th>Asset</th><th className="hide-sm">Issuer</th><th>Type</th><th className="r">Redeemable</th></tr></thead>
           <tbody>{(q.data ?? []).filter((a) => a.is_active).map((a) => (
-            <tr key={a.asset_id}><td>{a.display_name}<span className="addr" style={{ display: "block" }}>{a.asset_id}</span></td>
-              <td className="hide-sm">{a.issuer}</td><td>{a.sleeve_type} · {a.currency}</td><td className="r">{TIER[a.liquidity_tier] ?? "—"}</td></tr>
+            <tr key={a.asset_id}><td>{a.display_name}<span className="addr" style={{ display: "block", wordBreak: "normal" }}>{breakableId(a.asset_id)}</span></td>
+              <td className="hide-sm">{a.issuer}</td><td>{sleeveLabel(a.sleeve_type, a.currency)}</td><td className="r">{TIER[a.liquidity_tier] ?? "—"}</td></tr>
           ))}</tbody>
         </table>
       </section>

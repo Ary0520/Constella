@@ -45,7 +45,7 @@ async function launch() {
 async function signedIn(page) {
   const { privateKey, pub } = newKey();
   const account = createAccount(pub);
-  await page.goto(APP); await page.waitForSelector('[data-way="signin"]');
+  await page.goto(new URL("/app", APP).href); await page.waitForSelector('[data-way="signin"]');
   await virtualPasskey(page, privateKey);
   await page.click('[data-way="signin"]');
   await page.waitForSelector(".c-top", { timeout: 120000 });
