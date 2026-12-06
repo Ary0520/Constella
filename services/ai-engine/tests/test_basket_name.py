@@ -13,6 +13,7 @@ from src.signer import basket_name_for
     ("Put my idle USDC to work in US Treasuries and a little lending", "cYIELD"),
     ("A reserve I may need any time, in dollars, at least 50% instant cash; lend a little.", "cRESERVE"),
     ("Emergency fund, mostly cash", "cRESERVE"),
+    ("A safe reserve I can reach any time", "cRESERVE"),  # "safe" alone is not runway
     ("something vague", "cBASKET"),
     ("", "cBASKET"),
 ])

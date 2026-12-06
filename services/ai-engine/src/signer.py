@@ -49,11 +49,26 @@ def validate_owner(address: str) -> str:
     return address
 
 
+# Basket names come from the person's own words (found 6 Dec 2026: every basket was called cRUNWAY, which read
+# wrong for savers and yield-seekers). First match wins; "runway" only when they say runway or payroll.
+_NAMES = [
+    ("cRUNWAY", ("runway", "payroll", "burn")),
+    ("cSAVINGS", ("saving", "not touch", "won't touch", "for years", "long term", "long-term")),
+    ("cYIELD", ("earn", "yield", "treasur", "t-bill", "to work", "interest")),
+    ("cRESERVE", ("reserve", "any time", "anytime", "emergency", "rainy")),
+]
+
+
+def basket_name_for(text: str) -> str:
+    t = (text or "").lower()
+    return next((name for name, words in _NAMES if any(w in t for w in words)), "cBASKET")
+
+
 def assemble_canonical_policy(
     policy_draft: PolicyDraft,
     opt_result: OptimizationResult,
     candidates: List[AssetCandidate],
-    basket_name: str = "cRUNWAY",
+    basket_name: str = "cBASKET",
     *,
     owner: str,
     multisig_signers: Optional[List[str]] = None,
