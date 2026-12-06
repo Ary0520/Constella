@@ -12,7 +12,8 @@ KEEPER_VAULTS (comma-separated), KEEPER_FACTORIES (comma-separated vault
 factories whose index - vault_count / vault_at - lists users' own vaults;
 step 3), KEEPER_INTERVAL_SECONDS (300), KEEPER_ONCE,
 KEEPER_DRY_RUN, KEEPER_STATE_FILE, KEEPER_DEADLINE_SECONDS (300),
-KEEPER_TTL_MIN_DAYS (20), KEEPER_TTL_EXTEND_DAYS (30).
+KEEPER_TTL_MIN_DAYS (20), KEEPER_TTL_EXTEND_DAYS (30), KEEPER_SHARED_CONTRACTS and
+KEEPER_SHARED_WASM (shared passkey entries renewed with the baskets).
 
 Storage rent (A1): contracts renew what a transaction touches; the keeper
 renews whatever is idle - the vault / policy / oracle / registry instances
@@ -150,23 +151,39 @@ def rent_keys(chain: Chain, vault: str, state: Dict):
     return keys
 
 
-def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days: int, dry_run: bool) -> Dict:
+def shared_from_env(env) -> tuple:
+    """KEEPER_SHARED_CONTRACTS (contract ids) and KEEPER_SHARED_WASM (hex wasm hashes): ledger entries every
+    passkey transaction touches but no vault references (WebAuthn verifier, smart-account code, ...)."""
+    contracts = [c.strip() for c in env.get("KEEPER_SHARED_CONTRACTS", "").split(",") if c.strip()]
+    wasm = [bytes.fromhex(h.strip()) for h in env.get("KEEPER_SHARED_WASM", "").split(",") if h.strip()]
+    return contracts, wasm
+
+
+def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days: int, dry_run: bool,
+                  shared_contracts=(), shared_wasm=()) -> Dict:
     # Vaults share entries (tokens, registry, code): the RPC rejects a request
     # naming a key twice, so every key appears once (found live 1 Dec 2026).
     uniq: Dict[str, xdr.LedgerKey] = {}
     for v in vaults:
         for k in rent_keys(chain, v, state):
             uniq.setdefault(k.to_xdr(), k)
+    # Shared passkey entries (found live 4 Dec 2026): renewed in the same pass.
+    shared = {instance_key(c).to_xdr() for c in shared_contracts}
+    for c in shared_contracts:
+        uniq.setdefault(instance_key(c).to_xdr(), instance_key(c))
     keys = list(uniq.values())
     found = chain.live_until(keys)
     codes = {chain.wasm_hash(x) for k, (_, x) in found.items()
              if xdr.LedgerKey.from_xdr(k).contract_data.key.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE}
-    code_keys = [code_key(h) for h in codes]
+    codes |= set(shared_wasm)
+    shared |= {code_key(h).to_xdr() for h in shared_wasm}
+    code_keys = list({ck.to_xdr(): ck for ck in (code_key(h) for h in codes)}.values())
     found.update(chain.live_until(code_keys))
     latest = chain.latest_ledger()
     due = [xdr.LedgerKey.from_xdr(k) for k, (until, _) in found.items() if until - latest < min_days * DAY_LEDGERS]
     missing = len({k.to_xdr() for k in keys}) - len([k for k in found if k not in {c.to_xdr() for c in code_keys}])
-    result = {"action": "rent", "checked": len(found), "due": len(due), "absent": missing}
+    result = {"action": "rent", "checked": len(found), "due": len(due), "absent": missing,
+              "shared": len([k for k in found if k in shared])}
     if due and not dry_run:
         result.update(chain.extend(due, extend_days * DAY_LEDGERS))
     return result
@@ -217,7 +234,7 @@ def discover_vaults(read: Callable[..., Any], static: List[str], factories: List
 
 
 def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
-         ttl_min_days: int = 20, ttl_extend_days: int = 30) -> None:
+         ttl_min_days: int = 20, ttl_extend_days: int = 30, shared=((), ())) -> None:
     for v in vaults:
         try:
             log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s))
@@ -229,7 +246,7 @@ def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
         except Exception as e:
             log(vault=v, action="claims-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
     try:
-        log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run))
+        log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run, *shared))
     except Exception as e:
         log(action="rent-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
 
@@ -260,7 +277,7 @@ def cli() -> None:
     while True:
         state = load_state(state_file)
         tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", "20")),
-             int(env.get("KEEPER_TTL_EXTEND_DAYS", "30")))
+             int(env.get("KEEPER_TTL_EXTEND_DAYS", "30")), shared_from_env(env))
         save_state(state_file, state)
         if env.get("KEEPER_ONCE") == "1":
             return
