@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import { AbsoluteFill, Img, continueRender, delayRender, staticFile } from "remotion";
 import { MONO, SANS, fontsReady } from "../fonts";
-import { Mark } from "../v2/ui";
 
 export const P = { paper: "#F6F5F1", ink: "#111014", grey: "#A3A0AA", iris: "#5B4BDB", line: "rgba(17,16,20,.08)" };
 
@@ -118,3 +117,12 @@ export const Frames: React.FC<{ shot: "A" | "B" | "C" }> = ({ shot }) => {
   if (!ok) return null;
   return shot === "A" ? <ShotA /> : shot === "B" ? <ShotB /> : <ShotC />;
 };
+
+// The Constella mark
+export const Mark: React.FC<{ size: number; color?: string }> = ({ size, color = P.ink }) => (
+  <svg width={size} height={size} viewBox="0 0 94 94" fill={color}>
+    <path d="M11.75 11.75H57.2812V20.5625H66.0938V27.9062H27.9062V52.875H19.0938V61.6875H11.75V11.75Z" />
+    <path d="M61.6875 11.75H82.25V57.2812H73.4375V66.0938H66.0938V32.3125H70.5V16.1562H61.6875V11.75Z" />
+    <path d="M82.25 61.6875V82.25H11.75V66.0938H23.5V57.2812H27.9062V66.0938H61.6875V70.5H77.8438V61.6875H82.25Z" />
+  </svg>
+);

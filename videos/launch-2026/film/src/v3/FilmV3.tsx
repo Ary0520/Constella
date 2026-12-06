@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { AbsoluteFill, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
 import TRACK from "./deskTrack.json";
 import { MONO, SANS, fontsReady } from "../fonts";
-import { Mark } from "../v2/ui";
-import { P, Rosette } from "./Frames";
+import { Mark, P, Rosette } from "./Frames";
 
 export const HAS_DESK = true; // owner's Flow plate: public/plates/desk.mp4, screen tracked by scripts/track_screen.py
 const DESK_END = 150; // the screen fills the frame and becomes the paper here
