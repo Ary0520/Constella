@@ -103,9 +103,9 @@ const Desk: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const Ask: React.FC<{ f: number }> = ({ f }) => {
-  const typeAt = 182, sendAt = 384;
+  const typeAt = 182, sendAt = 390; // on the beat (120 bpm = 30 frames)
   const t = typed(f, typeAt);
-  const [cx, cy] = f < 340 ? arc(f, 160, 200, [1500, 900], [1290, 620]) : arc(f, 344, sendAt, [1290, 620], [1438, 548]);
+  const [cx, cy] = f < 340 ? arc(f, 160, 200, [1500, 900], [1290, 620]) : arc(f, 350, sendAt, [1290, 620], [1438, 548]);
   const lift = r(f, 392, 432, io);
   return (
     <>
@@ -118,7 +118,7 @@ const Ask: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const RULES = ["≥ 25% ready any day", "≤ 25% per asset", "≤ 30% per company", "Rebalance at 2 points", "Fair prices, within 0.5%"];
-const RULE_AT = [470, 486, 502, 518, 534];
+const RULE_AT = [465, 480, 495, 510, 525]; // eighth notes
 const Works: React.FC<{ f: number }> = ({ f }) => {
   const reading = f < 452;
   return (
@@ -155,8 +155,8 @@ const Wipe: React.FC<{ f: number }> = ({ f }) => {
 
 type W = [string, ("ink" | "grey" | "accent")?][];
 const SLEEVES: { end: W; at: number; logo: string; name: string; sub: string; pct: string; pill: string }[] = [
-  { end: [["stays"], ["a"], ["quarter"], ["ready.", "accent"]], at: 700, logo: "logos/usdc.svg", name: "US dollar cash (USDC)", sub: "Ready any day", pct: "60.0%", pill: "Instant" },
-  { end: [["earns"], ["in"], ["US", "accent"], ["Treasuries.", "accent"]], at: 830, logo: "logos/ustry.png", name: "US Treasuries (USTRY)", sub: "Etherfuse · priced from the bond's own value", pct: "25.0%", pill: "✓ Within its rules" },
+  { end: [["stays"], ["a"], ["quarter"], ["ready.", "accent"]], at: 720, logo: "logos/usdc.svg", name: "US dollar cash (USDC)", sub: "Ready any day", pct: "60.0%", pill: "Instant" },
+  { end: [["earns"], ["in"], ["US", "accent"], ["Treasuries.", "accent"]], at: 840, logo: "logos/ustry.png", name: "US Treasuries (USTRY)", sub: "Etherfuse · priced from the bond's own value", pct: "25.0%", pill: "✓ Within its rules" },
   { end: [["lends"], ["a"], ["little"], ["on"], ["Blend.", "accent"]], at: 960, logo: "logos/blend.svg", name: "USDC lending on Blend", sub: "Lent out, back within a day", pct: "15.0%", pill: "✓ Within its rules" },
 ];
 const Running: React.FC<{ f: number }> = ({ f }) => {
@@ -192,20 +192,20 @@ const Running: React.FC<{ f: number }> = ({ f }) => {
 
 const Signed: React.FC<{ f: number }> = ({ f }) => {
   if (f < 1080 || f > 1245) return null;
-  const ok = f >= 1150;
-  const seal = r(f, 1148, 1200, io);
+  const ok = f >= 1140;
+  const seal = r(f, 1138, 1190, io);
   return (
     <>
-      <Rosette r={330} x={960} y={500} opacity={0.35 * seal} draw={seal} k={40} lobes={13} rot={(f - 1148) * 0.05} />
+      <Rosette r={330} x={960} y={500} opacity={0.35 * seal} draw={seal} k={40} lobes={13} rot={(f - 1138) * 0.05} />
       <At x={0} y={-40} style={{ ...focus(f, 1092, 1226), ...comp, padding: "22px 30px", display: "flex", alignItems: "center", gap: 18, minWidth: 520 }}>
-        {ok ? <span style={{ width: 52, height: 52, borderRadius: 99, background: "#1E7A4A", color: "#fff", display: "grid", placeItems: "center", fontSize: 26, transform: `scale(${0.7 + 0.3 * r(f, 1150, 1166)})` }}>✓</span>
+        {ok ? <span style={{ width: 52, height: 52, borderRadius: 99, background: "#1E7A4A", color: "#fff", display: "grid", placeItems: "center", fontSize: 26, transform: `scale(${0.7 + 0.3 * r(f, 1140, 1156)})` }}>✓</span>
           : <svg width={52} height={52} viewBox="0 0 24 24" fill="none" stroke={P.iris} strokeWidth={1.4} strokeLinecap="round"><path d="M12 11c0 3.5-1 6.5-2.6 9M8.3 7.7A5 5 0 0 1 17 11c0 1.6-.1 3.1-.4 4.5M7 11a5 5 0 0 1 .3-1.7M5 15.5c.6-1.4 1-2.9 1-4.5a6 6 0 0 1 1.6-4.1M19 15c.4-1.3.5-2.6.5-4a7.5 7.5 0 0 0-12-6M12 11c0 2.3-.4 4.4-1.2 6.4M14.6 13c-.2 2.6-.8 5-1.8 7" /></svg>}
         <div>
           <div style={{ ...sans(26, 500), letterSpacing: "-0.015em" }}>{ok ? "Signed. Your rules are engraved." : "Confirm with your passkey"}</div>
           <div style={{ fontFamily: SANS, fontSize: 16, color: "#77737F", marginTop: 4 }}>{ok ? "Sealed on Stellar" : "Face ID, Touch ID or Windows Hello · no seed phrase"}</div>
         </div>
       </At>
-      <At x={0} y={190}><Line f={f} at={1166} out={1228} words={[["Signed"], ["once."], ["Enforced", "accent"], ["by", "accent"], ["code.", "accent"]]} size={72} /></At>
+      <At x={0} y={190}><Line f={f} at={1156} out={1228} words={[["Signed"], ["once."], ["Enforced", "accent"], ["by", "accent"], ["code.", "accent"]]} size={72} /></At>
     </>
   );
 };
