@@ -43,6 +43,9 @@ env = {
     "KEEPER_SECRET": k["keeper"], "KEEPER_VAULTS": ",".join(vaults), "KEEPER_FACTORIES": ",".join([ct["vault_factory"]] + [v for k, v in sorted(ct.items()) if k.startswith("vault_factory_v")]),
     "KEEPER_INTERVAL_SECONDS": "120",
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
+    # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
+    "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry") if x in ct),
+    "KEEPER_SHARED_WASM": c["wasm_hashes"]["smart_account"],
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
     # Step 17: launch list (export needs this token; the list lives on the /data volume)
