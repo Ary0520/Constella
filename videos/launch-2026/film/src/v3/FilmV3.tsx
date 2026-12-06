@@ -1,12 +1,15 @@
 // v3: paper + ink launch film. Type carries the story; real UI in pieces; banknote engraving as the signature device.
 import { useEffect, useState } from "react";
-import { AbsoluteFill, Easing, Img, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, Img, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, staticFile, useCurrentFrame } from "remotion";
+import TRACK from "./deskTrack.json";
 import { MONO, SANS, fontsReady } from "../fonts";
 import { Mark } from "../v2/ui";
 import { P, Rosette } from "./Frames";
 
-export const HAS_DESK = false; // flips to true when public/plates/desk.png lands (screen corners measured then)
-export const DESK_SCREEN = { x: 0.2995, y: 0.36, w: 0.4385, h: 0.42 }; // fraction of the plate; placeholder until measured
+export const HAS_DESK = true; // owner's Flow plate: public/plates/desk.mp4, screen tracked by scripts/track_screen.py
+const DESK_END = 165; // the screen fills the frame and becomes the paper here
+const DESK_RATE = 2; // the plate plays at 2x: a brisk push
+const deskRect = (f: number) => { const i = Math.min(TRACK.frames.length - 1, Math.floor((f / 60) * DESK_RATE * TRACK.fps)); return TRACK.frames[i]; };
 
 const ex = Easing.bezier(0.16, 1, 0.3, 1); // expo-ish ease-out: refined, no bounce
 const io = Easing.bezier(0.65, 0, 0.35, 1);
@@ -85,17 +88,20 @@ const Input: React.FC<{ f: number; text: string; caret: boolean; sendAt?: number
 
 // ---------------- shots ----------------
 const Desk: React.FC<{ f: number }> = ({ f }) => {
-  // the screen rect grows to fill the frame: plate scales around the screen centre
-  const p = r(f, 0, 150, Easing.bezier(0.5, 0, 0.2, 1));
-  const sc = DESK_SCREEN;
-  const k = 1 + p * (1 / sc.w - 1);
-  const cx = (sc.x + sc.w / 2) * 1920, cy = (sc.y + sc.h / 2) * 1080;
+  const [x, y, w, h] = deskRect(f);
+  const cx = x + w / 2, cy = y + h / 2;
+  const e = r(f, 92, DESK_END, Easing.bezier(0.55, 0, 0.25, 1));
+  const S = 1.3 + e * (1920 / w - 1.3); // start slightly in (keeps the corner sparkle out of frame), end with the screen filling the width
+  const dx = cx + (960 - cx) * e, dy = cy + (540 - cy) * e;
+  const inner = 1920 / (w / h); // the screen's own canvas: 1920 wide at the screen's aspect
   return (
     <AbsoluteFill style={{ background: P.paper, overflow: "hidden" }}>
-      <div style={{ position: "absolute", inset: 0, transformOrigin: `${cx}px ${cy}px`, transform: `translate(${(960 - cx) * p}px, ${(540 - cy) * p}px) scale(${k})` }}>
-        <Img src={staticFile("plates/desk.png")} style={{ width: 1920, height: 1080, objectFit: "cover" }} />
-        <div style={{ position: "absolute", left: sc.x * 1920, top: sc.y * 1080, width: sc.w * 1920, height: sc.h * 1080, background: P.paper, overflow: "hidden" }}>
-          <div style={{ position: "absolute", left: "50%", top: "50%", transform: `translate(-50%, -50%) scale(${sc.w})` }}><Input f={f} text="" caret /></div>
+      <div style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080, transformOrigin: "0 0", transform: `translate(${dx - cx * S}px, ${dy - cy * S}px) scale(${S})` }}>
+        <OffthreadVideo src={staticFile("plates/desk.mp4")} playbackRate={DESK_RATE} muted style={{ width: 1920, height: 1080 }} />
+        <div style={{ position: "absolute", left: x, top: y, width: w, height: h, background: P.paper, overflow: "hidden", borderRadius: 3 }}>
+          <div style={{ position: "absolute", left: 0, top: 0, width: 1920, height: inner, transformOrigin: "0 0", transform: `scale(${w / 1920})` }}>
+            <div style={{ position: "absolute", left: 960, top: inner / 2, transform: "translate(-50%, -50%)" }}><Input f={f} text="" caret /></div>
+          </div>
         </div>
       </div>
     </AbsoluteFill>
@@ -268,7 +274,7 @@ export const FilmV3: React.FC = () => {
   const push = 1 + f * 0.000025; // nothing is ever fully still
   return (
     <AbsoluteFill style={{ background: P.paper }}>
-      {HAS_DESK && f < 152 ? <Desk f={f} /> : (
+      {HAS_DESK && f < DESK_END ? <Desk f={f} /> : (
         <AbsoluteFill style={{ transform: `scale(${push})` }}>
           {f < 440 && <Ask f={f} />}
           {f >= 410 && f < 650 && <Works f={f} />}
