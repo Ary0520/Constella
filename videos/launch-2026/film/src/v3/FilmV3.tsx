@@ -91,15 +91,15 @@ const Desk: React.FC<{ f: number }> = ({ f }) => {
   const [x, y, w, h] = deskRect(f);
   const cx = x + w / 2, cy = y + h / 2;
   const e = r(f, 92, DESK_END, Easing.bezier(0.55, 0, 0.25, 1));
-  const S = 1.3 + e * (1920 / w - 1.3); // start slightly in (keeps the corner sparkle out of frame), end with the screen filling the width
+  const S = 1.3 + e * ((1920 / w) * 1.05 - 1.3); // start slightly in (keeps the corner sparkle out of frame), end with the screen filling the width
   const dx = cx + (960 - cx) * e, dy = cy + (540 - cy) * e;
-  const inner = 1920 / (w / h); // the screen's own canvas: 1920 wide at the screen's aspect
+  const inner = 1920 / (w / h); // content stays at frame scale after the 5% overscan below // the screen's own canvas: 1920 wide at the screen's aspect
   return (
     <AbsoluteFill style={{ background: P.paper, overflow: "hidden" }}>
       <div style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080, transformOrigin: "0 0", transform: `translate(${dx - cx * S}px, ${dy - cy * S}px) scale(${S})` }}>
         <OffthreadVideo src={staticFile("plates/desk.mp4")} playbackRate={DESK_RATE} muted style={{ width: 1920, height: 1080 }} />
         <div style={{ position: "absolute", left: x, top: y, width: w, height: h, background: P.paper, overflow: "hidden", borderRadius: 3 }}>
-          <div style={{ position: "absolute", left: 0, top: 0, width: 1920, height: inner, transformOrigin: "0 0", transform: `scale(${w / 1920})` }}>
+          <div style={{ position: "absolute", left: 0, top: 0, width: 1920, height: inner, transformOrigin: "0 0", transform: `scale(${w / 1920 / (1 + 0.05 * e)})` }}>
             <div style={{ position: "absolute", left: 960, top: inner / 2, transform: "translate(-50%, -50%)" }}><Input f={f} text="" caret /></div>
           </div>
         </div>
@@ -202,7 +202,7 @@ const Signed: React.FC<{ f: number }> = ({ f }) => {
   const seal = r(f, 1138, 1190, io);
   return (
     <>
-      <Rosette r={330} x={960} y={500} opacity={0.35 * seal} draw={seal} k={40} lobes={13} rot={(f - 1138) * 0.05} />
+      <Rosette r={330} x={960} y={500} opacity={0.35 * seal * (1 - r(f, 1222, 1236, io))} draw={seal} k={40} lobes={13} rot={(f - 1138) * 0.05} />
       <At x={0} y={-40} style={{ ...focus(f, 1092, 1226), ...comp, padding: "22px 30px", display: "flex", alignItems: "center", gap: 18, minWidth: 520 }}>
         {ok ? <span style={{ width: 52, height: 52, borderRadius: 99, background: "#1E7A4A", color: "#fff", display: "grid", placeItems: "center", fontSize: 26, transform: `scale(${0.7 + 0.3 * r(f, 1140, 1156)})` }}>✓</span>
           : <svg width={52} height={52} viewBox="0 0 24 24" fill="none" stroke={P.iris} strokeWidth={1.4} strokeLinecap="round"><path d="M12 11c0 3.5-1 6.5-2.6 9M8.3 7.7A5 5 0 0 1 17 11c0 1.6-.1 3.1-.4 4.5M7 11a5 5 0 0 1 .3-1.7M5 15.5c.6-1.4 1-2.9 1-4.5a6 6 0 0 1 1.6-4.1M19 15c.4-1.3.5-2.6.5-4a7.5 7.5 0 0 0-12-6M12 11c0 2.3-.4 4.4-1.2 6.4M14.6 13c-.2 2.6-.8 5-1.8 7" /></svg>}
