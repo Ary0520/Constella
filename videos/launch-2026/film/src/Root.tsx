@@ -6,7 +6,7 @@ import { FilmV3 } from "./v3/FilmV3";
 import { FPS } from "./theme";
 export const Root: React.FC = () => (
   <>
-    <Composition id="FilmV3" component={FilmV3} durationInFrames={1800} fps={FPS} width={1920} height={1080} />
+    <Composition id="FilmV3" component={FilmV3} durationInFrames={1440} fps={FPS} width={1920} height={1080} />
     {(["A", "B", "C"] as const).map((k) => <Composition key={k} id={`V3${k}`} component={Frames} defaultProps={{ shot: k }} durationInFrames={1} fps={FPS} width={1920} height={1080} />)}
     <Composition id="FilmV2" component={FilmV2} durationInFrames={1800} fps={FPS} width={1920} height={1080} />
     <Composition id="Film" component={Film} durationInFrames={1800} fps={FPS} width={1920} height={1080} />

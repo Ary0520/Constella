@@ -8,7 +8,7 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, fftconvolve, sosfilt
 
-SR, FPS, DUR = 48000, 60, 30.0
+SR, FPS, DUR = 48000, 60, 24.0
 BEAT = 0.5
 rng = np.random.default_rng(11)
 
@@ -105,7 +105,7 @@ M = buf()
 prog = [[50, 57, 64, 66, 69], [47, 54, 61, 62, 66], [43, 50, 57, 59, 66], [45, 52, 57, 59, 64]]
 mel = [74, 73, 69, 71, 74, 76, 73, 69]
 bars = int(DUR / (BEAT * 4))  # 15 bars of 4 beats
-HIT_BEAT = 51  # f 1530 = 25.5 s ("rules." lands)
+HIT_BEAT = 38  # f 1140 = 19.0 s ("rules." lands)
 for bar in range(bars):
     t0 = bar * 4 * BEAT
     if t0 >= HIT_BEAT * BEAT:
@@ -118,7 +118,7 @@ for bar in range(bars):
         if beat_i >= HIT_BEAT:
             break
         # felt piano: sparse at first, eighths after the send (beat 13)
-        if beat_i < 13:
+        if beat_i < 9:
             if b in (0, 2):
                 add(M, felt(ch[2 + (b // 2)] + 12), tb, 0.16, pan=-0.2)
         else:
@@ -126,10 +126,10 @@ for bar in range(bars):
                 m = mel[(beat_i * 2 + e) % 8] - (12 if e else 0)
                 add(M, felt(m, 1.4), tb + e * BEAT / 2, 0.11 if e == 0 else 0.07, pan=math.sin(beat_i) * 0.4)
         # pulse from the rules (beat 15) to the hit, soft
-        if 15 <= beat_i:
+        if 9 <= beat_i:
             add(M, kick(0.32), tb)
             add(M, shaker(), tb + BEAT / 2, 0.05, pan=0.3)
-            if beat_i >= 23:
+            if beat_i >= 16:
                 add(M, shaker(), tb + BEAT / 4 * 3, 0.03, pan=-0.3)
 # a breath before the hit: 1 beat of only pad (the music drops out under "keeps to")
 # the hit: a resolved, open D chord, piano octaves, held to the end
@@ -144,9 +144,20 @@ S = buf()
 f2t = lambda f: f / FPS  # noqa: E731
 
 
-def key():
-    t = tt(0.04)
-    return bp(rng.standard_normal(len(t)), 2000, 8000) * np.exp(-t / 0.005) * 0.6 + lp(rng.standard_normal(len(t)), 700) * np.exp(-t / 0.015)
+def key(space=False, var=1.0):
+    """A modern laptop key: sharp down-click, a short resonant body, a soft 'thock'; space is deeper."""
+    t = tt(0.06)
+    n = rng.standard_normal(len(t))
+    click = bp(n, 2500 * var, 7000 * var) * np.exp(-t / 0.0018)
+    body = (np.sin(2 * math.pi * 1900 * var * t) * 0.5 + np.sin(2 * math.pi * 3300 * var * t) * 0.3) * np.exp(-t / 0.005)
+    thock = np.sin(2 * math.pi * (140 if space else 230) * var * t) * np.exp(-t / (0.03 if space else 0.016))
+    rattle = bp(n, 800, 2500) * np.exp(-t / 0.012) * (0.25 if space else 0.0)
+    return click * 0.55 + body * 0.25 + thock * (0.9 if space else 0.55) + rattle
+
+
+def key_up(var=1.0):
+    t = tt(0.03)
+    return bp(rng.standard_normal(len(t)), 3500 * var, 9000) * np.exp(-t / 0.0015) * 0.35
 
 
 def click():
@@ -175,34 +186,37 @@ def scratch(sec):  # engraving: a fine stylus on metal
     return s * np.sin(np.linspace(0, math.pi, len(t)))
 
 
-# typing (same schedule as the picture)
+# typing (same schedule as the picture: typeAt 158, faster hands)
 PROMPT = "Keep a quarter ready. Let the rest earn."
-t, start = 182.0, 182.0
+t = 158.0
 for i, ch in enumerate(PROMPT):
-    add(S, key(), f2t(t), 0.13 * (0.7 + 0.6 * rng.random()), pan=-0.1 + 0.2 * rng.random())
+    var = 0.92 + 0.16 * rng.random()
+    pan = -0.35 + 0.7 * (i % 12) / 11  # hands move across the keyboard
+    add(S, key(ch == " ", var), f2t(t), 0.20 * (0.75 + 0.5 * rng.random()), pan=pan)
+    add(S, key_up(var), f2t(t) + 0.07 + 0.03 * rng.random(), 0.12, pan=pan)
     j = abs(math.fmod(math.sin(i * 12.9898) * 43758.5453, 1))
-    t += 2.4 + j * 1.8 + (9 if ch == "." else 0) + (0.8 if ch == " " else 0)
-add(S, click(), f2t(390), 0.35)  # send
-add(S, whoosh(0.6), f2t(392), 0.08)  # input lifts
-for i, f in enumerate((465, 480, 495, 510, 525)):  # rule ticks, rising
+    t += 1.5 + j * 1.1 + (6 if ch == "." else 0) + (0.5 if ch == " " else 0)
+add(S, click(), f2t(270), 0.4)  # send (the cursor's press)
+add(S, whoosh(0.5), f2t(274), 0.08)  # the input lifts away
+for i, f in enumerate((315, 330, 345, 360, 375)):  # rule ticks, rising
     add(S, bell(1760 * 2 ** (i * 2 / 12), 0.7, 0.12), f2t(f), 0.07, pan=-0.4 + i * 0.2)
-add(S, bell(880, 1.6, 0.6), f2t(560), 0.06)  # "Your words become rules."
-add(S, scratch(1.4), f2t(618), 0.05)  # the engraving wipe
-add(S, whoosh(0.9, up=False), f2t(650), 0.07)
-for f in (720, 840, 960):  # sentence endings swap; row pops in; pill
-    add(S, whoosh(0.35), f2t(f - 6), 0.05)
+add(S, bell(880, 1.6, 0.6), f2t(384), 0.06)  # "Your words become rules."
+add(S, scratch(1.0), f2t(426), 0.05)  # the engraving wipe
+add(S, whoosh(0.7, up=False), f2t(450), 0.07)
+for f in (480, 570, 660):  # sentence endings swap; row pops in; pill
+    add(S, whoosh(0.3), f2t(f - 6), 0.05)
     add(S, click(), f2t(f + 16), 0.12, pan=0.2)
     add(S, tick(), f2t(f + 36), 0.05, pan=0.3)
-add(S, click(), f2t(1092), 0.15)  # passkey sheet
+add(S, click(), f2t(752), 0.15)  # passkey sheet
 t = tt(1.6)
 stamp = np.sin(2 * math.pi * (70 + 60 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.18)
-add(S, stamp * 0.6 + bell(1174.66, 1.6, 0.5) * 0.15, f2t(1140), 0.8)  # signed: the seal stamps
-add(S, scratch(0.9), f2t(1140), 0.04)
-for k in range(0, 158, 4):  # the proof grid fills: a soft granular patter
-    add(S, bp(rng.standard_normal(int(SR * 0.02)), 2500, 7000) * np.exp(-tt(0.02) / 0.003), f2t(1262 + k), 0.03, pan=-0.5 + k / 158)
-add(S, bell(415, 1.0, 0.3) * 0.6, f2t(1330), 0.06)  # the drift (amber)
-add(S, bell(587.33, 1.2, 0.35), f2t(1380), 0.08)  # rebalanced: settle
-add(S, bell(880, 1.4, 0.45), f2t(1390), 0.08)
-add(S, scratch(1.4), f2t(1612), 0.035)  # end rosette draws
+add(S, stamp * 0.6 + bell(1174.66, 1.6, 0.5) * 0.15, f2t(810), 0.8)  # signed: the seal stamps
+add(S, scratch(0.8), f2t(810), 0.04)
+for k in range(0, 108, 3):  # the proof grid fills: a soft granular patter
+    add(S, bp(rng.standard_normal(int(SR * 0.02)), 2500, 7000) * np.exp(-tt(0.02) / 0.003), f2t(916 + k), 0.03, pan=-0.5 + k / 108)
+add(S, bell(415, 1.0, 0.3) * 0.6, f2t(960), 0.06)  # the drift (amber)
+add(S, bell(587.33, 1.2, 0.35), f2t(1000), 0.08)  # rebalanced: settle
+add(S, bell(880, 1.4, 0.45), f2t(1010), 0.08)
+add(S, scratch(1.2), f2t(1212), 0.035)  # end rosette draws
 write(hall(S, 0.18, 0.6), "out/sfx_v3.wav")
 print("music_v3.wav + sfx_v3.wav written")

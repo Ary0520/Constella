@@ -7,7 +7,7 @@ import { Mark } from "../v2/ui";
 import { P, Rosette } from "./Frames";
 
 export const HAS_DESK = true; // owner's Flow plate: public/plates/desk.mp4, screen tracked by scripts/track_screen.py
-const DESK_END = 165; // the screen fills the frame and becomes the paper here
+const DESK_END = 150; // the screen fills the frame and becomes the paper here
 const DESK_RATE = 2; // the plate plays at 2x: a brisk push
 const deskRect = (f: number) => { const i = Math.min(TRACK.frames.length - 1, Math.floor((f / 60) * DESK_RATE * TRACK.fps)); return TRACK.frames[i]; };
 
@@ -72,7 +72,7 @@ function typed(f: number, start: number) {
     if (f < t) break;
     n = i + 1;
     const j = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
-    t += 2.4 + j * 1.8 + (PROMPT[i] === "." ? 9 : 0) + (PROMPT[i] === " " ? 0.8 : 0);
+    t += 1.5 + j * 1.1 + (PROMPT[i] === "." ? 6 : 0) + (PROMPT[i] === " " ? 0.5 : 0);
   }
   return PROMPT.slice(0, n);
 }
@@ -109,33 +109,33 @@ const Desk: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const Ask: React.FC<{ f: number }> = ({ f }) => {
-  const typeAt = 182, sendAt = 390; // on the beat (120 bpm = 30 frames)
+  const typeAt = 158, sendAt = 270; // on the beat (120 bpm = 30 frames)
   const t = typed(f, typeAt);
-  const [cx, cy] = f < 340 ? arc(f, 160, 200, [1500, 900], [1290, 620]) : arc(f, 350, sendAt, [1290, 620], [1438, 548]);
-  const lift = r(f, 392, 432, io);
+  const [cx, cy] = f < 236 ? arc(f, 150, 180, [1500, 900], [1290, 620]) : arc(f, 236, sendAt - 5, [1290, 620], [1394, 538]);
+  const lift = r(f, 274, 306, io);
   return (
     <>
-      <At x={0} y={-lift * 300} style={{ transform: `scale(${1 - lift * 0.18})`, opacity: 1 - r(f, 400, 430, io) }}>
+      <At x={0} y={-lift * 300} style={{ transform: `scale(${1 - lift * 0.18})`, opacity: 1 - r(f, 282, 306, io) }}>
         <Input f={f} text={t} caret={f < sendAt} sendAt={sendAt} />
       </At>
-      {f < 420 && <Cursor x={cx} y={cy} press={pressAt(f, sendAt)} />}
+      {f < 300 && <Cursor x={cx} y={cy} press={pressAt(f, sendAt)} />}
     </>
   );
 };
 
 const RULES = ["≥ 25% ready any day", "≤ 25% per asset", "≤ 30% per company", "Rebalance at 2 points", "Fair prices, within 0.5%"];
-const RULE_AT = [465, 480, 495, 510, 525]; // eighth notes
+const RULE_AT = [315, 330, 345, 360, 375]; // eighth notes
 const Works: React.FC<{ f: number }> = ({ f }) => {
-  const reading = f < 452;
+  const reading = f < 304;
   return (
     <>
-      <At x={-300} y={-150} style={{ ...focus(f, 418, 630), display: "flex", alignItems: "center", gap: 14, ...sans(28, 400), letterSpacing: "-0.01em" }}>
+      <At x={-300} y={-150} style={{ ...focus(f, 284, 432), display: "flex", alignItems: "center", gap: 14, ...sans(28, 400), letterSpacing: "-0.01em" }}>
         <Dots f={f} />{reading ? "Reading your words" : "Checking the registry"}
         {!reading && <span style={{ fontFamily: MONO, fontSize: 15, letterSpacing: "0.07em", color: "#8E8A96", marginLeft: 6 }}>3 OF 9 ASSETS FIT</span>}
       </At>
       <At x={0} y={-50} style={{ width: 980, display: "flex", flexWrap: "wrap", gap: 12 }}>
         {RULES.map((t, i) => {
-          const s = focus(f, RULE_AT[i] - 8, 630, 18);
+          const s = focus(f, RULE_AT[i] - 8, 432, 16);
           return (
             <span key={t} style={{ ...comp, borderRadius: 999, padding: "13px 20px", display: "inline-flex", gap: 10, alignItems: "center", ...sans(22, 400), letterSpacing: "-0.01em", ...s }}>
               <Tick on={r(f, RULE_AT[i], RULE_AT[i] + 10)} />{t}
@@ -143,37 +143,37 @@ const Works: React.FC<{ f: number }> = ({ f }) => {
           );
         })}
       </At>
-      <At x={0} y={190}><Line f={f} at={560} out={628} words={[["Your"], ["words"], ["become"], ["rules.", "accent"]]} size={84} /></At>
+      <At x={0} y={190}><Line f={f} at={384} out={430} words={[["Your"], ["words"], ["become"], ["rules.", "accent"]]} size={84} /></At>
     </>
   );
 };
 
 const Wipe: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 618 || f > 712) return null;
-  const draw = r(f, 618, 662, io), clear = r(f, 666, 706, io);
+  if (f < 426 || f > 500) return null;
+  const draw = r(f, 426, 458, io), clear = r(f, 462, 496, io);
   return (
     <AbsoluteFill style={{ opacity: 1 - clear }}>
-      <AbsoluteFill style={{ background: P.paper, opacity: r(f, 640, 664) * (1 - clear) }} />
-      <Rosette r={1150} x={960} y={540} opacity={0.5} draw={draw} k={36} lobes={12} rot={(f - 618) * 0.08} />
+      <AbsoluteFill style={{ background: P.paper, opacity: r(f, 444, 462) * (1 - clear) }} />
+      <Rosette r={1150} x={960} y={540} opacity={0.5} draw={draw} k={36} lobes={12} rot={(f - 426) * 0.08} />
     </AbsoluteFill>
   );
 };
 
 type W = [string, ("ink" | "grey" | "accent")?][];
 const SLEEVES: { end: W; at: number; logo: string; name: string; sub: string; pct: string; pill: string }[] = [
-  { end: [["stays"], ["a"], ["quarter"], ["ready.", "accent"]], at: 720, logo: "logos/usdc.svg", name: "US dollar cash (USDC)", sub: "Ready any day", pct: "60.0%", pill: "Instant" },
-  { end: [["earns"], ["in"], ["US", "accent"], ["Treasuries.", "accent"]], at: 840, logo: "logos/ustry.png", name: "US Treasuries (USTRY)", sub: "Etherfuse · priced from the bond's own value", pct: "25.0%", pill: "✓ Within its rules" },
-  { end: [["lends"], ["a"], ["little"], ["on"], ["Blend.", "accent"]], at: 960, logo: "logos/blend.svg", name: "USDC lending on Blend", sub: "Lent out, back within a day", pct: "15.0%", pill: "✓ Within its rules" },
+  { end: [["stays"], ["a"], ["quarter"], ["ready.", "accent"]], at: 480, logo: "logos/usdc.svg", name: "US dollar cash (USDC)", sub: "Ready any day", pct: "60.0%", pill: "Instant" },
+  { end: [["earns"], ["in"], ["US", "accent"], ["Treasuries.", "accent"]], at: 570, logo: "logos/ustry.png", name: "US Treasuries (USTRY)", sub: "Etherfuse · priced from the bond's own value", pct: "25.0%", pill: "✓ Within its rules" },
+  { end: [["lends"], ["a"], ["little"], ["on"], ["Blend.", "accent"]], at: 660, logo: "logos/blend.svg", name: "USDC lending on Blend", sub: "Lent out, back within a day", pct: "15.0%", pill: "✓ Within its rules" },
 ];
 const Running: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 690 || f > 1100) return null;
+  if (f < 470 || f > 760) return null;
   return (
     <>
       <div style={{ position: "absolute", right: 960 + 160, top: 540 - 80, transform: "translateY(-50%)" }}>
-        <div style={{ ...focus(f, 692, 1076) }}><span style={{ ...sans(76), color: P.grey, whiteSpace: "nowrap" }}>Your money…</span></div>
+        <div style={{ ...focus(f, 472, 738) }}><span style={{ ...sans(76), color: P.grey, whiteSpace: "nowrap" }}>Your money…</span></div>
       </div>
       {SLEEVES.map((s, i) => {
-        const out = (SLEEVES[i + 1]?.at ?? 1088) - 14;
+        const out = (SLEEVES[i + 1]?.at ?? 752) - 12;
         if (f < s.at - 2 || f > out + 14) return null;
         return (
           <div key={i}>
@@ -197,21 +197,21 @@ const Running: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const Signed: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1080 || f > 1245) return null;
-  const ok = f >= 1140;
-  const seal = r(f, 1138, 1190, io);
+  if (f < 744 || f > 906) return null;
+  const ok = f >= 810;
+  const seal = r(f, 808, 856, io);
   return (
     <>
-      <Rosette r={330} x={960} y={500} opacity={0.35 * seal * (1 - r(f, 1222, 1236, io))} draw={seal} k={40} lobes={13} rot={(f - 1138) * 0.05} />
-      <At x={0} y={-40} style={{ ...focus(f, 1092, 1226), ...comp, padding: "22px 30px", display: "flex", alignItems: "center", gap: 18, minWidth: 520 }}>
-        {ok ? <span style={{ width: 52, height: 52, borderRadius: 99, background: "#1E7A4A", color: "#fff", display: "grid", placeItems: "center", fontSize: 26, transform: `scale(${0.7 + 0.3 * r(f, 1140, 1156)})` }}>✓</span>
+      <Rosette r={330} x={960} y={500} opacity={0.35 * seal * (1 - r(f, 884, 898, io))} draw={seal} k={40} lobes={13} rot={(f - 808) * 0.05} />
+      <At x={0} y={-40} style={{ ...focus(f, 752, 888), ...comp, padding: "22px 30px", display: "flex", alignItems: "center", gap: 18, minWidth: 520 }}>
+        {ok ? <span style={{ width: 52, height: 52, borderRadius: 99, background: "#1E7A4A", color: "#fff", display: "grid", placeItems: "center", fontSize: 26, transform: `scale(${0.7 + 0.3 * r(f, 810, 826)})` }}>✓</span>
           : <svg width={52} height={52} viewBox="0 0 24 24" fill="none" stroke={P.iris} strokeWidth={1.4} strokeLinecap="round"><path d="M12 11c0 3.5-1 6.5-2.6 9M8.3 7.7A5 5 0 0 1 17 11c0 1.6-.1 3.1-.4 4.5M7 11a5 5 0 0 1 .3-1.7M5 15.5c.6-1.4 1-2.9 1-4.5a6 6 0 0 1 1.6-4.1M19 15c.4-1.3.5-2.6.5-4a7.5 7.5 0 0 0-12-6M12 11c0 2.3-.4 4.4-1.2 6.4M14.6 13c-.2 2.6-.8 5-1.8 7" /></svg>}
         <div>
           <div style={{ ...sans(26, 500), letterSpacing: "-0.015em" }}>{ok ? "Signed. Your rules are engraved." : "Confirm with your passkey"}</div>
           <div style={{ fontFamily: SANS, fontSize: 16, color: "#77737F", marginTop: 4 }}>{ok ? "Sealed on Stellar" : "Face ID, Touch ID or Windows Hello · no seed phrase"}</div>
         </div>
       </At>
-      <At x={0} y={190}><Line f={f} at={1156} out={1228} words={[["Signed"], ["once."], ["Enforced", "accent"], ["by", "accent"], ["code.", "accent"]]} size={72} /></At>
+      <At x={0} y={190}><Line f={f} at={822} out={888} words={[["Signed"], ["once."], ["Enforced", "accent"], ["by", "accent"], ["code.", "accent"]]} size={72} /></At>
     </>
   );
 };
@@ -219,14 +219,14 @@ const Signed: React.FC<{ f: number }> = ({ f }) => {
 // Proof: a grid of checks every 5 minutes, one drift, one rebalance
 const COLS = 36, ROWS = 6;
 const Proof: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1228 || f > 1510) return null;
-  const fill = interpolate(f, [1262, 1420], [0, COLS * ROWS], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  if (f < 892 || f > 1120) return null;
+  const fill = interpolate(f, [916, 1024], [0, COLS * ROWS], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const drift = COLS * 3 + 22; // the cell where USTRY drifts to 27.4%
-  const fixedAt = 1380;
+  const fixedAt = 1000;
   return (
     <>
-      <At x={0} y={-250}><Line f={f} at={1236} out={1490} words={[["Checked"], ["every"], ["5", "accent"], ["minutes.", "accent"]]} size={72} /></At>
-      <At x={0} y={10} style={{ ...focus(f, 1250, 1490), display: "grid", gridTemplateColumns: `repeat(${COLS}, 22px)`, gap: 7 }}>
+      <At x={0} y={-250}><Line f={f} at={898} out={1098} words={[["Checked"], ["every"], ["5", "accent"], ["minutes.", "accent"]]} size={72} /></At>
+      <At x={0} y={10} style={{ ...focus(f, 908, 1098), display: "grid", gridTemplateColumns: `repeat(${COLS}, 22px)`, gap: 7 }}>
         {Array.from({ length: COLS * ROWS }, (_, i) => {
           const idx = (i % COLS) * ROWS + Math.floor(i / COLS); // fill column by column, like time
           const on = clamp(fill - idx);
@@ -235,7 +235,7 @@ const Proof: React.FC<{ f: number }> = ({ f }) => {
           return <span key={i} style={{ width: 22, height: 22, borderRadius: 6, background: on ? (amber ? "#F2B441" : "#1E7A4A") : "rgba(17,16,20,.06)", opacity: on ? 0.35 + 0.65 * on : 1, transform: isDrift && on ? `scale(${1 + 0.25 * Math.sin(clamp((f - fixedAt) / 14) * Math.PI)})` : undefined }} />;
         })}
       </At>
-      <At x={0} y={230} style={{ ...focus(f, 1362, 1490), ...comp, padding: "16px 24px", display: "flex", alignItems: "center", gap: 14 }}>
+      <At x={0} y={230} style={{ ...focus(f, 990, 1098), ...comp, padding: "16px 24px", display: "flex", alignItems: "center", gap: 14 }}>
         <span style={{ width: 12, height: 12, borderRadius: 9, background: "#1E7A4A" }} />
         <span style={{ ...sans(22, 500), letterSpacing: "-0.01em" }}>Rebalanced · back inside your rules</span>
         <span style={{ fontFamily: MONO, fontSize: 15, letterSpacing: "0.06em", color: "#8E8A96" }}>USTRY 27.4% → 25.0%</span>
@@ -245,22 +245,22 @@ const Proof: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const Return: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1496 || f > 1640) return null;
-  return <At x={0} y={0}><Line f={f} at={1500} out={1624} words={[["Your", "grey"], ["money…", "grey"], ["keeps"], ["to"], ["your", "accent"], ["rules.", "accent"]]} size={88} step={6} /></At>;
+  if (f < 1106 || f > 1230) return null;
+  return <At x={0} y={0}><Line f={f} at={1110} out={1212} words={[["Your", "grey"], ["money…", "grey"], ["keeps"], ["to"], ["your", "accent"], ["rules.", "accent"]]} size={88} step={6} /></At>;
 };
 
 const End: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1610) return null;
-  const draw = r(f, 1612, 1700, io);
+  if (f < 1210) return null;
+  const draw = r(f, 1212, 1290, io);
   return (
     <>
-      <Rosette r={430} x={960} y={540} opacity={0.14} draw={draw} k={60} lobes={16} rot={(f - 1612) * 0.03} />
-      <At x={0} y={-60} style={{ ...focus(f, 1640), display: "flex", alignItems: "center", gap: 22 }}>
+      <Rosette r={430} x={960} y={540} opacity={0.14} draw={draw} k={60} lobes={16} rot={(f - 1212) * 0.03} />
+      <At x={0} y={-60} style={{ ...focus(f, 1228), display: "flex", alignItems: "center", gap: 22 }}>
         <Mark size={84} color={P.ink} /><span style={{ ...sans(104, 600), letterSpacing: "-0.05em" }}>Constella</span>
       </At>
-      <At x={0} y={30} style={{ ...focus(f, 1652) }}><span style={{ fontFamily: SANS, fontSize: 30, color: "#55525C" }}>Your money. Your rules.</span></At>
-      <At x={0} y={118} style={{ ...focus(f, 1664) }}><span style={{ display: "inline-block", padding: "16px 28px", borderRadius: 999, background: P.ink, color: "#fff", fontFamily: SANS, fontSize: 22, fontWeight: 500 }}>Try it on Stellar testnet →</span></At>
-      <At x={0} y={470} style={{ ...focus(f, 1680) }}><span style={{ fontFamily: MONO, fontSize: 14, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8E8A96" }}>constella-app-rho.vercel.app · testnet · not audited yet · not financial advice</span></At>
+      <At x={0} y={30} style={{ ...focus(f, 1240) }}><span style={{ fontFamily: SANS, fontSize: 30, color: "#55525C" }}>Your money. Your rules.</span></At>
+      <At x={0} y={118} style={{ ...focus(f, 1252) }}><span style={{ display: "inline-block", padding: "16px 28px", borderRadius: 999, background: P.ink, color: "#fff", fontFamily: SANS, fontSize: 22, fontWeight: 500 }}>Try it on Stellar testnet →</span></At>
+      <At x={0} y={470} style={{ ...focus(f, 1264) }}><span style={{ fontFamily: MONO, fontSize: 14, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8E8A96" }}>constella-app-rho.vercel.app · testnet · not audited yet · not financial advice</span></At>
     </>
   );
 };
@@ -276,8 +276,8 @@ export const FilmV3: React.FC = () => {
     <AbsoluteFill style={{ background: P.paper }}>
       {HAS_DESK && f < DESK_END ? <Desk f={f} /> : (
         <AbsoluteFill style={{ transform: `scale(${push})` }}>
-          {f < 440 && <Ask f={f} />}
-          {f >= 410 && f < 650 && <Works f={f} />}
+          {f < 310 && <Ask f={f} />}
+          {f >= 280 && f < 450 && <Works f={f} />}
           <Running f={f} />
           <Signed f={f} />
           <Proof f={f} />
