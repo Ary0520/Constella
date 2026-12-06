@@ -232,3 +232,11 @@ def test_a_disclaiming_reply_reaches_the_user():
     out = chat_turn(MSGS, PROFILE, None, Fake({"reply": "Got it. Treasury tokens aren't guaranteed and aren't FDIC-insured; I'll build it.",
                                                "quick_replies": [], "ready": False, "thesis": ""}))
     assert out["source"] == "llm" and "FDIC" in out["reply"]
+
+
+def test_the_prompt_does_not_push_runway_on_everyone():
+    # 6 Dec 2026: every example thesis said "runway", so the model wrote runway baskets for savers too.
+    from src.chat import CHAT_SYSTEM
+    examples = [l for l in CHAT_SYSTEM.splitlines() if l.strip().startswith('"')]
+    assert sum("runway" in l for l in examples) <= 1
+    assert "only if the user did" in CHAT_SYSTEM
