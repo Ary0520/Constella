@@ -98,7 +98,7 @@ export const Coin: React.FC<CoinProps> = (p) => {
   const { gl, scene } = useThree();
   useMemo(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 0.86;
+    gl.toneMappingExposure = 0.82;
     gl.outputColorSpace = THREE.SRGBColorSpace;
     const pm = new THREE.PMREMGenerator(gl);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture;
@@ -129,8 +129,8 @@ export const Coin: React.FC<CoinProps> = (p) => {
     for (let x = 0; x < 2048; x += 8) { g.fillStyle = "#fff"; g.fillRect(x, 0, 4, 32); g.fillStyle = "#666"; g.fillRect(x + 4, 0, 4, 32); }
     const edgeT = new THREE.CanvasTexture(edgeC);
     edgeT.wrapS = THREE.RepeatWrapping; edgeT.repeat.set(3, 1);
-    const faceM = new THREE.MeshPhysicalMaterial({ color: tint, map: face.tex, bumpMap: face.tex, bumpScale: 2.6, metalness: 1, roughness: 0.26, envMapIntensity: 0.9, clearcoat: 0.6, clearcoatRoughness: 0.2, iridescence: 0.3, iridescenceIOR: 1.4 });
-    const edgeM = new THREE.MeshPhysicalMaterial({ color: tint, metalness: 1, roughness: 0.3, bumpMap: edgeT, bumpScale: 1.5, side: THREE.DoubleSide, envMapIntensity: 0.9 });
+    const faceM = new THREE.MeshPhysicalMaterial({ color: tint, map: face.tex, bumpMap: face.tex, bumpScale: 2.6, metalness: 0.82, roughness: 0.36, envMapIntensity: 0.62, clearcoat: 0.6, clearcoatRoughness: 0.2, iridescence: 0.3, iridescenceIOR: 1.4 });
+    const edgeM = new THREE.MeshPhysicalMaterial({ color: tint, metalness: 0.85, roughness: 0.34, bumpMap: edgeT, bumpScale: 1.5, side: THREE.DoubleSide, envMapIntensity: 0.62 });
     return { faceM, edgeM };
   }, [face]);
 
@@ -139,10 +139,11 @@ export const Coin: React.FC<CoinProps> = (p) => {
   const o = p.open;
   return (
     <>
-      <hemisphereLight args={[0xffffff, 0xb9aef0, 0.55]} />
+      <hemisphereLight args={[0xffffff, 0xb9aef0, 0.8]} />
+      <directionalLight color={0xf1edff} intensity={0.75} position={[0, 1, 10]} />
       <directionalLight color={0xffffff} intensity={3.1} position={[-9, 7, 3.5]} />
       <directionalLight color={0xd2c8ff} intensity={1.4} position={[6, -2, -4]} />
-      <pointLight color={0xffffff} intensity={60 * Math.max(0, 1 - Math.abs(p.sweep))} position={[sweepX, 2.5, 3]} distance={14} />
+      <pointLight color={0xffffff} intensity={38 * Math.max(0, 1 - Math.abs(p.sweep))} position={[sweepX, 2.5, 3]} distance={14} />
       <pointLight color={0xe9e3ff} intensity={400 * p.glow} position={[0, 0, 3]} distance={10} />
       <group position={p.pos} rotation={p.rot} scale={p.scale}>
         {WEDGES.map((w, i) => (

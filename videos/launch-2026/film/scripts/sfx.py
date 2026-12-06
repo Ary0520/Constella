@@ -170,7 +170,7 @@ place(bell(587.33, 1.2, 0.35), t_of(1170), 0.09, pan=0.2)
 place(bell(880.0, 1.4, 0.45), t_of(1180), 0.09, pan=0.2)
 
 # ---------- from anywhere: Base -> Circle -> the coin ----------
-dur = t_of(1440 - 1350)
+dur = t_of(1420 - 1340)
 n = int(SR * dur)
 tt = np.arange(n) / SR
 x = noise(dur)
@@ -181,15 +181,15 @@ for c in range(30):
     wh[a:b] = bp(x[max(0, a - 2000):b], 150, cut)[-(b - a):]
 pan_curve = np.linspace(-0.8, 0.7, n)
 wh *= np.sin(np.linspace(0, math.pi, n)) ** 2
-place(wh * (1 - pan_curve) * 0.5 * 0.3, t_of(1350), 1, pan=-0.6)
-place(wh * (1 + pan_curve) * 0.5 * 0.3, t_of(1350), 1, pan=0.6)
+place(wh * (1 - pan_curve) * 0.5 * 0.3, t_of(1340), 1, pan=-0.6)
+place(wh * (1 + pan_curve) * 0.5 * 0.3, t_of(1340), 1, pan=0.6)
 n = int(SR * 1.5)
 t = np.arange(n) / SR
 land = np.sin(2 * math.pi * (55 + 60 * np.exp(-t / 0.04)) * t) * np.exp(-t / 0.25)
-place(land * 0.5 + bell(1046.5, 1.5, 0.5) * 0.12, t_of(1440), 1, pan=0.5)
+place(land * 0.5 + bell(1046.5, 1.5, 0.5) * 0.12, t_of(1420), 1, pan=0.5)
 
 # ---------- payoff ----------
-for f, g in ((1596, 0.06), (1626, 0.06)):
+for f, g in ((1560, 0.06), (1590, 0.06)):
     n = int(SR * 0.3)
     t = np.arange(n) / SR
     place(np.sin(2 * math.pi * 140 * t) * np.exp(-t / 0.06), t_of(f), g * 2.5)
@@ -197,10 +197,10 @@ for f, g in ((1596, 0.06), (1626, 0.06)):
 n = int(SR * 4.0)
 t = np.arange(n) / SR
 boom = np.sin(2 * math.pi * (42 + 40 * np.exp(-t / 0.06)) * t) * np.exp(-t / 0.6)
-place(boom * 0.7 + bell(523.25, 4.0, 1.4) * 0.22 + bell(784, 4.0, 1.2) * 0.12, t_of(1664), 0.8)
+place(boom * 0.7 + bell(523.25, 4.0, 1.4) * 0.22 + bell(784, 4.0, 1.2) * 0.12, t_of(1620), 0.8)
 # logo: a final soft chord
 for i, fr in enumerate((523.25, 659.25, 783.99, 1046.5)):
-    place(bell(fr, 3.0, 1.1), t_of(1728 + i * 2), 0.06, pan=-0.3 + i * 0.2)
+    place(bell(fr, 3.0, 1.1), t_of(1708 + i * 2), 0.06, pan=-0.3 + i * 0.2)
 
 # ---------- room: a synthetic hall so it all lives in one space ----------
 ir_n = int(SR * 2.2)

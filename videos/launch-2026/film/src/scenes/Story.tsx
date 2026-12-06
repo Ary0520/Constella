@@ -96,10 +96,10 @@ const Dot: React.FC<{ c?: string }> = ({ c = "#2BB673" }) => <span style={{ disp
 
 // Scene 5: dollars travel Base → Circle → the coin as a light streak.
 const Bridge: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1290 || f > 1545) return null;
-  const ex = ramp(f, 1515, 1535, easeIn);
+  if (f < 1290 || f > 1515) return null;
+  const ex = ramp(f, 1494, 1512, easeIn);
   const A = { x: -720, y: 0 }, B = { x: -80, y: -60 }, Z = { x: 567, y: -14 };
-  const t = ramp(f, 1360, 1440, easeIO);
+  const t = ramp(f, 1348, 1420, easeIO);
   const qx = (u: number) => (1 - u) * (1 - u) * A.x + 2 * (1 - u) * u * B.x + u * u * Z.x;
   const qy = (u: number) => (1 - u) * (1 - u) * A.y + 2 * (1 - u) * u * (B.y - 160) + u * u * Z.y;
   const tail = Math.max(0, t - 0.28);
@@ -128,11 +128,11 @@ const Bridge: React.FC<{ f: number }> = ({ f }) => {
         {t > 0 && t < 1 && <polyline points={pts} fill="none" stroke="url(#streak)" strokeWidth={10} strokeLinecap="round" filter="url(#glow)" />}
         {t > 0 && t < 1 && <polyline points={pts} fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" />}
         {t > 0 && t < 1 && <circle cx={qx(t) + 960} cy={qy(t) + 540} r={9} fill="#fff" style={{ filter: "drop-shadow(0 0 12px #6A5CE0)" }} />}
-        {f >= 1440 && <circle cx={Z.x + 960} cy={Z.y + 540} r={150 + (f - 1440) * 6} fill="none" stroke={C.iris} strokeWidth={3} opacity={Math.max(0, 1 - (f - 1440) / 26)} />}
+        {f >= 1420 && <circle cx={Z.x + 960} cy={Z.y + 540} r={150 + (f - 1420) * 6} fill="none" stroke={C.iris} strokeWidth={3} opacity={Math.max(0, 1 - (f - 1420) / 26)} />}
       </svg>
       {node(A.x, A.y, "Base", "USDC", 1300, "logos/usdc.svg")}
       {node(B.x, B.y - 120, "Circle", "moves it to Stellar", 1316)}
-      <div style={{ ...center(0, 400), opacity: 1 - ex }}><Kinetic text={COPY.bridge} f={f} at={1450} out={1520} size={50} /></div>
+      <div style={{ ...center(0, 400), opacity: 1 - ex }}><Kinetic text={COPY.bridge} f={f} at={1426} out={1492} size={50} /></div>
     </>
   );
 };
@@ -146,11 +146,11 @@ const MarkSvg: React.FC<{ size: number; color?: string }> = ({ size, color = C.i
 );
 
 const Payoff: React.FC<{ f: number }> = ({ f }) => {
-  if (f < 1580) return null;
+  if (f < 1545) return null;
   const words = COPY.payoff;
-  const ats = [1596, 1626, 1664]; // last word lands on the music hit
-  const wordsOut = ramp(f, 1706, 1722, easeIn);
-  const logo = pop(f, 1728, 15);
+  const ats = [1560, 1590, 1620]; // last word lands on the music hit
+  const wordsOut = ramp(f, 1688, 1704, easeIn);
+  const logo = pop(f, 1708, 15);
   return (
     <>
       <div style={{ ...center(0, 330), display: "flex", gap: 26, opacity: 1 - wordsOut, filter: wordsOut > 0 ? `blur(${wordsOut * 8}px)` : undefined }}>
@@ -166,11 +166,11 @@ const Payoff: React.FC<{ f: number }> = ({ f }) => {
             <MarkSvg size={96} />
             <span style={{ fontFamily: SANS, fontWeight: 500, fontSize: 104, letterSpacing: "-0.045em", color: C.ink }}>Constella</span>
           </div>
-          <div style={{ marginTop: 34, opacity: pop(f, 1744) }}>
+          <div style={{ marginTop: 34, opacity: pop(f, 1720) }}>
             <span style={{ fontFamily: SANS, fontWeight: 400, fontSize: 30, color: C.ink }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 9, background: "#2BB673", marginRight: 12, transform: "translateY(-3px)" }} />{COPY.cta}</span>
             <span style={{ ...mono, fontSize: 20, marginLeft: 22 }}>{COPY.url}</span>
           </div>
-          <div style={{ ...mono, fontSize: 14, marginTop: 26, opacity: 0.8 * pop(f, 1752) }}>{COPY.fine}</div>
+          <div style={{ ...mono, fontSize: 14, marginTop: 26, opacity: 0.8 * pop(f, 1728) }}>{COPY.fine}</div>
         </div>
       )}
     </>

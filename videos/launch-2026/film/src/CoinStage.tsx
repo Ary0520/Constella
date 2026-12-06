@@ -14,8 +14,8 @@ export function coinState(f: number) {
   const appear = ramp(f, 520, 610, easeOut);
   const toInside = ramp(f, 900, 980);
   const toBridge = ramp(f, 1260, 1320);
-  const toPay = ramp(f, 1520, 1590);
-  const toLogo = ramp(f, 1700, 1740, easeIO);
+  const toPay = ramp(f, 1500, 1560);
+  const toLogo = ramp(f, 1688, 1722, easeIO);
   // position
   let x = lerp(0, -3.4, toInside);
   x = lerp(x, 4.2, toBridge);
@@ -25,7 +25,7 @@ export function coinState(f: number) {
   y = lerp(y, 0.1, toBridge);
   y = lerp(y, 0.55, toPay);
   // landing bounce when the dollars arrive (scene 5)
-  const land = f > 1440 ? Math.exp(-(f - 1440) / 14) * Math.sin((f - 1440) / 3) * 0.08 : 0;
+  const land = f > 1420 ? Math.exp(-(f - 1420) / 14) * Math.sin((f - 1420) / 3) * 0.08 : 0;
   // strike recoil + shake
   const k = f - STRIKE_F;
   const shake = k >= 0 && k < 14 ? Math.exp(-k / 4) : 0;
@@ -37,7 +37,7 @@ export function coinState(f: number) {
   s = lerp(s, 1.85, toPay);
   s = s * (1 - recoil) * (1 - toLogo * 0.92);
   // rotation
-  const turn = k > 0 ? Math.sin(clamp((f - STRIKE_F) / 200) * Math.PI) * 0.55 : 0;
+  const turn = k > 0 ? Math.sin(clamp((f - STRIKE_F) / 200) * Math.PI) * 0.32 : 0;
   let rx = -0.22 + drift(f, 1, 0.04) + shake * 0.05 * Math.sin(k * 3.1);
   let ry = drift(f, 2, 0.08) + turn + (1 - appear) * 0.45;
   rx = lerp(rx, -0.55, toInside * (1 - toBridge));
@@ -50,7 +50,7 @@ export function coinState(f: number) {
     pos: [x + shake * 0.06 * Math.sin(k * 5.3), y + shake * 0.06 * Math.cos(k * 4.7), 0] as [number, number, number],
     rot: [rx, ry, drift(f, 3, 0.02)] as [number, number, number],
     scale: s * appear,
-    sweep: k < 0 ? -1.4 : f < 1590 ? seg(f, [[STRIKE_F + 16, -1.2], [STRIKE_F + 120, 1.2]], easeIO) : seg(f, [[1600, -1.2], [1690, 1.2]]),
+    sweep: k < 0 ? -1.4 : f < 1560 ? seg(f, [[STRIKE_F + 16, -1.2], [STRIKE_F + 120, 1.2]], easeIO) : seg(f, [[1566, -1.2], [1650, 1.2]]),
     glow: k >= 0 ? Math.exp(-k / 7) : 0,
     open: seg(f, [[930, 0], [1010, 1], [1260, 1], [1300, 0]], easeOut),
     nudge: ramp(f, 1105, 1140, easeIO) * (1 - ramp(f, 1170, 1215, easeOut)),

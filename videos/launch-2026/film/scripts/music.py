@@ -1,4 +1,4 @@
-"""A scored music bed, written to the picture: the strike (frame 672) and "Enforced." (frame 1664)
+"""A scored music bed, written to the picture: the strike (frame 672) and "Enforced." (frame 1620)
 both land on a downbeat. 32 beats between them -> 116.1 bpm.
 
 Before the strike: a held pad that breathes and rises (no drums, the sentence needs room).
@@ -13,7 +13,7 @@ from scipy.io import wavfile
 from scipy.signal import butter, sosfilt, fftconvolve
 
 SR, DUR, FPS = 48000, 30.0, 60
-T_STRIKE, T_HIT = 672 / FPS, 1664 / FPS
+T_STRIKE, T_HIT = 672 / FPS, 1620 / FPS
 BEAT = (T_HIT - T_STRIKE) / 32
 rng = np.random.default_rng(3)
 L = np.zeros(int(SR * (DUR + 4)))
