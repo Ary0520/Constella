@@ -130,3 +130,25 @@ def test_export_is_off_without_a_strong_token(tmp_path):
         assert call(base + "/waitlist/export", headers={"Authorization": "short"})[0] == 404
     finally:
         srv.shutdown()
+
+
+def test_an_entry_can_be_deleted_on_request_and_stays_deleted(tmp_path):
+    w = wl(tmp_path)
+    w.add(OK); w.add({**OK, "email": "b@ex.com"})
+    assert w.delete("ASHA@example.com") == {"deleted": True}
+    assert [r["email"] for r in w.rows()] == ["b@ex.com"]
+    assert [r["email"] for r in wl(tmp_path).rows()] == ["b@ex.com"]  # after a restart too
+    assert w.delete("nobody@ex.com") == {"deleted": False}
+    w.add(OK)  # signing up again later is a fresh, consented entry
+    assert len(w.rows()) == 2
+
+
+def test_delete_route_needs_the_owner_token(tmp_path):
+    srv, base, w = serve(tmp_path)
+    try:
+        call(base + "/waitlist", OK)
+        assert call(base + "/waitlist/delete", {"email": "asha@example.com"})[0] == 401
+        s, body, _ = call(base + "/waitlist/delete", {"email": "asha@example.com"}, headers={"Authorization": "s3cret-admin-token-value"})
+        assert s == 200 and json.loads(body) == {"deleted": True} and w.rows() == []
+    finally:
+        srv.shutdown()

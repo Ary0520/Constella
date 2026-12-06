@@ -16,7 +16,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from src.llm import LLMError
-from src.thesis_llm import FORBIDDEN
+from src.thesis_llm import makes_promise
 
 MAX_MESSAGES = 40
 MAX_TEXT = 1200
@@ -121,10 +121,10 @@ def chat_turn(messages: Any, profile: Any, context: Any, client) -> Dict[str, An
 
     source = "llm"
     reply = reply.strip()[:MAX_REPLY]
-    if FORBIDDEN.search(reply):
+    if makes_promise(reply):
         reply, source = SAFE_REPLY, "guarded"
-    quick = [q.strip()[:MAX_QUICK_LEN] for q in quick if isinstance(q, str) and q.strip() and not FORBIDDEN.search(q)][:MAX_QUICK]
+    quick = [q.strip()[:MAX_QUICK_LEN] for q in quick if isinstance(q, str) and q.strip() and not makes_promise(q)][:MAX_QUICK]
     thesis = thesis.strip()[:MAX_THESIS]
-    if not thesis or FORBIDDEN.search(thesis):
+    if not thesis or makes_promise(thesis):
         thesis, ready = "", False
     return {"reply": reply, "quick_replies": quick, "ready": bool(ready and thesis), "thesis": thesis or None, "source": source}
