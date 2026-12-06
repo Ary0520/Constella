@@ -49,3 +49,7 @@ Also noted (not bugs, product gaps):
   these shared entries too (and the watchdog alarms on them); `threshold_policy` code has already expired (unused today).
 - **Fee estimate (low, unexplained):** a redeem simulation from a fresh holder quoted 0.98 XLM while the same redeem
   executed for 0.015 XLM. After the extension above, the passkey deposit/withdraw e2e passes. Investigate if it recurs.
+- **No persistent storage on Railway (medium, found 6 Dec 2026):** `/data` has no volume, so every deploy wipes the
+  relayer's recovery mailbox (pending guardian approvals), bridge state (resume of in-flight transfers) and rate
+  limits, and the keeper's state file. On-chain state is unaffected and CCTP mints cannot repeat. Fix: a Railway
+  volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live.
