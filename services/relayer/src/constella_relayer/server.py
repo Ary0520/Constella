@@ -209,6 +209,10 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                         return self._reply(200, out)
                     if self.path == "/recovery/finish" and recovery_registry:
                         return self._reply(200, relayer.finish_recovery(recovery_registry, body.get("account")))
+                if self.path == "/waitlist/delete" and waitlist is not None and waitlist_token and len(waitlist_token) >= 16:
+                    if not hmac.compare_digest((self.headers.get("Authorization") or "").encode(), waitlist_token.encode()):
+                        return self._reply(401, {"error": "UNAUTHORIZED"})
+                    return self._reply(200, waitlist.delete(body.get("email")))
                 if self.path == "/waitlist" and waitlist is not None:
                     client = self._client()
                     if waitlist_limiter:

@@ -50,12 +50,23 @@ class Waitlist:
             raise _bad("consent is required")
         row = {"time": int(self.clock()), "email": email, "who": body["who"], "purpose": body["purpose"],
                "amount": body["amount"], "country": country}
+        self._append(row)
+        return {"ok": True}
+
+    def delete(self, email: str) -> dict:
+        """Deletion on request: a tombstone line removes every earlier answer for this email."""
+        email = str(email or "").strip().lower()
+        if not any(r["email"] == email for r in self.rows()):
+            return {"deleted": False}
+        self._append({"time": int(self.clock()), "email": email, "deleted": True})
+        return {"deleted": True}
+
+    def _append(self, row: dict) -> None:
         with self._lock:
             os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")
                 f.flush(); os.fsync(f.fileno())
-        return {"ok": True}
 
     def rows(self) -> list[dict]:
         latest: dict[str, dict] = {}
@@ -64,7 +75,10 @@ class Waitlist:
                 for line in f:
                     try:
                         r = json.loads(line)
-                        latest[r["email"]] = r
+                        if r.get("deleted"):
+                            latest.pop(r["email"], None)
+                        else:
+                            latest[r["email"]] = r
                     except (ValueError, KeyError, TypeError):
                         continue  # a torn last line is skipped, never fatal
         except FileNotFoundError:
