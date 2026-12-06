@@ -98,3 +98,20 @@ Remotion 4 (React) + @remotion/three (3D coin) + @remotion/motion-blur; one comp
 camera container; shared theme (colours, fonts, easing, spring presets); fonts loaded before frame 0.
 Process: styleframes (one still per scene) for owner approval → full animation → sound pass synced to the beat
 grid → 16:9 master (H.264, CRF 16, yuv420p) → 9:16 and 1:1 cutdowns.
+
+## Research log (6 Dec 2026): what top 2026 launch films do
+Sources read: Stash on Wix Motion Studio "Symphony" (Aug 2026), Motionimo top-10 2026 (Yambo's Wix Studio film,
+ManvsMachine Fender, Boyd Studio), Nexia and Product Hype trend notes. Apple MacBook Neo craft piece and PayScale
+case study blocked (403). Most 2026 coverage is agency marketing: treat it as directional.
+What repeats, and what we take:
+1. A real world, not a feature list: "moments of progress". -> Our film starts and ends with one person's
+   sentence; the coin is *their* money.
+2. The technology stays off-screen as the hero (Wix kept the AI out of frame). -> Stella appears only as a soft
+   presence that listens; we never show "AI" graphics, pipelines or code.
+3. Physical materiality: chunky bevels, believable weight, grain, frosted glass (Yambo). -> The coin has mass:
+   the strike has recoil, the glass segments refract, grain on every frame.
+4. Sound as a first-class layer with "punchy" edits on every cut. -> Hand-built SFX on a beat grid.
+5. Intentional timing and easing; type as the main character, readable on mute. -> All copy works with sound off.
+6. One deliberate style break (12 fps hand-drawn callout, human cursor). -> The single hand-drawn circle
+   around "25%" in scene 2, animated on 12 fps.
+7. Plan vertical from the storyboard. -> Centre-safe composition already in the storyboard.
