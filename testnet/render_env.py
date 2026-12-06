@@ -45,6 +45,8 @@ env = {
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
+    # Step 17: launch list (export needs this token; the list lives on the /data volume)
+    **({"WAITLIST_ADMIN_TOKEN": k["waitlist_admin_token"], "WAITLIST_FILE": "/data/waitlist.jsonl"} if "waitlist_admin_token" in k else {}),
     # Step 16: USTRY's two price sources, each with its own key (testnet/ustry_setup.py creates them)
     **({"USTRY_FEEDER_SECRET": k["feeder_ustry_ef"], "USTRY_SOURCE_ID": "ETHERFUSE_USTRY",
         "USTRY_RS_FEEDER_SECRET": k["feeder_ustry_rs"], "USTRY_RS_SOURCE_ID": "REDSTONE_USTRY",
