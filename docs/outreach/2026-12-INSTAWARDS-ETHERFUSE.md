@@ -71,6 +71,29 @@ carries weight); fall back to a direct, specific message to their team. Never le
 > talk about non-custodial buy/redeem at the bond's value into vault contracts, so we can bring USTRY to retail and
 > startup treasuries. Who's the right person? - Aryan, Constella
 
+## SEND-READY (6 Dec 2026) - Etherfuse, direct (X DM, their contact form, or email; attach the video)
+Video: `videos/demo-2026-12/constella-treasuries-demo.mp4` (58 s, real live testnet footage). Upload as an unlisted
+link or attach directly.
+
+> Hi Etherfuse team,
+>
+> I'm Aryan, building Constella on Stellar. People tell our AI advisor, Stella, what their money is for ("put my idle
+> USDC to work in US Treasuries, but let me pull a quarter out any day"), and Constella turns it into a basket of
+> tokenized real-world assets with rules they sign once and the contracts enforce. They hold one token for the whole
+> basket.
+>
+> USTRY is now our US Treasury sleeve on Stellar testnet. In the 1-minute demo attached, Stella builds a basket with
+> 25% USTRY, the user signs it with a passkey, and our keeper buys USTRY within the basket's rules. We price it from
+> the bond's value (your published price plus RedStone's feed), never from exchange trades; it is blocked for US
+> persons, matching your rules, and we show users that the issuer can freeze or claw back tokens.
+>
+> We'd love 20 minutes to talk about bringing USTRY to people who would never open a bond app. The concrete thing we
+> need for mainnet is buying and redeeming at the bond's value straight into a vault contract (non-custodial), plus a
+> little sandbox support for demos. Who's the right person to talk to?
+>
+> Thanks,
+> Aryan, Constella · constella-app-rho.vercel.app
+
 ## Who to contact (verify before sending)
 - **Stellar India / SDF:** the person or team you met at the Jaipur residency; the DevRel contact we kept as Blend
   backup. Use the channel you already have with them.
