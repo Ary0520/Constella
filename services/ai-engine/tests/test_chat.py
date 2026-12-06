@@ -200,3 +200,35 @@ def test_stella_has_room_to_answer():
     from src import api
     src = open(api.__file__).read()
     assert "max_tokens=500" not in src and "max_tokens=1200" in src
+
+
+import pytest as _pt
+
+
+@_pt.mark.parametrize("text", [
+    "Treasury tokens aren't guaranteed and are not FDIC-insured.",
+    "There is no guarantee of returns.",
+    "Nothing here is risk-free, and it isn't insured like a bank deposit.",
+    "Returns are never guaranteed.",
+])
+def test_honest_disclaimers_are_not_mistaken_for_promises(text):
+    """Live 6 Dec: 1 in 3 replies was replaced by the fallback because a disclaimer said 'not insured'."""
+    from src.thesis_llm import makes_promise
+    assert not makes_promise(text)
+
+
+@_pt.mark.parametrize("text", [
+    "Your returns are guaranteed.", "It's a risk-free way to earn.", "There's no risk here.",
+    "You cannot lose money.", "It's insured.", "As safe as a bank.", "Principal protected.",
+    "It's not just safe, it's guaranteed.", "It is guaranteed.", "Safe and guaranteed returns.",
+    "Your money is fully insured.", "No doubt this is risk-free.",
+])
+def test_real_promises_are_still_blocked(text):
+    from src.thesis_llm import makes_promise
+    assert makes_promise(text)
+
+
+def test_a_disclaiming_reply_reaches_the_user():
+    out = chat_turn(MSGS, PROFILE, None, Fake({"reply": "Got it. Treasury tokens aren't guaranteed and aren't FDIC-insured; I'll build it.",
+                                               "quick_replies": [], "ready": False, "thesis": ""}))
+    assert out["source"] == "llm" and "FDIC" in out["reply"]
