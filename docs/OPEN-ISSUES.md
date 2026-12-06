@@ -52,4 +52,4 @@ Also noted (not bugs, product gaps):
 - **No persistent storage on Railway (medium, found 6 Dec 2026):** `/data` has no volume, so every deploy wipes the
   relayer's recovery mailbox (pending guardian approvals), bridge state (resume of in-flight transfers) and rate
   limits, and the keeper's state file. On-chain state is unaffected and CCTP mints cannot repeat. Fix: a Railway
-  volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live.
+  volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live. **FIXED 6 Dec 2026:** volume mounted at `/data`; persistence verified across a restart.

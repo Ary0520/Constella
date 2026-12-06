@@ -33,3 +33,10 @@ contact address); not shared or sold. India DPDP / GDPR: consent checkbox + purp
 2. routes in `server.py` (+ CORS), env names in render_env, supervisor unchanged
 3. landing form + app form, privacy note; e2e: sign up -> export contains it
 4. Railway volume at /data (after owner approval); verify a redeploy keeps the list
+
+## Status (6 Dec 2026) - LIVE
+- Railway volume `constella-services-volume` mounted at `/data` (owner approved). Proof: sign-up 11:35:25 UTC, relayer
+  restarted 11:35:54, entry still exported afterwards.
+- `POST /relayer/waitlist` and owner-only export live from `main` (PR #3, merge ca4f25b); landing form deployed.
+- Owner tools: `testnet/waitlist_export.py` (counts in the terminal, emails in a private CSV) and
+  `testnet/waitlist_delete.py EMAIL` (deletion on request; route ships with PR #4).
