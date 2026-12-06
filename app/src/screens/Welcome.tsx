@@ -26,15 +26,15 @@ function Preview() {
   const show = (n: number) => (step >= n ? " in" : "");
   return (
     <div className="c-preview" aria-hidden="true">
-      <div className={`c-pv-msg me${show(1)}`}>Keep 18 months of runway safe, a fifth in euros.</div>
-      <div className={`c-pv-msg stella${show(2)}`}><span className="c-orb" style={{ width: 22, height: 22 }} />Got it. How much should always be available instantly?</div>
-      <div className={`c-pv-msg me${show(3)}`}>At least 10%</div>
+      <div className={`c-pv-msg me${show(1)}`}>Keep a quarter ready. Let the rest earn.</div>
+      <div className={`c-pv-msg stella${show(2)}`}><span className="c-orb" style={{ width: 22, height: 22 }} />Got it: 25% always instant. Shall I lend a small part too?</div>
+      <div className={`c-pv-msg me${show(3)}`}>A little, yes</div>
       <div className="c-pv-rules">
-        <span className={`c-pv-chip${show(4)}`}>Instant cash ≥ 10% ✓</span>
+        <span className={`c-pv-chip${show(4)}`}>Instant cash ≥ 25% ✓</span>
         <span className={`c-pv-chip${show(5)}`}>Per asset ≤ 40% ✓</span>
       </div>
       <div className={`c-pv-coin${show(6)}`}>
-        <div><small>Your basket</small><b>Runway · engraved</b></div>
+        <div><small>Your basket</small><b>cYIELD · engraved</b></div>
         <span className="c-pv-seal"><Logo label={false} /></span>
       </div>
     </div>
