@@ -33,7 +33,7 @@ from src.explainer import generate_explanation
 from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
 from src.parser import parse_thesis
 from src.retriever import AssetRegistry, retrieve_candidates
-from src.signer import assemble_canonical_policy, compute_policy_hash, onchain_terms, validate_owner
+from src.signer import assemble_canonical_policy, basket_name_for, compute_policy_hash, onchain_terms, validate_owner
 from src.simulator import simulate_portfolio
 
 MAX_BODY = 16 * 1024
@@ -146,7 +146,7 @@ class Engine:
         # OPEN-ISSUES #3: the hash commits to the real owner and to exactly the
         # terms enforced on chain. Without an owner the response is a preview:
         # the same terms, but no signable hash.
-        canonical = assemble_canonical_policy(draft, opt, cands, owner=owner or _PREVIEW_OWNER)
+        canonical = assemble_canonical_policy(draft, opt, cands, basket_name_for(text), owner=owner or _PREVIEW_OWNER)
         hex_hash = compute_policy_hash(canonical)[0] if owner else None
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),

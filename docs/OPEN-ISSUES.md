@@ -42,7 +42,7 @@ Also noted (not bugs, product gaps):
 - The draft-policy screen shows the on-chain terms but cannot yet bind them to a user's own vault.
 
 ## Follow-ups found 4 Dec 2026 (while moving to one domain)
-- **Keeper rent gap (medium):** the keeper renews each basket's storage, but not the SHARED code entries every passkey
+- **Keeper rent gap (medium) - FIXED 6 Dec 2026 in code** (keeper renews KEEPER_SHARED_CONTRACTS/KEEPER_SHARED_WASM with the baskets; live once deployed and the env is pushed). Original note: the keeper renews each basket's storage, but not the SHARED code entries every passkey
   transaction touches (smart-account code, WebAuthn verifier code + instance). They fell to 3.7 days and every passkey
   transaction started paying the extension (~0.98 XLM), above the relayer's 0.3 XLM cap, so deposits failed
   (FEE_TOO_HIGH). Fixed by hand (extended to ~87 days; 116 testnet XLM paid by admin). Proper fix: the keeper renews

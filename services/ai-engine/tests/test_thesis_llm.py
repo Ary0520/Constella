@@ -255,14 +255,14 @@ def test_several_readings_of_one_field_resolve_safely():
 
 def test_duplicate_model_readings_alone_resolve_to_the_safer_value():
     # Worded so the rule-based parser misses both: only the model's readings decide.
-    t = "No company above 25%, ideally under 15% each. Keep 10% on hand, or even 20% on hand."
+    t = "No company above 25%, ideally under 15% each. Keep 10% in the till, or even 20% in the till."
     base = parse_thesis(t)
     assert base.max_issuer_weight == 0.30 and base.min_liquidity_sleeve == 0.10
     ans = blank()
     ans["numbers"] = [{"field": "max_issuer", "pct": 25, "quote": "No company above 25%"},
                       {"field": "max_issuer", "pct": 15, "quote": "under 15% each"},
-                      {"field": "min_cash", "pct": 10, "quote": "Keep 10% on hand"},
-                      {"field": "min_cash", "pct": 20, "quote": "20% on hand"}]
+                      {"field": "min_cash", "pct": 10, "quote": "Keep 10% in the till"},
+                      {"field": "min_cash", "pct": 20, "quote": "20% in the till"}]
     d = merge_parse(t, base, ans)
     assert d.max_issuer_weight == 0.15 and d.min_liquidity_sleeve == 0.20
 

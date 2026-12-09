@@ -12,8 +12,9 @@ import { Page } from "../ui/Shell";
 import { userAddress } from "./Portfolio";
 
 const EXAMPLES = [
-  "Keep 18 months of runway safe, hold a third in euro, at least 10% instant cash. Up to 40% per issuer and 40% per asset.",
-  "Keep a safe runway in dollars with at least 10% instant cash; lend a little.",
+  "Keep a quarter ready any day, in dollars; the rest earns in US Treasuries; lend a little.",
+  "Savings I will not touch for years, a third in euro, at least 20% instant cash. Up to 40% per issuer and 40% per asset.",
+  "For the company: keep 18 months of runway safe in dollars, at least 10% instant cash; lend a little.",
   "Mostly dollars I can pull out within a day, some lending for yield, nothing risky.",
 ];
 const STAGES = ["Reading your thesis", "Finding eligible assets", "Building the basket", "Stress-testing it", "Explaining every choice"];
@@ -83,7 +84,7 @@ export function NewBasket() {
     <Page title="New basket" sub="Say what the money is for. The engine drafts a basket of eligible assets and the rules that will bind it. You review; nothing happens until you sign.">
       <section className="c-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div className="c-field"><label htmlFor="thesis">Your thesis</label>
-          <textarea id="thesis" className="c-input" placeholder="e.g. Keep 18 months of runway safe, hold a third in euro, at least 10% instant cash."
+          <textarea id="thesis" className="c-input" placeholder="e.g. Keep a quarter ready any day. Let the rest earn in US Treasuries."
             value={text} onChange={(e) => setText(e.target.value)} /></div>
         <div className="c-row" style={{ gap: 8 }}>
           {EXAMPLES.map((x) => <button key={x} className="c-btn c-btn-soft c-btn-sm" style={{ whiteSpace: "normal", textAlign: "left" }} onClick={() => setText(x)}>{x.split(/[,;.]/)[0]}…</button>)}

@@ -84,11 +84,11 @@ export function Portfolio() {
           <div className="c-basket-card-head"><span>Ask Stella</span><span className="c-orb" style={{ width: 26, height: 26 }} /></div>
           <p className="c-hero-q">What should your next basket be for?</p>
           <form className="c-mini-ask" onSubmit={(e) => { e.preventDefault(); goAsk(ask); }}>
-            <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="e.g. keep 18 months of runway safe" aria-label="Ask Stella" data-home-ask />
+            <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="e.g. keep a quarter ready, let the rest earn" aria-label="Ask Stella" data-home-ask />
             <button type="submit" aria-label="Ask"><Icon name="arrow" /></button>
           </form>
           <div className="c-hero-chips">
-            {["Runway, mostly dollars", "Savings, no lending"].map((t) => <button key={t} onClick={() => goAsk(t)}>{t}</button>)}
+            {["A quarter ready, the rest earning", "Savings, no lending"].map((t) => <button key={t} onClick={() => goAsk(t)}>{t}</button>)}
           </div>
         </div>
       </section>

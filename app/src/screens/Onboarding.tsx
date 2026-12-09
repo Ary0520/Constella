@@ -84,7 +84,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const { identity } = useSession();
   const me = userAddress(identity);
   const [step, setStep] = useState<Step>("name");
-  const [p, setP] = useState<Profile>({ name: "", who: "individual", country: "IN", experience: "new", goal: "runway" });
+  const [p, setP] = useState<Profile>({ name: "", who: "individual", country: "IN", experience: "new", goal: "savings" });
   const next = () => setStep(ORDER[ORDER.indexOf(step) + 1]);
   const back = () => setStep(ORDER[Math.max(0, ORDER.indexOf(step) - 1)]);
   const pick = <K extends keyof Profile>(k: K, v: Profile[K]) => { setP({ ...p, [k]: v }); setTimeout(next, 220); };

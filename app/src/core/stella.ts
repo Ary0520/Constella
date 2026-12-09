@@ -10,7 +10,7 @@ export type Purpose = "runway" | "savings" | "reserve";
 export type Currency = "usd" | "some-eur" | "third-eur";
 export interface Answers { purpose: Purpose; currency: Currency; instant: 10 | 20 | 50; lending: "a-little" | "none" }
 
-export const DEFAULT_ANSWERS: Answers = { purpose: "runway", currency: "usd", instant: 10, lending: "a-little" };
+export const DEFAULT_ANSWERS: Answers = { purpose: "savings", currency: "usd", instant: 20, lending: "a-little" };
 
 const PURPOSE: Record<Purpose, string> = {
   runway: "Keep 18 months of runway safe", savings: "Savings I will not touch for years", reserve: "A reserve I may need any time",

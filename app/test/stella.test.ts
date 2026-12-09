@@ -5,11 +5,14 @@ import { composeThesis, DEFAULT_ANSWERS, ruleMessages } from "../src/core/stella
 
 describe("answers -> thesis", () => {
   it("uses only phrasings the engine parses correctly", () => {
-    expect(composeThesis(DEFAULT_ANSWERS)).toBe("Keep 18 months of runway safe in dollars, at least 10% instant cash; lend a little.");
+    // the default is savings (6 Dec 2026: "runway" was pushed on everyone); runway stays an explicit choice
+    expect(composeThesis(DEFAULT_ANSWERS)).toBe("Savings I will not touch for years, in dollars, at least 20% instant cash; lend a little.");
+    const runway = { ...DEFAULT_ANSWERS, purpose: "runway", instant: 10 } as const;
+    expect(composeThesis(runway)).toBe("Keep 18 months of runway safe in dollars, at least 10% instant cash; lend a little.");
     expect(composeThesis({ ...DEFAULT_ANSWERS, purpose: "reserve", instant: 50 })).toBe("A reserve I may need any time, in dollars, at least 50% instant cash; lend a little.");
-    expect(composeThesis({ ...DEFAULT_ANSWERS, currency: "some-eur" }))
+    expect(composeThesis({ ...runway, currency: "some-eur" }))
       .toBe("Keep 18 months of runway safe, 20% in euro, at least 10% instant cash; lend a little. Up to 40% per issuer and 40% per asset.");
-    expect(composeThesis({ ...DEFAULT_ANSWERS, currency: "third-eur", lending: "none" }))
+    expect(composeThesis({ ...runway, currency: "third-eur", lending: "none" }))
       .toBe("Keep 18 months of runway safe, a third in euro, at least 10% instant cash; no lending. Up to 40% per issuer and 40% per asset.");
     expect(composeThesis({ ...DEFAULT_ANSWERS, purpose: "savings", instant: 20 })).toBe("Savings I will not touch for years, in dollars, at least 20% instant cash; lend a little.");
   });

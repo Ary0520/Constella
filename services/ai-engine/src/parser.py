@@ -124,7 +124,8 @@ def parse_thesis(
             # Check for liquidity sleeve
             # Everyday words count too (live 2 Dec 2026: "25% instant" was read as the 10% default).
             if any(term in ctx_lower for term in ["liquidity", "instant liquidity", "cash", "reserve", "buffer", "instant",
-                                                  "right away", "accessible", "available any time", "available anytime", "take out"]):
+                                                  "right away", "accessible", "available any time", "available anytime", "take out",
+                                                  "ready", "on hand"]):
                 if is_max and not is_min:
                     ambiguities.append(f"A maximum cash share ({_fmt(pct)}) is not supported; the cash sleeve is a minimum (liquidity floor). Kept the default floor.")
                     continue
@@ -234,7 +235,9 @@ def parse_thesis(
     # 6. Yield orientation
     if any(term in text_lower for term in ["high yield", "maximize"]):
         target_yield_orientation = "maximize"
-    elif any(term in text_lower for term in ["safe", "runway", "capital preservation"]):
+    elif any(term in text_lower for term in ["safe", "runway", "capital preservation",
+                                             # 6 Dec 2026: plain earning words ask for yield too
+                                             "earn", "yield", "interest", "treasur", "t-bill", "to work"]):
         target_yield_orientation = "secondary"
     else:
         target_yield_orientation = "secondary" if is_vague else "none"
