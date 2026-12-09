@@ -83,7 +83,7 @@ a USTRY sleeve must use NAV sources (Etherfuse API relayed by our feeder + RedSt
   4,136.95 CETES -> 0.0198 USDC per CETES, about 1/3 of the real value; unusable without restoring.
 - Spield's own post (28 Nov): "Drop in USDC or USTRY", PT/YT, two series (Dec 27, Jan 26), guarded launch with capped
   deposits. It describes using USTRY, not a partnership with Etherfuse.
-- Decisions and the build plan: `docs/plans/STEP-16-STABLEBOND-SLEEVE.md`. Outreach: `docs/outreach/2026-12-INSTAWARDS-ETHERFUSE.md`.
+- Decisions and the build plan: `docs/plans/STEP-16-STABLEBOND-SLEEVE.md`.
 
 ## Open questions (before any code)
 1. Exit liquidity for a vault: Soroban contracts cannot trade on the SDEX. Need a Soroban pool (Soroswap/Aquarius)
