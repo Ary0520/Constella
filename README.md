@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="docs/media/launch-film.gif" alt="Constella: say what your money is for" width="800">
+<img src="docs/media/launch-film.gif" alt="Constella launch film (24 s, silent preview)" width="720">
+
+<sub>The full launch film (silent). <a href="docs/media/constella-launch-film.mp4">Watch it with sound</a>.</sub>
 
 # Constella
 
