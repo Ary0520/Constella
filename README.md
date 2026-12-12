@@ -6,11 +6,10 @@
 
 # Constella
 
-**Say what your money is for. Get one token that keeps to it.**
+**Tell Constella what your savings are for. Get dollars and US Treasuries in one token that keeps to your rules.**
 
-Constella turns a plain-English goal into a rule-bound basket of Stellar's tokenized real-world assets
-(US Treasuries, dollars, lending), held as **one non-custodial token** whose rules you sign once and smart
-contracts enforce.
+Savings you hold yourself: digital dollars you can take out any day, tokenized US Treasuries, and rules you agree to
+once that smart contracts on Stellar enforce. You sign in with your face: no seed phrase, no network fees.
 
 [**Open the app**](https://constella-app-rho.vercel.app/app) ·
 [Website](https://constella-app-rho.vercel.app) ·
@@ -24,17 +23,22 @@ contracts enforce.
 </div>
 
 > **Status:** live end to end on **Stellar testnet**. Not audited yet, not on mainnet, and nothing here is financial
-> advice. Testnet assets have no real value.
+> advice. Testnet assets have no real value, and the Treasury token (Etherfuse USTRY) is not available to US persons.
 
 ---
 
 ## Why Constella
 
-Tokenized real-world assets are arriving on Stellar: US Treasury tokens, regulated stablecoins, lending markets. But
-using them well is still an expert's job. You compare issuers, learn who can freeze or redeem what, split money
-across separate tokens, and rebalance by hand. Or you hand it to someone and trust them to stick to the plan.
+Most people want the same few things from their savings: keep their value, earn something steady, stay reachable,
+and stay theirs. For many, that means US dollars or US Treasuries, especially where the local currency keeps losing
+value. Today the options are awkward:
 
-Constella makes it one sentence and one signature:
+- **Buying US Treasuries from outside the US** usually means a foreign brokerage account, paperwork, minimums and
+  transfer fees.
+- **A dollar stablecoin** holds its value, but pays the person holding it nothing.
+- **"Earn" apps** take custody of your money and ask you to trust them with it.
+
+Constella puts digital dollars and tokenized US Treasuries in one place you control, set up from one sentence. How it feels:
 
 1. **Say it.** *"Keep a quarter ready any day. Let the rest earn."* Tell **Stella**, Constella's AI advisor, in your
    own words.
@@ -181,8 +185,9 @@ known issues are tracked in [docs/OPEN-ISSUES.md](docs/OPEN-ISSUES.md).
 
 ## Roadmap
 
-- **Now:** testnet product, user testing, Collateral Passport borrowing demo.
-- **Next:** external audit, KMS-held keys, a multisig admin, then a capped mainnet beta.
+- **Now:** testnet product and user testing.
+- **Coming next (not live yet):** the **Collateral Passport**, borrowing against your basket without selling it.
+- **Then:** external audit, KMS-held keys, a multisig admin, then a capped mainnet beta.
 - **Later:** issuer-gated Treasury funds, euro and local sovereign sleeves, and partner wallets embedding Constella.
 
 Full roadmap: [docs/build-spec/roadmap/ROADMAP.md](docs/build-spec/roadmap/ROADMAP.md).
