@@ -32,7 +32,9 @@ env = {
     "RECOVERY_REGISTRY_ID": ct["recovery_registry"], "RECOVERY_STATE_FILE": "/data/recovery.json",
     # add_device pays its storage (~2.37 XLM); the vault setup deploys a contract
     # (measured 0.11-5.96 XLM on testnet 24 Nov 2026, the higher with restores).
-    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:70000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000",
+    # create_vault_with_policy: 12 XLM (measured 8.67 XLM on 12 Dec 2026 after the shared entries were renewed; the
+    # vault deploy writes and prepays its own storage). One-time per basket.
+    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000",
     # Step 11: complete Circle CCTP transfers into Stellar (forwarder whitelisted by deploy.py).
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
     "ACCOUNT_FACTORY_ID": ct["account_factory"],
