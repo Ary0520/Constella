@@ -44,7 +44,8 @@ env = {
     "KEEPER_INTERVAL_SECONDS": "120",
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
-    "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry") if x in ct),
+    "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry", "device_registry", "fee_sponsor",
+                                                       "collateral_oracle", "vault_factory", "vault_factory_v1", "vault_factory_v2", "vault_factory_v3") if x in ct),
     "KEEPER_SHARED_WASM": c["wasm_hashes"]["smart_account"],
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
@@ -58,7 +59,7 @@ env = {
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
     "WATCHDOG_FACTORIES": ",".join(v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")),
-    "WATCHDOG_TTL_MIN_DAYS": "15",
+    "WATCHDOG_TTL_MIN_DAYS": "30",  # alarm before the contracts' 29-day self-extension charges users
     "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",

@@ -8,7 +8,7 @@ WATCHDOG_SOURCE (any existing account, for simulations), WATCHDOG_VAULTS,
 WATCHDOG_ACCOUNTS ("label:G...:min_xlm,..."), RELAYER_HEALTH_URL,
 WATCHDOG_INTERVAL_SECONDS (300), WATCHDOG_ONCE, WATCHDOG_STATE_FILE,
 WATCHDOG_STATUS_FILE, WATCHDOG_REMIND_HOURS (6), WATCHDOG_CLAIM_MAX_HOURS (72),
-WATCHDOG_TTL_MIN_DAYS (7); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
+WATCHDOG_TTL_MIN_DAYS (30: one day above the contracts' own 29-day self-extension); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
 ALERT_SMTP_TLS (starttls|ssl|none), ALERT_SMTP_USER, ALERT_SMTP_PASSWORD,
 ALERT_FROM, ALERT_TO (comma-separated). Without ALERT_SMTP_HOST notices are
 only logged.
@@ -82,7 +82,7 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
     for v in vaults_to_watch(reader.read, static, factories):
         try:
             findings += check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
-                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "15")))
+                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "30")))
         except Exception as e:
             findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300]))
     if env.get("RELAYER_HEALTH_URL"):

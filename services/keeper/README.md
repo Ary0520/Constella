@@ -17,8 +17,10 @@ Per vault, per tick:
    policy after the trades — and nothing is sent if the simulation fails.
 5. Storage rent (A1): contracts renew what a transaction touches; each tick the keeper renews whatever is
    idle - the vault / policy / oracle / registry instances, their WASM code, the vault's policy records and
-   open claims - with one permissionless `ExtendFootprintTTL` when fewer than `KEEPER_TTL_MIN_DAYS` (20)
-   remain, to `KEEPER_TTL_EXTEND_DAYS` (30). Idle user share balances are restored automatically by the next
+   open claims - with one permissionless `ExtendFootprintTTL` when fewer than `KEEPER_TTL_MIN_DAYS` (35)
+   remain, to `KEEPER_TTL_EXTEND_DAYS` (60): always ahead of the contracts' own 29-day self-extension, whose rent
+   would otherwise land on the user's transaction (live 12 Dec 2026). Shared entries no vault references are listed in
+   `KEEPER_SHARED_CONTRACTS` / `KEEPER_SHARED_WASM`. Idle user share balances are restored automatically by the next
    transaction that needs them (at a fee).
 6. Settle claims: `CLAIM_RECORDED` events (from the RPC's oldest retained ledger, then a saved
    cursor) → `settle_claim` (permissionless, pays only the holder) once the asset is priced again;
