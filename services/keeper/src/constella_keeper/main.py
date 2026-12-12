@@ -12,7 +12,7 @@ KEEPER_VAULTS (comma-separated), KEEPER_FACTORIES (comma-separated vault
 factories whose index - vault_count / vault_at - lists users' own vaults;
 step 3), KEEPER_INTERVAL_SECONDS (300), KEEPER_ONCE,
 KEEPER_DRY_RUN, KEEPER_STATE_FILE, KEEPER_DEADLINE_SECONDS (300),
-KEEPER_TTL_MIN_DAYS (20), KEEPER_TTL_EXTEND_DAYS (30), KEEPER_SHARED_CONTRACTS and
+KEEPER_TTL_MIN_DAYS (35), KEEPER_TTL_EXTEND_DAYS (60) - above the contracts' own 29-day self-extension, KEEPER_SHARED_CONTRACTS and
 KEEPER_SHARED_WASM (shared passkey entries renewed with the baskets).
 
 Storage rent (A1): contracts renew what a transaction touches; the keeper
@@ -137,6 +137,10 @@ def settle_claims(chain: Chain, vault: str, state: Dict, dry_run: bool) -> list:
 
 
 DAY_LEDGERS = 17_280
+# Every Constella contract tops up its own storage when fewer than 29 days remain, and that rent lands on the
+# user whose transaction triggers it (live 12 Dec 2026: 18.15 XLM to create a basket). The keeper renews first.
+TTL_MIN_DAYS = 35
+TTL_EXTEND_DAYS = 60
 
 
 def rent_keys(chain: Chain, vault: str, state: Dict):
@@ -234,7 +238,7 @@ def discover_vaults(read: Callable[..., Any], static: List[str], factories: List
 
 
 def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
-         ttl_min_days: int = 20, ttl_extend_days: int = 30, shared=((), ())) -> None:
+         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ())) -> None:
     for v in vaults:
         try:
             log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s))
@@ -276,8 +280,8 @@ def cli() -> None:
     log(action="start", keeper=chain.keeper, vaults=vaults, factories=factories, dry_run=dry)
     while True:
         state = load_state(state_file)
-        tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", "20")),
-             int(env.get("KEEPER_TTL_EXTEND_DAYS", "30")), shared_from_env(env))
+        tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", TTL_MIN_DAYS)),
+             int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env))
         save_state(state_file, state)
         if env.get("KEEPER_ONCE") == "1":
             return
