@@ -5,6 +5,7 @@
 | [Product overview](../README.md) | What Constella is, with screenshots and videos |
 | [Architecture](ARCHITECTURE.md) | How the contracts, services and app fit together, plus live testnet addresses |
 | [Getting started](GETTING-STARTED.md) | Run it locally, run the tests, deploy to testnet |
+| [Pitch](PITCH.md) | Who it is for, the problem, the one-liner, the 30-second pitch and the honest limits |
 | [Open issues](OPEN-ISSUES.md) | Known issues and their status |
 | [Security](../SECURITY.md) | How to report a vulnerability |
 
