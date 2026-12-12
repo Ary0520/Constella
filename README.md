@@ -110,6 +110,25 @@ flowchart LR
 Deeper dive: **[Architecture](docs/ARCHITECTURE.md)** · [Build specification](docs/build-spec/README.md) ·
 [Collateral Passport](docs/build-spec/references/COLLATERAL-PASSPORT.md)
 
+## Built with Stellar
+
+| Tool | What Constella uses it for |
+|---|---|
+| **Soroban** smart contracts (Rust, SDK 28) | Every on-chain piece: vaults, the policy that holds your signed rules, the asset registry, the price oracles, accounts and recovery |
+| **Passkey smart wallets** ⭐ | Seedless sign-up with Face ID, Touch ID or Windows Hello: OpenZeppelin `stellar-accounts` smart accounts, a shared WebAuthn (secp256r1) verifier, sponsored creation |
+| **Reflector** ⭐ | A live price source in Constella's multi-source NAV oracle (SEP-40 pull feed; EURC on testnet) |
+| **OpenZeppelin stellar-contracts** 0.8 | Audited building blocks: `stellar-accounts` for the passkey accounts, `stellar-tokens` for the basket's share token |
+| **Fee sponsorship** | Users hold no XLM: Constella's relayer pays every network fee, within quotas enforced on chain by the `fee-sponsor` contract |
+| **Etherfuse USTRY** | Tokenized US Treasuries, the basket's Treasury sleeve, priced from the bond's own value |
+| **Blend** | The USDC lending sleeve, and the market the Collateral Passport is built for |
+| **Soroswap** | Where the keeper rebalances baskets, only within each basket's signed rules |
+| **Circle USDC, EURC and CCTP V2** | The basket's dollars and euros; USDC bridged in from Base or Ethereum |
+| **RedStone** | A second, independent price source for USTRY |
+| **Stellar Wallets Kit** | Sign in with Freighter, xBull, LOBSTR, Albedo or Hana instead of a passkey |
+| **Stellar SDKs and RPC** | `@stellar/stellar-sdk` 17 in the app, `stellar-sdk` 17 in the Python services |
+
+⭐ The Build Your Bridge hackathon lists these as ecosystem tools.
+
 ## Fees
 
 **10% of the profit** a basket earns above its high-water mark, and nothing on principal or when it earns nothing.
