@@ -47,6 +47,12 @@ Also noted (not bugs, product gaps):
   transaction started paying the extension (~0.98 XLM), above the relayer's 0.3 XLM cap, so deposits failed
   (FEE_TOO_HIGH). Fixed by hand (extended to ~87 days; 116 testnet XLM paid by admin). Proper fix: the keeper renews
   these shared entries too (and the watchdog alarms on them); `threshold_policy` code has already expired (unused today).
+- **Users paying storage rent (high) - FOUND AND FIXED 12 Dec 2026:** creating a basket asked for 18.15 XLM (relayer
+  cap 7 XLM, FEE_TOO_HIGH) during a demo recording. Every Constella contract tops up its own storage when fewer than
+  29 days remain, but the keeper only renewed at 20 days, so between 20 and 29 days the user's transaction paid (the
+  shared vault code was at 21 days). Unblocked by hand (23 shared entries extended to 60 days, tx 8afa3f0a). Fixed:
+  the keeper renews below 35 days to 60, also covers the vault factories / fee sponsor / collateral oracle / device
+  registry, and the watchdog alarms at 30 days. This likely also explains the "fee estimate" note below.
 - **Fee estimate (low, unexplained):** a redeem simulation from a fresh holder quoted 0.98 XLM while the same redeem
   executed for 0.015 XLM. After the extension above, the passkey deposit/withdraw e2e passes. Investigate if it recurs.
 - **No persistent storage on Railway (medium, found 6 Dec 2026):** `/data` has no volume, so every deploy wipes the
