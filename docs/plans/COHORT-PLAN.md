@@ -46,6 +46,8 @@ Nobody outside the project should test the app before this is done.
 | 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | To do |
 | 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Fixed, not live yet.** It also never cleared old alarms, and a failed read could crash it |
 
+| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | Owner's account restored by hand on 19 Dec. Lasting fix to do |
+
 ### Step 3: Borrow against a basket (20 to 25 Dec). Deliverable 1
 | # | Work | Done when | Status |
 |---|---|---|---|

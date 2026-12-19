@@ -78,3 +78,8 @@ Also noted (not bugs, product gaps):
   basket page, not on Home.
 - **Watchdog noise (medium):** it alerts on one failed network read ("unreadable"), so a real alert would be lost. It
   should need repeated failures. It also doesn't check that the app itself loads (Vercel returned 500s briefly on 19 Dec).
+- **Idle passkey accounts get locked out (high):** an account's contract and its code expire on the network after about 30
+  days. The next action then has to pay to restore them (about 22 test XLM for an account on the older code), which is above
+  the relayer's cap, so it fails. Found on 19 Dec on the owner's own account, one day after it last worked; both entries
+  were restored and extended by 75 days by hand. The keeper renews only the newest account code, not older code and not each
+  user's account. Lasting fix: renew every account we created and every account code version in use.
