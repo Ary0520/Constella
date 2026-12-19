@@ -59,3 +59,22 @@ Also noted (not bugs, product gaps):
   relayer's recovery mailbox (pending guardian approvals), bridge state (resume of in-flight transfers) and rate
   limits, and the keeper's state file. On-chain state is unaffected and CCTP mints cannot repeat. Fix: a Railway
   volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live. **FIXED 6 Dec 2026:** volume mounted at `/data`; persistence verified across a restart.
+
+## Found 18-19 Dec 2026 (mentor demo, live logs, and a new-user walk through the live app)
+- **Stella's reply gets cut off (high):** the chat model hits its 1,200-token limit, both attempts fail ("model output
+  truncated at max_tokens"), and the app falls back to the rule-based reader ("I'm having trouble thinking right now").
+  Seen on 18 Dec and again on 19 Dec on a first message that asked for exact percentages. Where: `services/ai-engine/src/api.py`.
+- **Stella promises a mix the engine won't build (high):** she said "about 35% lent on Blend" and the basket had 15%; she
+  said "60% in US Treasuries" and the build failed as INFEASIBLE (per-asset cap 25%). She isn't told the caps, and her
+  one-sentence thesis drops the user's numbers. The "Where the basket differs" list doesn't mention it either.
+- **"Can you lose my money?" gets a canned non-answer (high):** 3 of 3 tries on 19 Dec. The promise guard replaces her
+  reply with "I can't promise outcomes like that". The facts page already has the honest answer.
+- **The differences list is jargon (medium):** e.g. "Strictly excluded 'equity' category from portfolio constituents in
+  accordance with mandate", and it lists items that don't differ ("100.0% USD -> 100.0% USD").
+- **Treasury target equals its cap (high):** target 25%, cap 25%. If the pool sells slightly below the oracle price, or the
+  bond rises, the holding lands over the cap and the vault rejects the rebalance (Error #27). A 15 USDC basket sat in cash
+  for 80 minutes. Fix: leave headroom between target and cap, red test first.
+- **New users hit a dead end (medium):** 14 clicks and 87 seconds lead to an empty basket; test USDC is only offered on the
+  basket page, not on Home.
+- **Watchdog noise (medium):** it alerts on one failed network read ("unreadable"), so a real alert would be lost. It
+  should need repeated failures. It also doesn't check that the app itself loads (Vercel returned 500s briefly on 19 Dec).
