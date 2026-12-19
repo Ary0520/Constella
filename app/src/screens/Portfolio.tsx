@@ -5,10 +5,12 @@ import { useState } from "react";
 import { useSession } from "../session";
 import { formatUnits, listBaskets, readPosition, readVault, type SleeveView } from "../core/vaults";
 import { sv } from "../core/chain";
+import { friendlyChainError } from "../core/errors";
+import { offerTestMoney } from "../core/home";
 import { assetName, COLORS } from "../core/labels";
 import { loadProfile } from "../core/profile";
 import { appPath, navigate } from "../router";
-import { useAsync } from "../ui/hooks";
+import { useAction, useAsync } from "../ui/hooks";
 import { Icon } from "../ui/kit";
 import { Beads, MixBeads, Odo, Skel, SkelCard, Status } from "../ui/v2";
 
@@ -45,6 +47,18 @@ export function Portfolio() {
     const usdc = BigInt(await chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0));
     return { rows, usdc };
   }, [me]);
+
+  const act = useAction();
+  const testMoney = () => act.run("faucet", async () => {
+    try { await chain.relayer("/faucet", { address: me }); } catch (e: any) { throw new Error(friendlyChainError(String(e?.message ?? e))); }
+    // The relayer answers once the transfer is sent; wait until the network shows it.
+    for (let i = 0; i < 10; i++) {
+      if (BigInt(await chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0)) > 0n) break;
+      await new Promise((done) => setTimeout(done, 1500));
+    }
+    q.reload();
+    return "100 test USDC is in your account. It's test money, not real dollars.";
+  });
 
   const total = q.data?.rows.reduce((n, r) => n + r.pos.value, 0n) ?? 0n;
   const usdc = q.data?.usdc ?? 0n;
@@ -93,7 +107,12 @@ export function Portfolio() {
         </div>
       </section>
 
+      {act.error && <div className="c-note c-note-bad" role="alert">{act.error}</div>}
+      {act.done && <div className="c-note c-note-ok" role="status">{act.done}</div>}
       <div className="c-actions c-rise">
+        {offerTestMoney({ kind: identity?.kind, usdc: q.data?.usdc, network: cfg.network.name ?? "" }) && (
+          <button onClick={testMoney} disabled={!!act.busy} data-act="home-faucet"><Icon name="spark" />{act.busy ? "Sending test money…" : "Get 100 test USDC"}</button>
+        )}
         <button onClick={() => navigate("/new")}><Icon name="spark" />New basket with Stella</button>
         <button onClick={() => navigate("/bring")} data-act="bring-link"><Icon name="bridge" />Bring USDC from another chain<Icon name="out" /></button>
         <button onClick={() => navigate("/passport")}><Icon name="passport" />Borrowing power<Icon name="out" /></button>

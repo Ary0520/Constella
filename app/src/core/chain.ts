@@ -10,7 +10,7 @@ import { Assertion, attachSignature, getAssertion, signingInput, testAssertion }
 const X = xdr as any;
 
 export interface Config {
-  network: { rpc_url: string; passphrase: string; friendbot: string };
+  network: { rpc_url: string; passphrase: string; friendbot: string; name?: string };
   assets: { USDC: string; EURC: string; issuer: string };
   contracts: Record<string, string>;
   accounts: Record<string, string>;

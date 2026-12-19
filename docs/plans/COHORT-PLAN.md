@@ -42,9 +42,9 @@ Nobody outside the project should test the app before this is done.
 | # | Problem | Done when | Status |
 |---|---|---|---|
 | 2.1 | The Treasury target (25%) equals its cap (25%), so a good price or a rise in the bond makes the vault reject the rebalance | A new basket fills when the pool trades slightly above or below the oracle price. No safety rule is loosened | **Fixed, not live yet.** On testnet the old plan is rejected (error 27), the new one fills the basket (tx 0673af26) |
-| 2.2 | A new account lands on an empty basket, and test USDC is offered only on the basket page | A new account can get test USDC from Home | To do |
+| 2.2 | A new account lands on an empty basket, and test USDC is offered only on the basket page | A new account can get test USDC from Home | **Built, not live yet.** A new account got $100 in 5 seconds on testnet |
 | 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | To do |
-| 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | To do |
+| 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Fixed, not live yet.** It also never cleared old alarms, and a failed read could crash it |
 
 ### Step 3: Borrow against a basket (20 to 25 Dec). Deliverable 1
 | # | Work | Done when | Status |
