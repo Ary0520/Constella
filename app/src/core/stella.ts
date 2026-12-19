@@ -50,7 +50,13 @@ export const plainReason = (assetId: string) => REASONS[assetId] ?? "An asset fr
 
 // ---------------------------------------------------------------- chat (POST /chat)
 export interface ChatMsg { role: "user" | "stella"; text: string }
-export interface StellaTurn { reply: string; quick_replies: string[]; ready: boolean; thesis: string | null; source: string }
+export interface StellaTurn { reply: string; quick_replies: string[]; ready: boolean; thesis: string | null; source: string; asked?: Record<string, number> }
+
+/** Where the basket really differs from the numbers the user said. The engine works this out, not the model. */
+export function differenceLines(draft: any): { key: string; said: string; got: string; why: string }[] {
+  const d = draft?.differences;
+  return Array.isArray(d) ? d.map((x) => ({ key: String(x.what), said: String(x.asked), got: String(x.got), why: String(x.why) })) : [];
+}
 
 /** One Stella turn from the engine. null = chat unavailable (model off, budget used, offline):
  * the app then sends the user's own words straight to the engine's rule-based reader. */

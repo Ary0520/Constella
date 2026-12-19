@@ -90,7 +90,7 @@ class SpendGuard:
 
 class OpenRouterClient:
     def __init__(self, guard: SpendGuard, models: Optional[List[str]] = None, key: Optional[str] = None,
-                 max_tokens: int = 1200, timeout: float = 60.0):
+                 max_tokens: int = 1200, timeout: float = 60.0, reasoning_effort: Optional[str] = None):
         self.key = key if key is not None else os.environ.get("OPENROUTER_API_KEY", "")
         if not self.key:
             raise LLMError("OPENROUTER_API_KEY is not set")
@@ -98,6 +98,7 @@ class OpenRouterClient:
         self.models = list(models or DEFAULT_MODELS)
         self.max_tokens = max_tokens
         self.timeout = timeout
+        self.reasoning_effort = reasoning_effort
         self._prices: Optional[Dict[str, tuple]] = None
 
     def prices(self) -> Dict[str, tuple]:
@@ -132,6 +133,10 @@ class OpenRouterClient:
             "response_format": {"type": "json_schema", "json_schema": {"name": schema_name, "strict": True, "schema": schema}},
             "provider": {"require_parameters": True, "data_collection": "deny", "zdr": True},
         }
+        if self.reasoning_effort:
+            # Hidden reasoning counts toward max_tokens. Measured 19 Dec 2026 on Claude Haiku 5.5: up to 983 of the
+            # 1,200 tokens went to it, and the reply was cut off.
+            body["reasoning"] = {"effort": self.reasoning_effort}
         resp = _request("POST", "/chat/completions", self.key, body, timeout=self.timeout)
         usage = resp.get("usage") or {}
         cost = usage.get("cost")

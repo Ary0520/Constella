@@ -178,12 +178,24 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
     cur = dict(base.currency_exposure)
     usd, eur = take("usd", "USD share"), take("eur", "EUR share")
     llm_cur = {k: x for k, x in (("USD", usd), ("EUR", eur)) if x is not None}
+    if set(llm_cur) == {"USD"} and llm_cur["USD"] < 1.0 and not re.search(r"\beur|€", thesis, re.I):
+        # "Keep 40% ready, in dollars" states a cash share. With no euros mentioned there is nothing to split against,
+        # and reading it as "only 40% dollars" made the basket impossible to build (live 19 Dec 2026).
+        llm_cur = {}
+        cur = {"USD": 1.0}
     if llm_cur:
         if sum(llm_cur.values()) > 1.0 + 1e-9:
             amb.append("AI reading of the currency split adds up to more than 100%; kept the rule-based reading.")
         else:
             if base.confidence.get("currency_exposure", 0) >= 0.95 and llm_cur != cur:
                 amb.append(f"Two readings of the currency split ({cur} vs {llm_cur}); used the AI reading - please confirm.")
+            # A partial split leaves the rest in the other currency, as the rule-based reader does. Without this,
+            # "20% in euro" became "20% euro and nothing else", which no basket can meet (live 19 Dec 2026).
+            rest = round(1.0 - sum(llm_cur.values()), 4)
+            if rest > 0.001:
+                other = "USD" if "EUR" in llm_cur else "EUR"
+                if other not in llm_cur:
+                    llm_cur[other] = rest
             cur = llm_cur
             conf["currency_exposure"] = 0.95
 
@@ -247,7 +259,14 @@ FORBIDDEN = re.compile(r"guarant|risk[- ]?free|no risk|cannot lose|can't lose|in
 _DISCLAIMER = re.compile(
     r"\bno\s+guarant\w*"  # "no" only in "no guarantee": "no doubt it's risk-free" is a promise
     r"|\b(?:not|never|nothing|without|aren['’]t|isn['’]t|wasn['’]t|won['’]t|cannot\s+be|can['’]t\s+be)"
-    r"(?:\s+\w+){0,3}?\s+(?:guarant\w*|risk[- ]?free|(?:fdic[- ])?insured|fdic\w*)", re.I)
+    r"(?:\s+\w+){0,3}?\s+(?:guarant\w*|risk[- ]?free|(?:fdic[- ])?insured|fdic\w*)"
+    # ... and the rest of the same list: "nothing here is guaranteed by the government or insured".
+    r"(?:[^.,;:!?\n]{0,40}?\b(?:or|nor)\s+(?:guarant\w*|risk[- ]?free|(?:fdic[- ])?insured))*"
+    # "I can't promise that your money is safe or that it can't lose value": a refusal to promise, up to the end of
+    # its own clause. Live 19 Dec 2026 the filter deleted these, so "can you lose my money?" never got an answer.
+    r"|\b(?:can(?:no|['’])t|won['’]t|will\s+not|don['’]t|never|(?:nobody|no\s+one)\s+can)\s+"
+    r"(?:ever\s+|honestly\s+)?(?:promise|guarantee|say|claim|tell\s+you|assure\s+you)\b"
+    r"(?:(?!\b(?:and|but|so|yet|because|although|while|except)\b)[^.,;:!?\n])*", re.I)
 
 
 def makes_promise(text: str) -> bool:

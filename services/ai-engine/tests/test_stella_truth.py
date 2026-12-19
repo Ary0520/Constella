@@ -127,6 +127,15 @@ def test_the_list_has_no_jargon():
         assert word not in said, word
 
 
+def test_the_reason_given_is_the_real_one():
+    draft, cands, opt = build("Keep a quarter ready any day, in dollars; lend a little.")
+    at_cap = {"treasuries": 60.0}
+    why = {d["what"]: d["why"] for d in plain_differences({**at_cap, "euro": 30.0}, draft, opt, cands)}
+    built = opt.sleeve_weights.get("usd_gov_fund", 0) * 100
+    assert ("No single asset" in why["treasuries"]) == (built >= draft.max_single_asset_weight * 100 - 1)
+    assert "No single asset" not in why["euro"], "it holds no euros at all, so the limit is not why"
+
+
 def test_the_api_returns_the_differences(base):  # noqa: F811
     body = {"text": "Keep a quarter ready any day, in dollars; lend a little.", "jurisdiction": "DE", "investor_class": "retail"}
     status, out, _ = call(base, "/thesis", {**body, "asked": {"lending": 35}})
@@ -160,3 +169,48 @@ def test_a_dollar_share_without_any_euros_is_not_a_split():
     kept = merge_parse(both, parse_thesis(both), {"numbers": [
         {"field": "usd", "pct": 60, "quote": "60% in dollars"}, {"field": "eur", "pct": 40, "quote": "40% in euro"}]})
     assert kept.currency_exposure == {"USD": 0.6, "EUR": 0.4}  # a real split is untouched
+
+
+# ---------------------------------------------------------------- the app says "company", so the engine must understand it
+@pytest.mark.parametrize("text,cap", [
+    ("Savings in dollars, no single company above 20%.", 0.20), ("Up to 60% per asset and 60% per company.", 0.60),
+    ("At most 15% with any one company.", 0.15), ("Savings in dollars. At most 20% per issuer.", 0.20),
+])
+def test_a_limit_per_company_is_understood(text, cap):
+    assert parse_thesis(text).max_issuer_weight == cap
+
+
+def test_my_company_is_not_a_limit():
+    draft = parse_thesis("For my company, at least 10% instant cash; the company keeps 20% ready.")
+    assert draft.max_issuer_weight == DEFAULT_MAX_ISSUER
+
+
+# ---------------------------------------------------------------- found while trying to break the fix (19 Dec 2026)
+@pytest.mark.parametrize("numbers,expected", [
+    ([{"field": "eur", "pct": 20, "quote": "20% in euro"}], {"EUR": 0.2, "USD": 0.8}),
+    ([{"field": "usd", "pct": 80, "quote": "80% in dollars"}], {"USD": 0.8, "EUR": 0.2}),
+])
+def test_a_partial_euro_split_keeps_the_rest(numbers, expected):
+    """The AI's "20% in euro" used to drop the other 80%, so every euro basket Stella described failed to build."""
+    text = "Savings that earn, 20% in euro, 80% in dollars, at least 30% instant cash; lend a little."
+    got = merge_parse(text, parse_thesis(text), {"numbers": numbers}).currency_exposure
+    assert got == pytest.approx(expected)
+
+
+def test_a_share_the_rules_allow_is_not_blamed_on_the_rules():
+    draft, cands, opt = build("Keep a quarter ready any day, in dollars; lend a little.")
+    (d,) = plain_differences({"lending": 5.0}, draft, opt, cands)
+    assert "limits, not exact shares" in d["why"]
+
+
+@pytest.mark.parametrize("honest", [
+    "No, nothing here is guaranteed by the government or insured. You can lose money.",  # deleted live, 19 Dec 2026
+    "It isn't guaranteed or FDIC-insured.",
+])
+def test_a_denial_covers_the_whole_list(honest):
+    assert not makes_promise(honest)
+
+
+@pytest.mark.parametrize("promise", ["It isn't risky, or so they say: it's insured.", "Not now. Your money is insured.", "Nothing to fear, it is insured"])
+def test_a_denial_does_not_cover_the_next_claim(promise):
+    assert makes_promise(promise)

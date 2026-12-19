@@ -42,7 +42,7 @@ def _fractions_as_percent(text: str) -> str:
     return text
 _MAX_WORDS = re.compile(r"no more than|not more than|at most|\bmax(?:imum)?\b|\bup to\b|\bcap(?:ped)?\b|\blimit(?:ed)?\b|\babove\b|\bover\b|\bceiling\b|<=|≤")
 _MIN_WORDS = re.compile(r"at least|\bminimum\b|\bmin\b|no less than|not less than")
-_ISSUER = re.compile(r"\bissuers?\b")
+_ISSUER = re.compile(r"\bissuers?\b|\b(?:single|any|each|one|per)\s+(?:one\s+|single\s+)?compan(?:y|ies)\b")
 _ASSET = re.compile(r"\b(?:single|any|each|one|per)\s+(?:single\s+)?(?:assets?|tokens?|holdings?|positions?)\b")
 
 

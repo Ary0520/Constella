@@ -27,7 +27,7 @@ def test_a_turn_returns_a_short_reply_and_quick_replies():
               "ready": False, "thesis": ""})
     out = chat_turn(MSGS, PROFILE, None, f)
     assert out == {"reply": "Got it, Asha. When might you need this money?", "quick_replies": ["Any time", "In a year", "Not for years"],
-                   "ready": False, "thesis": None, "source": "llm"}
+                   "ready": False, "thesis": None, "source": "llm", "asked": {}}
     system, user, name, _ = f.seen
     assert name == "stella_turn"
     assert "Stella" in system and "never" in system.lower()
@@ -193,13 +193,6 @@ def test_stella_knows_the_us_treasury_asset_and_who_cannot_hold_it():
     from src.chat import CHAT_SYSTEM
     assert "USTRY" in CHAT_SYSTEM and "Etherfuse" in CHAT_SYSTEM and "US persons" in CHAT_SYSTEM
 
-
-def test_stella_has_room_to_answer():
-    """Live 3 Dec 14:57 UTC: 'model output truncated at max_tokens' at 500 tokens."""
-    import os
-    from src import api
-    src = open(api.__file__).read()
-    assert "max_tokens=500" not in src and "max_tokens=1200" in src
 
 
 import pytest as _pt

@@ -63,10 +63,10 @@ def test_an_ungrounded_number_is_dropped_and_flagged():
 
 
 def test_caps_take_the_stricter_reading_and_flag_disagreement():
-    t = "No more than 20% per issuer; 15% each is the most any one company should get. Runway."
+    t = "No more than 20% per issuer; 15% each is the most any one business should get. Runway."
     base = parse_thesis(t)
     assert base.max_issuer_weight == 0.20  # the rules miss the second statement
-    d = merge_parse(t, base, blank(max_issuer_pct=15, max_issuer_quote="15% each is the most any one company should get"))
+    d = merge_parse(t, base, blank(max_issuer_pct=15, max_issuer_quote="15% each is the most any one business should get"))
     assert d.max_issuer_weight == 0.15 and any("stricter" in a for a in d.ambiguities)
     # A grounded but looser (mis)reading cannot loosen the rule-based 20%.
     t2 = "No more than 20% per issuer, and 25% total in t-bills."
