@@ -2892,7 +2892,7 @@ mod collateral_passport {
     use super::w1::*;
     use super::*;
     use constella_collateral_oracle::{Asset as CAsset, CollateralOracle, CollateralOracleClient};
-    use constella_testkit::blend::{self, pool::Request, BORROW, SUPPLY, SUPPLY_COLLATERAL};
+    use constella_testkit::blend::{self, pool::Request, BORROW, FILL_USER_LIQUIDATION, REPAY, SUPPLY, SUPPLY_COLLATERAL, WITHDRAW_COLLATERAL};
 
     fn refresh(r: &R) {
         let env = &r.s.env;
@@ -2924,6 +2924,7 @@ mod collateral_passport {
         let kit = r.s.vault.get_listing_kit();
         let mut cfg = blend::default_reserve(7);
         cfg.c_factor = kit.recommended_ltv_bps * 1_000; // bps -> 7 decimals
+        cfg.l_factor = 0; // collateral only: nobody may borrow the basket shares others have locked (step 18)
         b.pool.queue_set_reserve(&r.s.vault.address, &cfg);
         env.ledger().set_timestamp(env.ledger().timestamp() + 7 * 24 * 3600 + 1);
         b.pool.set_reserve(&r.s.vault.address);
@@ -3004,5 +3005,115 @@ mod collateral_passport {
         assert!(feed3.try_list_vault(&p.r.s.vault.address).is_err());
         assert!(!feed3.is_listed(&p.r.s.vault.address));
         let _ = admin2;
+    }
+
+    fn submit(p: &P, who: &Address, reqs: &[(u32, Address, i128)]) -> Result<(), ()> {
+        let env = &p.r.s.env;
+        let mut v = Vec::new(env);
+        for (t, a, n) in reqs {
+            v.push_back(Request { request_type: *t, address: a.clone(), amount: *n });
+        }
+        p.b.pool.try_submit(who, who, who, &v).map(|_| ()).map_err(|_| ())
+    }
+
+    fn later(p: &P, seconds: u64) {
+        let env = &p.r.s.env;
+        env.ledger().with_mut(|l| { l.timestamp += seconds; l.sequence_number += (seconds / 5) as u32; });
+        refresh(&p.r);
+    }
+
+    /// Step 18: the whole life of a loan. One signature locks and borrows, one repays and unlocks, and the borrower
+    /// ends with every share they started with. Asking to repay more than the debt is refunded, because interest
+    /// keeps growing between reading the debt and paying it.
+    #[test]
+    fn a_borrower_gets_every_share_back_after_repaying() {
+        let p = setup();
+        let (env, who) = (&p.r.s.env, p.r.depositor.clone());
+        let (share, usdc) = (p.r.s.vault.address.clone(), p.r.s.usdc_addr.clone());
+        let shares = p.r.s.vault.balance(&who);
+        let cash = p.r.s.usdc.balance(&who);
+        submit(&p, &who, &[(SUPPLY_COLLATERAL, share.clone(), shares), (BORROW, usdc.clone(), 1_000 * ONE)]).expect("lock all and borrow");
+        assert_eq!(p.r.s.vault.balance(&who), 0);
+        assert_eq!(p.r.s.vault.balance(&p.b.pool.address), shares);
+        later(&p, 30 * 86_400);
+        // The shares can't leave while the loan needs them.
+        assert!(submit(&p, &who, &[(WITHDRAW_COLLATERAL, share.clone(), shares)]).is_err(), "unlocking under a loan is refused");
+        p.r.s.usdc_admin.mint(&who, &(100 * ONE)); // interest has to come from somewhere
+        let before = p.r.s.usdc.balance(&who);
+        submit(&p, &who, &[(REPAY, usdc.clone(), 1_050 * ONE), (WITHDRAW_COLLATERAL, share.clone(), i64::MAX as i128)]).expect("repay all and unlock");
+        let paid = before - p.r.s.usdc.balance(&who);
+        assert!(paid > 1_000 * ONE && paid < 1_050 * ONE, "the rest of the 1,050 came back: paid {paid}");
+        assert_eq!(p.r.s.vault.balance(&who), shares, "every share is back");
+        let pos = p.b.pool.get_positions(&who);
+        assert!(pos.collateral.is_empty() && pos.liabilities.is_empty(), "nothing left open");
+        assert!(p.r.s.usdc.balance(&who) < cash + 100 * ONE, "borrowing cost interest");
+        let _ = env;
+    }
+
+    /// Step 18 (found by review, 19 Dec 2026): with a liability factor above zero, strangers could borrow the shares
+    /// others have locked, and the owner could not unlock them. Blend never lets it be set to zero later.
+    #[test]
+    fn nobody_can_borrow_the_shares_others_have_locked() {
+        let p = setup();
+        let env = &p.r.s.env;
+        let (share, usdc) = (p.r.s.vault.address.clone(), p.r.s.usdc_addr.clone());
+        let shares = p.r.s.vault.balance(&p.r.depositor);
+        submit(&p, &p.r.depositor, &[(SUPPLY_COLLATERAL, share.clone(), shares / 2)]).expect("lock");
+        let stranger = Address::generate(env);
+        p.r.s.usdc_admin.mint(&stranger, &(100_000 * ONE));
+        for n in [1, ONE, shares / 10] {
+            assert!(submit(&p, &stranger, &[(SUPPLY_COLLATERAL, usdc.clone(), 100_000 * ONE), (BORROW, share.clone(), n)]).is_err(), "borrowed {n} locked shares");
+        }
+        assert_eq!(p.r.s.vault.balance(&stranger), 0);
+    }
+
+    /// Borrowing stops exactly at the basket's own recommended limit, however it is approached.
+    #[test]
+    fn borrowing_over_the_limit_is_refused() {
+        let p = setup();
+        let (share, usdc) = (p.r.s.vault.address.clone(), p.r.s.usdc_addr.clone());
+        let who = p.r.depositor.clone();
+        let shares = p.r.s.vault.balance(&who);
+        let value = shares * p.r.s.vault.get_nav_conservative().unwrap().price / ONE;
+        let limit = value * p.r.s.vault.get_listing_kit().recommended_ltv_bps as i128 / 10_000 * 75 / 100; // the test kit's USDC factor
+        assert!(submit(&p, &who, &[(SUPPLY_COLLATERAL, share.clone(), shares), (BORROW, usdc.clone(), limit + ONE)]).is_err());
+        submit(&p, &who, &[(SUPPLY_COLLATERAL, share, shares), (BORROW, usdc.clone(), limit - ONE)]).expect("just under the limit");
+        assert!(submit(&p, &who, &[(BORROW, usdc, 2 * ONE)]).is_err(), "and not a second time either");
+    }
+
+    /// A loan that outgrows its collateral can be closed by anyone: the lender is paid, the borrower keeps the rest.
+    #[test]
+    fn an_unhealthy_loan_is_liquidated_and_the_lender_is_paid() {
+        let p = setup();
+        let env = &p.r.s.env;
+        let (share, usdc) = (p.r.s.vault.address.clone(), p.r.s.usdc_addr.clone());
+        let who = p.r.depositor.clone();
+        let shares = p.r.s.vault.balance(&who);
+        let value = shares * p.r.s.vault.get_nav_conservative().unwrap().price / ONE;
+        let limit = value * p.r.s.vault.get_listing_kit().recommended_ltv_bps as i128 / 10_000 * 75 / 100;
+        submit(&p, &who, &[(SUPPLY_COLLATERAL, share.clone(), shares), (BORROW, usdc.clone(), limit - ONE)]).unwrap();
+        let one = |a: &Address| Vec::from_array(env, [a.clone()]);
+        assert!(p.b.pool.try_new_auction(&0, &who, &one(&usdc), &one(&share), &50).is_err(), "a healthy loan can't be touched");
+        for _ in 0..18 {
+            later(&p, 30 * 86_400); // interest alone takes it over the limit
+        }
+        let owed = p.b.pool.get_positions(&who).liabilities.get(p.b.usdc_index).unwrap();
+        let mut sold = None;
+        for pct in 1..=100u32 {
+            if p.b.pool.try_new_auction(&0, &who, &one(&usdc), &one(&share), &pct).is_ok() {
+                sold = Some(pct);
+                break;
+            }
+        }
+        let pct = sold.expect("an unhealthy loan can be put up for sale");
+        later(&p, 200 * 5); // the point where the full lot is offered for the full debt
+        let buyer = Address::generate(env);
+        p.r.s.usdc_admin.mint(&buyer, &(100_000 * ONE));
+        submit(&p, &buyer, &[(SUPPLY_COLLATERAL, usdc.clone(), 50_000 * ONE), (FILL_USER_LIQUIDATION, who.clone(), 100), (REPAY, usdc.clone(), 40_000 * ONE)]).expect("buyer takes over part of the debt and pays it");
+        let after = p.b.pool.get_positions(&who);
+        assert!(after.liabilities.get(p.b.usdc_index).unwrap_or(0) < owed, "the debt went down ({pct}% sold)");
+        assert!(after.collateral.len() <= 1);
+        let left = after.collateral.values().iter().sum::<i128>();
+        assert!(left > 0 || after.liabilities.is_empty(), "the borrower keeps what wasn't sold");
     }
 }

@@ -10,12 +10,12 @@ import { useLoading } from "./hooks";
 const NAV: { to: string; name: RouteName; label: string; icon: string }[] = [
   { to: "/", name: "home", label: "Home", icon: "home" },
   { to: "/new", name: "new", label: "Stella", icon: "spark" },
-  { to: "/passport", name: "passport", label: "Collateral Passport", icon: "passport" },
+  { to: "/borrow", name: "borrow", label: "Borrow", icon: "passport" },
   { to: "/bring", name: "bring", label: "Bring USDC", icon: "bridge" },
   { to: "/assets", name: "assets", label: "Assets", icon: "assets" },
   { to: "/facts", name: "facts", label: "Facts you can check", icon: "facts" },
 ];
-const TITLES: Partial<Record<RouteName, string>> = { home: "Home", new: "Stella", vault: "Basket", passport: "Collateral Passport", bring: "Bring USDC",
+const TITLES: Partial<Record<RouteName, string>> = { home: "Home", new: "Stella", vault: "Basket", passport: "Collateral Passport", bring: "Bring USDC", borrow: "Borrow",
   assets: "Assets", facts: "Facts", account: "Account" };
 
 function Link({ to, current, children, label, className }: { to: string; current: boolean; children: ReactNode; label?: string; className?: string }) {
@@ -29,7 +29,7 @@ export function Shell({ route, children }: { route: RouteName; children: ReactNo
   const { identity } = useSession();
   const address = identity?.kind === "passkey" ? identity.account.address : identity?.signer.address ?? "";
   const name = loadProfile(address)?.name?.trim();
-  const current = (n: RouteName) => n === route || (n === "home" && route === "vault");
+  const current = (n: RouteName) => n === route || (n === "home" && route === "vault") || (n === "borrow" && route === "passport");
   const busy = useLoading();
   return (
     <div className="c-shell v2">

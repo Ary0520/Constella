@@ -9,6 +9,7 @@ const VAULT_ERRORS: Record<string, string> = {
 export function friendlyChainError(m: string): string {
   const code = /Error\(Contract, #(\d+)\)/.exec(m)?.[1];
   if (code && VAULT_ERRORS[code]) return VAULT_ERRORS[code];
+  if (/RATE_LIMITED.*actions|capacity for actions/i.test(m)) return "That's a lot of activity from this connection today. Try again tomorrow, or connect a Stellar wallet, which pays its own small fees.";
   if (/RATE_LIMITED|once a day/i.test(m)) return "The test-USDC faucet gives each account one top-up a day. Try again tomorrow.";
   if (/faucet_refused|trustline/i.test(m)) return "This wallet needs to accept USDC first (button above).";
   if (/NotAllowedError|timed out/i.test(m)) return "The signature prompt was closed. Nothing was sent.";

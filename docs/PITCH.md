@@ -32,7 +32,7 @@ usually means a foreign brokerage and paperwork, or a stablecoin that earns noth
 and asks for trust. With Constella, you just say what the money is for, like 'keep a quarter ready any day, let the
 rest earn', and it builds a simple mix of digital dollars and tokenized US Treasuries on Stellar. The rules are
 enforced by code, the money stays in your own account, and you sign in with your face. It's live on Stellar testnet
-today, and next we're adding the Collateral Passport, so you can borrow against your basket without selling it."
+today. You can even borrow dollars against one of our shared baskets without selling it."
 
 ## Short description (forms, about 60 words)
 Constella helps people hold savings in digital dollars and tokenized US Treasuries on Stellar. Say what the money is
@@ -45,5 +45,6 @@ Stellar testnet.
 - No promised returns. Testnet assets have no real value.
 - The Treasury token (Etherfuse USTRY) is not available to US persons, and its issuer can freeze tokens. Constella
   shows this to users.
-- The Collateral Passport (borrowing) is coming next. It isn't live.
+- Borrowing works with Constella's two shared baskets, on testnet. Borrowing against your own private basket comes next.
+- A basket can be sold to repay a loan, without notice, if it loses too much value. The app leaves room before that point.
 - Fees: 10% of profit above the basket's high-water mark, capped at 0.20% a year. Nothing when it earns nothing.

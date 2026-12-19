@@ -39,8 +39,10 @@ pub const SCALAR_7: i128 = 10_000_000;
 pub const SUPPLY: u32 = 0;
 pub const WITHDRAW: u32 = 1;
 pub const SUPPLY_COLLATERAL: u32 = 2;
+pub const WITHDRAW_COLLATERAL: u32 = 3;
 pub const BORROW: u32 = 4;
 pub const REPAY: u32 = 5;
+pub const FILL_USER_LIQUIDATION: u32 = 6;
 /// Blend v2 b_rate / d_rate scale (12 decimals).
 pub const RATE_SCALE: i128 = 1_000_000_000_000;
 

@@ -39,13 +39,19 @@ def env_secret(name: str) -> str:
     raise SystemExit(f"{name} missing")
 
 
+def lp_secret() -> str:
+    """Our testnet market maker: lends in the borrowing market, owns the pool and the test BLND. Kept off the hosted services
+    (security review, 19 Dec 2026); the public faucet has its own key with only faucet money."""
+    return json.loads(Path(os.path.expanduser("~/.config/constella/testnet/keys.json")).read_text())["lp"]
+
+
 def balances(h: Server, acct: str) -> dict:
     return {(b.get("asset_code") or "XLM"): Decimal(b["balance"]) for b in h.accounts().account_id(acct).call()["balances"]}
 
 
 def main() -> None:
     buy = Decimal(sys.argv[1]) if len(sys.argv) > 1 else Decimal("2000")
-    lp = Keypair.from_secret(env_secret("FAUCET_SECRET"))
+    lp = Keypair.from_secret(lp_secret())
     h = Server(HORIZON)
     net = Net("https://soroban-testnet.stellar.org", "https://friendbot.stellar.org", TESTNET, allowed=(TESTNET,))
     state_f = ROOT / "testnet/state/config.json"

@@ -4,6 +4,7 @@
  * else is visible but disabled with the reason (feature availability list). */
 import { formatUnits, listBaskets, readVault } from "../core/vaults";
 import { capacityRows, ltvText, readPassport } from "../core/passport";
+import { navigate } from "../router";
 import { useSession } from "../session";
 import { useAsync } from "../ui/hooks";
 import { Badge } from "../ui/kit";
@@ -125,12 +126,19 @@ export function Passport() {
         );
       })}
       <div className="c-grid c-grid-2">
-        <section className="c-bcard c-gated" aria-disabled="true">
-          <div className="c-bcard-top"><h3>Borrow USDC against a basket</h3><Badge kind="soon">Coming online</Badge></div>
-          <p className="small">Supply your basket token to Constella's Blend pool and borrow USDC without selling. The pool is deployed; borrowing
-            opens once its backstop is funded. Until then this stays off.</p>
-          <button className="c-btn c-btn-dark" disabled style={{ alignSelf: "flex-start" }}>Borrow</button>
-        </section>
+        {chain.cfg.contracts.borrow_pool ? (
+          <section className="c-bcard">
+            <div className="c-bcard-top"><h3>Borrow USDC against a basket</h3><Badge kind="live">Live on testnet</Badge></div>
+            <p className="small">Lock a shared basket and borrow USDC without selling it. Your own baskets come next: a lending market lists each
+              basket separately, so today it works with Constella's shared ones.</p>
+            <button className="c-btn c-btn-dark" onClick={() => navigate("/borrow")} style={{ alignSelf: "flex-start" }} data-act="borrow">Borrow</button>
+          </section>
+        ) : (
+          <section className="c-bcard c-gated" aria-disabled="true">
+            <div className="c-bcard-top"><h3>Borrow USDC against a basket</h3><Badge kind="soon">Not on this network</Badge></div>
+            <p className="small">There is no lending market for baskets here yet.</p>
+          </section>
+        )}
         <section className="c-bcard c-gated" aria-disabled="true">
           <div className="c-bcard-top"><h3>Other lending markets</h3><Badge kind="gated">Partners</Badge></div>
           <p className="small">Any lender can use the listing kit: the same SEP-40 feed, the exit capacity and the recommended loan-to-value, read from the chain.</p>

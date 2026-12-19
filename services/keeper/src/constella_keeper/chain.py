@@ -167,27 +167,33 @@ class Chain:
 
     def extend(self, keys: List[xdr.LedgerKey], extend_to: int) -> Dict[str, Any]:
         """ExtendFootprintTTL (permissionless; the keeper pays) for `keys`."""
+        return self._footprint("extend", lambda b: b.append_extend_footprint_ttl_op(extend_to),
+                               SorobanDataBuilder().set_read_only(keys).build())
+
+    def restore(self, keys: List[xdr.LedgerKey]) -> Dict[str, Any]:
+        """RestoreFootprint: bring expired entries back (permissionless; the keeper pays)."""
+        return self._footprint("restore", lambda b: b.append_restore_footprint_op(), SorobanDataBuilder().set_read_write(keys).build())
+
+    def _footprint(self, what: str, op, data) -> Dict[str, Any]:
         acct = self.server.load_account(self.keeper)
-        data = SorobanDataBuilder().set_read_only(keys).build()
-        tx = (TransactionBuilder(acct, self.passphrase, base_fee=100).append_extend_footprint_ttl_op(extend_to)
-              .set_soroban_data(data).set_timeout(60).build())
+        tx = op(TransactionBuilder(acct, self.passphrase, base_fee=100)).set_soroban_data(data).set_timeout(60).build()
         sim = self.server.simulate_transaction(tx)
         if sim.error:
-            raise ChainError(f"extend simulation failed: {sim.error[:300]}")
+            raise ChainError(f"{what} simulation failed: {sim.error[:300]}")
         tx = self.server.prepare_transaction(tx, sim)
         tx.sign(self.kp)
         sent = self.server.send_transaction(tx)
         if sent.status not in (SendTransactionStatus.PENDING, SendTransactionStatus.DUPLICATE):
-            raise ChainError(f"extend not accepted: {sent.status}")
+            raise ChainError(f"{what} not accepted: {sent.status}")
         deadline = time.time() + self.timeout_s
         while time.time() < deadline:
             r = self.server.get_transaction(sent.hash)
             if r.status == GetTransactionStatus.SUCCESS:
                 return {"hash": sent.hash, "ledger": r.ledger}
             if r.status == GetTransactionStatus.FAILED:
-                raise ChainError(f"extend failed on chain: {sent.hash}")
+                raise ChainError(f"{what} failed on chain: {sent.hash}")
             time.sleep(1)
-        raise ChainError(f"extend not confirmed: {sent.hash}")
+        raise ChainError(f"{what} not confirmed: {sent.hash}")
 
     # ---------------------------------------------------------------- claims
     def claim_events(self, vault: str, start_ledger: Optional[int], cursor: Optional[str]):
@@ -201,6 +207,14 @@ class Chain:
             t = [scval.to_native(xdr.SCVal.from_xdr(x)) for x in e.topic]
             pairs.append((addr(t[1]), addr(t[2])))
         return pairs, getattr(resp, "cursor", None)
+
+
+    def account_events(self, factory: str, start_ledger: Optional[int], cursor: Optional[str]):
+        """Passkey accounts the factory created (ACCOUNT_CREATED: data = [account, owner key, code]), and the next cursor."""
+        f = EventFilter(type=EventFilterType.CONTRACT, contractIds=[factory], topics=[[scval.to_symbol("ACCOUNT_CREATED").to_xdr()]])
+        kw = {"cursor": cursor} if cursor else {"start_ledger": start_ledger}
+        resp = self.server.get_events(filters=[f], limit=200, **kw)
+        return [addr(scval.to_native(xdr.SCVal.from_xdr(e.value))[0]) for e in resp.events], getattr(resp, "cursor", None)
 
 
 # ------------------------------------------------------------ storage rent (A1)

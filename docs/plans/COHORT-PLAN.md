@@ -33,29 +33,29 @@ Nobody outside the project should test the app before this is done.
 
 | # | Problem (evidence in OPEN-ISSUES.md) | Done when | Status |
 |---|---|---|---|
-| 1.1 | Her reply is cut off at the 1,200-token limit, so the app says "I'm having trouble thinking" | The cause is measured, not guessed. 40 live turns in a row, including exact-percentage requests, with no cut-off | **Fixed, not live yet.** Cause: hidden reasoning used up to 983 of the 1,200 tokens. 40 of 40 turns complete, twice |
-| 1.2 | She promises a mix the engine won't build (said 35% lending, built 15%; said 60% Treasuries, build failed) | She knows the real limits. For ten requests with exact numbers, what she says matches what is built, or she says what differs | **Fixed, not live yet.** The engine compares and the app shows it. Ten requests checked |
-| 1.3 | "Can you lose my money?" gets a canned non-answer | She gives a short, honest answer about the real risks. Promises of safety are still blocked | **Fixed, not live yet.** She already answered honestly; our filter deleted it |
-| 1.4 | The "where the basket differs" list is jargon and lists things that don't differ | Only real differences, in plain words | **Fixed, not live yet** |
+| 1.1 | Her reply is cut off at the 1,200-token limit, so the app says "I'm having trouble thinking" | The cause is measured, not guessed. 40 live turns in a row, including exact-percentage requests, with no cut-off | **Live 19 Dec.** Cause: hidden reasoning used up to 983 of the 1,200 tokens. 40 of 40 turns complete, twice |
+| 1.2 | She promises a mix the engine won't build (said 35% lending, built 15%; said 60% Treasuries, build failed) | She knows the real limits. For ten requests with exact numbers, what she says matches what is built, or she says what differs | **Live 19 Dec.** The engine compares and the app shows it. Ten requests checked |
+| 1.3 | "Can you lose my money?" gets a canned non-answer | She gives a short, honest answer about the real risks. Promises of safety are still blocked | **Live 19 Dec.** She already answered honestly; our filter deleted it |
+| 1.4 | The "where the basket differs" list is jargon and lists things that don't differ | Only real differences, in plain words | **Live 19 Dec** |
 
 ### Step 2: Baskets that work for a new user (20 Dec)
 | # | Problem | Done when | Status |
 |---|---|---|---|
-| 2.1 | The Treasury target (25%) equals its cap (25%), so a good price or a rise in the bond makes the vault reject the rebalance | A new basket fills when the pool trades slightly above or below the oracle price. No safety rule is loosened | **Fixed, not live yet.** On testnet the old plan is rejected (error 27), the new one fills the basket (tx 0673af26) |
-| 2.2 | A new account lands on an empty basket, and test USDC is offered only on the basket page | A new account can get test USDC from Home | **Built, not live yet.** A new account got $100 in 5 seconds on testnet |
-| 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | To do |
-| 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Fixed, not live yet.** It also never cleared old alarms, and a failed read could crash it |
+| 2.1 | The Treasury target (25%) equals its cap (25%), so a good price or a rise in the bond makes the vault reject the rebalance | A new basket fills when the pool trades slightly above or below the oracle price. No safety rule is loosened | **Live 19 Dec.** On testnet the old plan is rejected (error 27), the new one fills the basket (tx 0673af26) |
+| 2.2 | A new account lands on an empty basket, and test USDC is offered only on the basket page | A new account can get test USDC from Home | **Live 19 Dec.** A new account got $100 in 5 seconds on testnet |
+| 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | **Script done** (`testnet/pool_tender.py`), run by hand. Still to do: run it on a schedule |
+| 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Live 19 Dec.** It also never cleared old alarms, and a failed read could crash it |
 
-| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | Owner's account restored by hand on 19 Dec. Lasting fix to do |
+| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | **Fixed, not released yet.** The keeper renews every account it knows |
 
 ### Step 3: Borrow against a basket (20 to 25 Dec). Deliverable 1
 | # | Work | Done when | Status |
 |---|---|---|---|
-| 3.1 | Research and a short plan: [STEP-18-BORROWING.md](STEP-18-BORROWING.md) | The owner approves the plan | **Written, waiting for approval** |
-| 3.2 | Deploy the market and list the shared baskets as collateral **before** activating it | Pool status is active, and the contract addresses are in the repo | To do |
-| 3.3 | First loan by script: post collateral, borrow, repay, take the collateral back | Four transaction links | To do |
-| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | To do |
-| 3.5 | Unsafe cases: borrowing too much, stale prices, liquidation | Each one is refused or handled, with a test | To do |
+| 3.1 | Research and a short plan: [STEP-18-BORROWING.md](STEP-18-BORROWING.md) | The owner approves the plan | **Approved 19 Dec** |
+| 3.2 | Deploy the market and list the shared baskets as collateral **before** activating it | Pool status is active, and the contract addresses are in the repo | **Done 19 Dec** |
+| 3.3 | First loan by script: post collateral, borrow, repay, take the collateral back | Four transaction links | **Done 19 Dec** (in STEP-18) |
+| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | **Built and passing on testnet, not released yet** |
+| 3.5 | Unsafe cases: borrowing too much, stale prices, liquidation | Each one is refused or handled, with a test | **Done 19 Dec** |
 | 3.6 | Evidence: a short video, transaction links, a short write-up | Someone non-technical can follow it | To do |
 
 **Known facts (16 and 18 Dec 2026):**
@@ -75,7 +75,7 @@ Nobody outside the project should test the app before this is done.
 ### Alongside: people (40% of the time)
 | # | Work | Who | Done when | Status |
 |---|---|---|---|---|
-| P1 | Send the plan to the mentor's group | Owner | Sent | Not confirmed |
+| P1 | Send the plan to the mentor's group | Owner | Sent | Owner chose to wait (19 Dec) |
 | P2 | One recorded call with a web3 freelancer, then five testers | Owner, with a script from Claude | Recording by 25 Dec, five sessions by 28 Dec | To do |
 | P3 | X account, Stellar Discord introduction | Owner | Live, first post | Started 19 Dec |
 | P4 | DoraHacks submission, with the "built during this hackathon" section filled in | Both | Submitted before 29 Dec, 20:00 UTC | To do |
@@ -115,6 +115,10 @@ Nobody outside the project should test the app before this is done.
 
 ## Log
 - **19 Dec, evening:** plan written, then checked by a separate agent, which found seven missing steps in the borrowing
-  work. They are now in STEP-18. Steps 1 and 2.1 built and proven, on branch `fix/stella-tells-the-truth`, waiting for the
-  owner's yes to merge. A second agent reviewed that code and found four mistakes; all are fixed with tests. Found on the
+  work. They are now in STEP-18. Steps 1, 2.1, 2.2 and 2.3 are
+  live (pull request 10, approved by the owner). Checked on the live app as a new user: sign-up to a filled basket in
+  160 seconds, 60.1% dollars, 15.0% lending, 24.9% Treasuries. A second agent reviewed that code and found four mistakes; all are fixed with tests. Found on the
   way: "no euros" used to build a 100% euro basket.
+- **19 Dec, night:** borrowing approved and built the same evening. The market is live on testnet and the first passkey loan is
+  done, two days ahead of the plan. Four independent agents worked against it: one on what borrowers need, one on the plan, one
+  hunting bugs (four found, fixed), one attacking it (two weaknesses fixed, the rest listed for mainnet in OPEN-ISSUES).

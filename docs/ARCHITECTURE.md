@@ -91,6 +91,13 @@ flowchart TB
 - The collateral oracle quotes a vault share to lenders at its **conservative NAV**. That is the Collateral
   Passport.
 
+**Borrowing against a basket**
+- A separate lending market runs Blend v2's published contracts with a test BLND we issue (`testnet/borrow_market.py`). It
+  accepts the two shared baskets as collateral only: nobody can borrow the shares someone else has locked.
+- It prices baskets through the collateral oracle. If a basket can't value itself, it has no price and borrowing stops.
+- The app offers at most 70% of the market's limit, because that limit is also the line where anyone may sell the basket
+  to repay the loan. One signature locks and borrows; one pays and unlocks (`app/src/core/borrow.ts`).
+
 **4. Accounts and fees**
 - Passkey smart accounts are OpenZeppelin `stellar-accounts`, checked by a shared WebAuthn verifier and created by
   the account factory.
@@ -127,6 +134,8 @@ Network: Stellar **testnet**. Links open in [stellar.expert](https://stellar.exp
 | Policy | [`CA5OXHLX…M4A4IPP`](https://stellar.expert/explorer/testnet/contract/CA5OXHLX7OZV44VYZ3EXIV3CADVACXJB6ULEK2RLDNBWPG7O7M4A4IPP) |
 | Vault factory | [`CCXPHBOI…XK3Q3QOW`](https://stellar.expert/explorer/testnet/contract/CCXPHBOIRWZRSYUQOCPRUPN62GT4WDPSPK3U454ZVGQHLEN2XK3Q3QOW) |
 | Collateral oracle | [`CB2FUKPR…MB4LQICJ`](https://stellar.expert/explorer/testnet/contract/CB2FUKPRDTMVHMQR4BTVDEOVIL5YJQQTENP5Q5TNZHHDUVWQMB4LQICJ) |
+| Treasury Reserve (shared basket) | [`CDQJJA6D…TP6DWBMI`](https://stellar.expert/explorer/testnet/contract/CDQJJA6DG3KUEZQRSWIBAEXTVYSZOFZ4WQYP7F5PLZDRTUFWTP6DWBMI) |
+| Borrowing market (Blend v2 code) | [`CA2ZLL2R…SHMGWHGI`](https://stellar.expert/explorer/testnet/contract/CA2ZLL2RBC22XTH2UQGV3BKWAAJSVRJ6WX2VLHAL4M6QPK72SHMGWHGI) |
 | Account factory | [`CA6YQJ4P…637U2DFDC`](https://stellar.expert/explorer/testnet/contract/CA6YQJ4PISBYUXMYTFGCAZPKM6K4XFAMW6MFIOGLWQ6FPSP637U2DFDC) |
 | WebAuthn verifier | [`CAXCWYF2…EBZRQPLOP`](https://stellar.expert/explorer/testnet/contract/CAXCWYF2YCVIWYLR2YIEWXVPKHSIQH2AYKW3CST5JMNFDDCEBZRQPLOP) |
 | Fee sponsor | [`CBG2TCU6…KZLPSDDP`](https://stellar.expert/explorer/testnet/contract/CBG2TCU6IUEFFXRSJW3GZ6N35RXNM2EY7I73LFEHONFBG5OIKZLPSDDP) |

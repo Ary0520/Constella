@@ -13,6 +13,7 @@ import { Onboarding } from "./screens/Onboarding";
 import { loadProfile } from "./core/profile";
 import { userAddress } from "./screens/Portfolio";
 import { useState } from "react";
+import { Borrow } from "./screens/Borrow";
 import { Bring } from "./screens/Bring";
 import { Facts } from "./screens/Facts";
 
@@ -39,6 +40,7 @@ function Screens() {
       case "passport": return <Passport />;
       case "account": return <Account />;
       case "bring": return <Bring />;
+      case "borrow": return <Borrow />;
       case "facts": return <Facts />;
       default: return <Page title="Not found" sub="This page does not exist." />;
     }

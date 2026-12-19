@@ -61,6 +61,7 @@ Also noted (not bugs, product gaps):
   volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live. **FIXED 6 Dec 2026:** volume mounted at `/data`; persistence verified across a restart.
 
 ## Found 18-19 Dec 2026 (mentor demo, live logs, and a new-user walk through the live app)
+**All fixed and live on 19 Dec 2026 (pull request 10), except idle passkey accounts, the last entry.**
 - **Stella's reply gets cut off (high):** the chat model hits its 1,200-token limit, both attempts fail ("model output
   truncated at max_tokens"), and the app falls back to the rule-based reader ("I'm having trouble thinking right now").
   Seen on 18 Dec and again on 19 Dec on a first message that asked for exact percentages. Where: `services/ai-engine/src/api.py`.
@@ -81,5 +82,25 @@ Also noted (not bugs, product gaps):
 - **Idle passkey accounts get locked out (high):** an account's contract and its code expire on the network after about 30
   days. The next action then has to pay to restore them (about 22 test XLM for an account on the older code), which is above
   the relayer's cap, so it fails. Found on 19 Dec on the owner's own account, one day after it last worked; both entries
-  were restored and extended by 75 days by hand. The keeper renews only the newest account code, not older code and not each
-  user's account. Lasting fix: renew every account we created and every account code version in use.
+  were restored and extended by 75 days by hand. Since 19 Dec the keeper also renews the first account code. It still
+  does not renew each user's account. **Fixed in code 19 Dec:** the keeper now
+  remembers every account, renews it at 35 days and restores what has expired.
+
+## Borrowing market: security review, 19 December 2026
+An independent reviewer attacked the market. The lent USDC can't be stolen through a basket's price: donations, first-deposit
+tricks and moving our small Soroswap pool don't reach it. Two weaknesses were fixed the same day: the relayer had no limit per
+person on sponsored actions, and one key did too many jobs on the public server (the faucet now has its own).
+
+**Must be fixed before mainnet:**
+- **Roles on one key (blocker):** the market's admin, lender, backstop and test-token issuer are one key. Split them, with a
+  multisig for the admin.
+- **A pause traps borrowers (high):** pausing a basket stops its shares moving for up to 7 days, so a borrower can't unlock and a
+  loan can't be sold. Don't pause a basket with loans against it. Mainnet needs a rule in the contract.
+- **No liquidation bot (high):** nobody sells an unhealthy loan automatically. On testnet our own lender would carry the loss.
+- **The price feed's age is always "now" (medium):** `get_nav_conservative` stamps the current time, so a lender's staleness check
+  never fires. The real protection is our oracle's own limits (3 hours and 26 hours per source). Stamp the oldest source's time.
+- **Both Treasury price feeders are ours (medium):** mainnet needs independent keys and hosts.
+- **No gap between the borrow limit and the sale line (medium):** the app stops at 70%, but someone calling the market directly can
+  borrow right up to the line. List baskets below their recommended limit on mainnet.
+- **One person can use up Stella's daily budget (medium):** `/chat` has a shared daily limit but none per person.
+

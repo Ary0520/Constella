@@ -25,7 +25,8 @@ Configuration (environment only - the secret is never logged):
   fee-sponsor), BRIDGE_STATE_FILE (/data/bridge.json),
   RELAYER_FN_MAX_FEE ("add_device:30000000": per-function caps for calls that
   create storage), ACCOUNTS_PER_DAY (200), ACCOUNT_MAX_FEE_STROOPS (30_000_000: an account
-  deployment pays its storage rent), RELAYER_TRUST_PROXY=1 (use X-Forwarded-For's first
+  deployment pays its storage rent), SUBMITS_PER_IP_PER_DAY (200), SUBMITS_PER_DAY (4000), PREPARES_PER_IP_PER_DAY (600),
+  PREPARES_PER_DAY (12000), RELAYER_TRUST_PROXY=1 (use X-Real-IP, else X-Forwarded-For's first
   address as the client; only behind your own proxy), RELAYER_CORS_ORIGIN
   (unset = no CORS headers; a comma-separated list of browser origins, e.g. the console and the app),
   FAUCET_SECRET + FAUCET_ASSET (enables POST /faucet {"address"} on TEST
@@ -114,7 +115,8 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                  pairing: Pairing | None = None, recovery: "RecoveryMailbox | None" = None,
                  recovery_registry: str | None = None, bridge: "Bridge | None" = None,
                  waitlist: "Waitlist | None" = None, waitlist_token: str | None = None,
-                 waitlist_limiter: RateLimiter | None = None):
+                 waitlist_limiter: RateLimiter | None = None, submit_limiter: RateLimiter | None = None,
+                 prepare_limiter: RateLimiter | None = None):
     pairing = pairing or Pairing()
     # Comma-separated allow-list of browser origins (the console, the app).
     cors_allowed = frozenset(o.strip().rstrip("/") for o in (cors_origin or "").split(",") if o.strip())
@@ -140,10 +142,18 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
             self.wfile.write(data)
 
         def _client(self) -> str:
-            client = self.client_address[0]
-            if trust_proxy and self.headers.get("X-Forwarded-For"):
-                client = self.headers["X-Forwarded-For"].split(",")[0].strip()
-            return client
+            """The caller's address. Behind the platform edge that is X-Real-IP, which the edge sets itself; the first entry of
+            X-Forwarded-For can be whatever the caller wrote, so it is only a fallback."""
+            if trust_proxy:
+                real = (self.headers.get("X-Real-IP") or (self.headers.get("X-Forwarded-For") or "").split(",")[0]).strip()
+                if real:
+                    return real
+            return self.client_address[0]
+
+        def _limited(self, limiter: RateLimiter | None) -> None:
+            if limiter:  # counted before the work: a refused or failing call still cost us a simulation
+                limiter.check(self._client())
+                limiter.count(self._client())
 
         def _csv(self, text: str) -> None:
             data = text.encode()
@@ -183,8 +193,10 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": "body must be a JSON object"})
             try:
                 if self.path == "/prepare":
+                    self._limited(prepare_limiter)
                     return self._reply(200, relayer.prepare(body.get("func")))
                 if self.path == "/submit":
+                    self._limited(submit_limiter)
                     return self._reply(200, asdict(relayer.submit(body.get("func"), body.get("auth"))))
                 if self.path == "/pair/start":
                     return self._reply(200, pairing.start(body.get("account")))
@@ -222,15 +234,11 @@ def _make_handler(relayer: Relayer, factory: str | None = None, limiter: RateLim
                         waitlist_limiter.count(client)
                     return self._reply(200, out)
                 if self.path == "/faucet" and faucet:
-                    client = self.client_address[0]
-                    if trust_proxy and self.headers.get("X-Forwarded-For"):
-                        client = self.headers["X-Forwarded-For"].split(",")[0].strip()
+                    client = self._client()
                     return self._reply(200, faucet.send(parse_address(body.get("address")), client))
                 if self.path == "/accounts" and factory and limiter:
                     key = parse_owner_key(body.get("owner_key"))
-                    client = self.client_address[0]
-                    if trust_proxy and self.headers.get("X-Forwarded-For"):
-                        client = self.headers["X-Forwarded-For"].split(",")[0].strip()
+                    client = self._client()
                     limiter.check(client)
                     out = relayer.create_account(factory, key)
                     if not out["existing"]:
@@ -283,7 +291,9 @@ def cli() -> None:
     handler = make_handler(relayer, factory, limiter, env.get("RELAYER_TRUST_PROXY") == "1", env.get("RELAYER_CORS_ORIGIN") or None, faucet,
                            recovery=recovery, recovery_registry=recovery_registry, bridge=bridge,
                            waitlist=waitlist, waitlist_token=env.get("WAITLIST_ADMIN_TOKEN") or None,
-                           waitlist_limiter=RateLimiter(int(env.get("WAITLIST_PER_IP_PER_DAY", "5")), int(env.get("WAITLIST_PER_DAY", "1000"))))
+                           waitlist_limiter=RateLimiter(int(env.get("WAITLIST_PER_IP_PER_DAY", "5")), int(env.get("WAITLIST_PER_DAY", "1000"))),
+                           submit_limiter=RateLimiter(int(env.get("SUBMITS_PER_IP_PER_DAY", "200")), int(env.get("SUBMITS_PER_DAY", "4000")), what="actions"),
+                           prepare_limiter=RateLimiter(int(env.get("PREPARES_PER_IP_PER_DAY", "600")), int(env.get("PREPARES_PER_DAY", "12000")), what="actions"))
     ThreadingHTTPServer((host, port), handler).serve_forever()
 
 
