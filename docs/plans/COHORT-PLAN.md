@@ -43,19 +43,19 @@ Nobody outside the project should test the app before this is done.
 |---|---|---|---|
 | 2.1 | The Treasury target (25%) equals its cap (25%), so a good price or a rise in the bond makes the vault reject the rebalance | A new basket fills when the pool trades slightly above or below the oracle price. No safety rule is loosened | **Live 19 Dec.** On testnet the old plan is rejected (error 27), the new one fills the basket (tx 0673af26) |
 | 2.2 | A new account lands on an empty basket, and test USDC is offered only on the basket page | A new account can get test USDC from Home | **Live 19 Dec.** A new account got $100 in 5 seconds on testnet |
-| 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | To do |
+| 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | **Script done** (`testnet/pool_tender.py`), run by hand. Still to do: run it on a schedule |
 | 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Live 19 Dec.** It also never cleared old alarms, and a failed read could crash it |
 
-| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | Owner's account restored by hand on 19 Dec. Lasting fix to do |
+| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | **Fixed, not released yet.** The keeper renews every account it knows |
 
 ### Step 3: Borrow against a basket (20 to 25 Dec). Deliverable 1
 | # | Work | Done when | Status |
 |---|---|---|---|
-| 3.1 | Research and a short plan: [STEP-18-BORROWING.md](STEP-18-BORROWING.md) | The owner approves the plan | **Written, waiting for approval** |
-| 3.2 | Deploy the market and list the shared baskets as collateral **before** activating it | Pool status is active, and the contract addresses are in the repo | To do |
-| 3.3 | First loan by script: post collateral, borrow, repay, take the collateral back | Four transaction links | To do |
-| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | To do |
-| 3.5 | Unsafe cases: borrowing too much, stale prices, liquidation | Each one is refused or handled, with a test | To do |
+| 3.1 | Research and a short plan: [STEP-18-BORROWING.md](STEP-18-BORROWING.md) | The owner approves the plan | **Approved 19 Dec** |
+| 3.2 | Deploy the market and list the shared baskets as collateral **before** activating it | Pool status is active, and the contract addresses are in the repo | **Done 19 Dec** |
+| 3.3 | First loan by script: post collateral, borrow, repay, take the collateral back | Four transaction links | **Done 19 Dec** (in STEP-18) |
+| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | **Built and passing on testnet, not released yet** |
+| 3.5 | Unsafe cases: borrowing too much, stale prices, liquidation | Each one is refused or handled, with a test | **Done 19 Dec** |
 | 3.6 | Evidence: a short video, transaction links, a short write-up | Someone non-technical can follow it | To do |
 
 **Known facts (16 and 18 Dec 2026):**
@@ -119,3 +119,6 @@ Nobody outside the project should test the app before this is done.
   live (pull request 10, approved by the owner). Checked on the live app as a new user: sign-up to a filled basket in
   160 seconds, 60.1% dollars, 15.0% lending, 24.9% Treasuries. A second agent reviewed that code and found four mistakes; all are fixed with tests. Found on the
   way: "no euros" used to build a 100% euro basket.
+- **19 Dec, night:** borrowing approved and built the same evening. The market is live on testnet and the first passkey loan is
+  done, two days ahead of the plan. Four independent agents worked against it: one on what borrowers need, one on the plan, one
+  hunting bugs (four found, fixed), one attacking it (two weaknesses fixed, the rest listed for mainnet in OPEN-ISSUES).

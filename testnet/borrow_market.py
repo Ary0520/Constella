@@ -25,7 +25,7 @@ from pathlib import Path
 from stellar_sdk import Address, Asset, StrKey, xdr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ustry_pool import A, I128, ONE, ROOT, TESTNET, USDC_SAC, Keypair, Net, env_secret, scval  # noqa: E402
+from ustry_pool import A, I128, ONE, ROOT, TESTNET, USDC_SAC, Keypair, Net, lp_secret, scval  # noqa: E402
 from deploy import STR, U32, struct  # noqa: E402  (localnet/deploy.py, on the path through ustry_pool)
 
 WASM = {  # Blend's published builds, checked against mainnet (contracts/testkit/testdata/blend/README.md)
@@ -73,7 +73,7 @@ def main() -> None:
     st = json.loads(f.read_text())
     ct, b = st["contracts"], st.setdefault("borrow", {})
     keys = json.loads((Path.home() / ".config/constella/testnet/keys.json").read_text())
-    lp, admin = Keypair.from_secret(env_secret("FAUCET_SECRET")), Keypair.from_secret(keys["admin"])
+    lp, admin = Keypair.from_secret(lp_secret()), Keypair.from_secret(keys["admin"])
     net = Net(st["network"]["rpc_url"], st["network"]["friendbot"], TESTNET, allowed=(TESTNET,))
     me = lp.public_key
     addr = lambda v: getattr(v, "address", str(v))

@@ -15,5 +15,6 @@ describe("test money on Home", () => {
   });
   it("explains the once-a-day limit in plain words", () => {
     expect(friendlyChainError("RATE_LIMITED: once a day")).toMatch(/one top-up a day/);
+    expect(friendlyChainError("RATE_LIMITED: too many actions from this client today")).toMatch(/a lot of activity/); // not a faucet problem
   });
 });

@@ -40,8 +40,10 @@ env = {
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
     "ACCOUNT_FACTORY_ID": ct["account_factory"],
     "RELAYER_HOST": "127.0.0.1", "RELAYER_PORT": "8787", "RELAYER_TRUST_PROXY": "1", "RELAYER_CORS_ORIGIN": origin,
-    "ACCOUNTS_PER_IP_PER_DAY": "3", "ACCOUNTS_PER_DAY": "200",
-    "FAUCET_SECRET": k["lp"], "FAUCET_ASSET": c["assets"]["USDC"], "FAUCET_AMOUNT": "1000000000",
+    "ACCOUNTS_PER_IP_PER_DAY": "20", "FAUCET_PER_IP_PER_DAY": "20",  # testers often share one wifi
+    "ACCOUNTS_PER_DAY": "200",
+    "FAUCET_SECRET": k["faucet"],  # its own key: the market maker's stays off the public service (security review, 19 Dec 2026)
+    "FAUCET_ASSET": c["assets"]["USDC"], "FAUCET_AMOUNT": "1000000000",
     # keeper
     "KEEPER_SECRET": k["keeper"], "KEEPER_VAULTS": ",".join(vaults), "KEEPER_FACTORIES": ",".join([ct["vault_factory"]] + [v for k, v in sorted(ct.items()) if k.startswith("vault_factory_v")]),
     "KEEPER_INTERVAL_SECONDS": "120",
@@ -60,12 +62,13 @@ env = {
     **({"USTRY_FEEDER_SECRET": k["feeder_ustry_ef"], "USTRY_SOURCE_ID": "ETHERFUSE_USTRY",
         "USTRY_RS_FEEDER_SECRET": k["feeder_ustry_rs"], "USTRY_RS_SOURCE_ID": "REDSTONE_USTRY",
         "USTRY_FEEDER_INTERVAL": "1800"} if "feeder_ustry_ef" in k else {}),
+    "KEEPER_ACCOUNT_FACTORY": ct["account_factory"], "KEEPER_USDC": c["assets"]["USDC"],  # renew every passkey account
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
     "WATCHDOG_FACTORIES": ",".join(v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")),
     "WATCHDOG_TTL_MIN_DAYS": "30",  # alarm before the contracts' 29-day self-extension charges users
-    "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1")),
+    "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1", "faucet")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
     "WATCHDOG_URLS": "website=https://constella-app-rho.vercel.app/,app=https://constella-app-rho.vercel.app/app",
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",

@@ -35,8 +35,8 @@ def parse_owner_key(value) -> bytes:
 class RateLimiter:
     """Sliding 24 h windows: per client and global."""
 
-    def __init__(self, per_client: int, total: int, clock=time.time):
-        self.per_client, self.total, self.clock = per_client, total, clock
+    def __init__(self, per_client: int, total: int, clock=time.time, what: str = "new accounts"):
+        self.per_client, self.total, self.clock, self.what = per_client, total, clock, what
         self._by_client: dict[str, deque] = defaultdict(deque)
         self._all: deque = deque()
         self._lock = threading.Lock()
@@ -52,9 +52,9 @@ class RateLimiter:
             self._trim(self._by_client[client], now)
             self._trim(self._all, now)
             if len(self._by_client[client]) >= self.per_client:
-                raise Rejected("RATE_LIMITED", "too many new accounts from this client today")
+                raise Rejected("RATE_LIMITED", f"too many {self.what} from this client today")
             if len(self._all) >= self.total:
-                raise Rejected("RATE_LIMITED", "daily new-account capacity reached")
+                raise Rejected("RATE_LIMITED", f"daily capacity for {self.what} reached")
 
     def count(self, client: str) -> None:
         now = self.clock()

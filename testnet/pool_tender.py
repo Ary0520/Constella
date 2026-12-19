@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ustry_pool import (A, HORIZON, I128, ONE, ROOT, ROUTER, TESTNET, USDC_CLASSIC, USDC_SAC, USTRY_CLASSIC, USTRY_SAC,  # noqa: E402
-                        Keypair, Net, Server, TransactionBuilder, balances, env_secret, scval)
+                        Keypair, Net, Server, TransactionBuilder, balances, lp_secret, scval)
 
 LOW, HIGH = -0.0040, -0.0020
 MAX_USTRY = 60.0
@@ -52,7 +52,7 @@ def correction(usdc: float, ustry: float, size: float, price: float, step: float
 def tend(size: float = 25.0, dry_run: bool = False) -> str:
     import json
     st = json.loads((ROOT / "testnet/state/config.json").read_text())
-    lp = Keypair.from_secret(env_secret("FAUCET_SECRET"))
+    lp = Keypair.from_secret(lp_secret())
     net = Net("https://soroban-testnet.stellar.org", "https://friendbot.stellar.org", TESTNET, allowed=(TESTNET,))
     h, src, pair = Server(HORIZON), lp.public_key, st["ustry"]["soroswap_pair"]
     price = int(net.view(st["contracts"]["oracle"], "asset_price", [A(USTRY_SAC)], src)["price"]) / ONE
