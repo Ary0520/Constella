@@ -29,8 +29,10 @@ const shots = process.env.SHOTS;
   await page.click('[data-act="pay-back"]'); await page.waitForSelector('[data-tab="pay-some"]', { timeout: 60000 }); await page.click('[data-tab="pay-some"]');
   await page.fill("#repay-amount", "10"); await page.click('[data-act="repay-some"]'); await page.waitForFunction(() => /Paid \$10/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 120000 });
   await page.waitForTimeout(2500); await page.click('.c-move [role="tab"]:first-child'); await page.waitForSelector("[data-plan]", { timeout: 30000 }); log("short:", await text(page, "[data-plan]")); await shot("short");
-  await page.click('[data-act="repay-all"]'); await page.waitForFunction(() => /Paid in full/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 180000 }); log("closed:", await text(page, "[data-flash]")); await page.waitForTimeout(3000); await shot("closed");
-  if (await page.$('[data-borrow="loan"]')) throw new Error("the loan is still open");
+  await page.click('[data-act="repay-all"]'); await page.waitForFunction(() => /Paid in full/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 180000 }); log("closed:", await text(page, "[data-flash]")); 
+  // the success message and the old loan must never be on screen together (seen live for 4.5 s on 19 Dec 2026)
+  if (await page.$('[data-borrow="loan"]')) throw new Error("the old loan is still shown under \"Paid in full\"");
+  await page.waitForSelector("#borrow-amount", { timeout: 90000 }); if (await page.$('[data-borrow="loan"]')) throw new Error("the loan is still open"); await shot("closed");
   await go(""); await page.waitForSelector("[data-total] .c-odo", { timeout: 60000 }); if (await page.$("[data-loan]")) throw new Error("Home still shows a loan"); log("home after:", await page.getAttribute("[data-total] .c-odo", "aria-label"));
   await page.setViewportSize({ width: 390, height: 844 }); await go("/borrow"); await page.waitForSelector("#borrow-amount", { timeout: 60000 }); await page.waitForTimeout(800);
   if (await page.evaluate(() => document.documentElement.scrollWidth > 391)) throw new Error("overflows on a phone"); await shot("phone");
