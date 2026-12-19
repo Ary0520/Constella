@@ -2,7 +2,7 @@
  * What a first-time borrower needs, in order: what they get, what is locked, what it costs, when to pay, what can go wrong.
  * No jargon: risk is a dollar value, never a ratio. Every number comes from the lending pool (core/borrow.ts). */
 import { useEffect, useState } from "react";
-import { borrowRate, buildBorrow, buildRepay, friendlyPoolError, loanState, lockFor, maxBorrow, monthlyCost, planClose, readLoan, readMarket, suggest,
+import { borrowRate, buildBorrow, buildRepay, friendlyPoolError, loanState, lockFor, maxBorrow, monthlyCost, closeLoan, instantOf, planClose, readLoan, readMarket, suggest,
   saleValue, submitArgs, WITHDRAW_COLLATERAL, type CloseStep, type Loan, type Market } from "../core/borrow";
 import { sv } from "../core/chain";
 import { friendlyChainError } from "../core/errors";
@@ -21,7 +21,7 @@ const STATE = {
 } as const;
 const friendly = (m: string) => { const p = friendlyPoolError(m); return p === m ? friendlyChainError(m) : p; };
 
-interface Holding { address: string; name: string; free: bigint; value: bigint }
+interface Holding { address: string; name: string; free: bigint; value: bigint; instant: bigint }
 
 function Line({ q, a, children }: { q: string; a: string; children?: React.ReactNode }) {
   return <div className="c-bl"><span>{q}</span><div><b>{a}</b>{children && <p>{children}</p>}</div></div>;
@@ -36,8 +36,8 @@ export function Borrow() {
     const m = await readMarket(chain, baskets.filter((b) => b.shared).map((b) => b.address));
     if (!m) return { m: null, loan: null, holdings: [] as Holding[], own: 0, usdc: 0n };
     const [loan, usdc, rows] = await Promise.all([readLoan(chain, m, me), chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0),
-      Promise.all(baskets.map(async (b) => ({ ...b, free: BigInt(await chain.view(b.address, "balance", [sv.addr(me)]).catch(() => 0)), name: String(await chain.view(b.address, "name")) })))]);
-    const holdings = rows.filter((r) => m.baskets[r.address]).map((r) => ({ address: r.address, name: r.name.replace(/ ?(- Blend )?\(testnet\)/, ""), free: r.free,
+      Promise.all(baskets.map(async (b) => ({ ...b, free: BigInt(await chain.view(b.address, "balance", [sv.addr(me)]).catch(() => 0)), name: String(await chain.view(b.address, "name")), instant: m.baskets[b.address] ? await instantOf(chain, b.address) : 0n })))]);
+    const holdings = rows.filter((r) => m.baskets[r.address]).map((r) => ({ address: r.address, name: r.name.replace(/ ?(- Blend )?\(testnet\)/, ""), free: r.free, instant: r.instant,
       value: r.free * (m.baskets[r.address].price ?? 0n) / 10_000_000n }));
     return { m, loan, holdings, own: rows.filter((r) => !m.baskets[r.address] && r.free > 0n).length, usdc: BigInt(usdc as any) };
   }, [me]);
@@ -55,7 +55,7 @@ export function Borrow() {
         <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Retry</button></div>}
       {!d && !q.error && <div className="c-vgrid" aria-busy="true"><div className="c-vmain"><Skel h={330} r={28} /></div><aside className="c-move"><Skel h={110} r={20} /><Skel h={52} r={26} /></aside></div>}
       {d && !d.m && <div className="c-note">Borrowing is not available on this network yet.</div>}
-      {d?.m && d.loan && d.loan.debt > 0n && <LoanView m={d.m} loan={d.loan} holdings={d.holdings} usdc={d.usdc} me={me} act={actor} done={done} sponsored={identity?.kind === "passkey"} />}
+      {d?.m && d.loan && d.loan.debt > 0n && <LoanView m={d.m} loan={d.loan} holdings={d.holdings} usdc={d.usdc} me={me} act={actor} done={done} refresh={q.reload} sponsored={identity?.kind === "passkey"} />}
       {d?.m && d.loan && <NewLoan key={d.loan.debt > 0n ? "more" : "new"} m={d.m} loan={d.loan} holdings={d.holdings} own={d.own} me={me} act={actor} done={done} start={asked} sponsored={identity?.kind === "passkey"} />}
     </div>
   );
@@ -141,8 +141,8 @@ function NewLoan({ m, loan, holdings, own, me, act, done, start, sponsored }:
   );
 }
 
-function LoanView({ m, loan, holdings, usdc, me, act, done, sponsored }:
-  { m: Market; loan: Loan; holdings: Holding[]; usdc: bigint; me: string; act: Act; done: (m: string) => void; sponsored: boolean }) {
+function LoanView({ m, loan, holdings, usdc, me, act, done, refresh, sponsored }:
+  { m: Market; loan: Loan; holdings: Holding[]; usdc: bigint; me: string; act: Act; done: (m: string) => void; refresh: () => void; sponsored: boolean }) {
   const [side, setSide] = useState<"all" | "some">("all");
   const [text, setText] = useState("");
   const [step, setStep] = useState<string | null>(null);
@@ -150,29 +150,30 @@ function LoanView({ m, loan, holdings, usdc, me, act, done, sponsored }:
   const st = STATE[loanState(loan)], sale = saleValue(loan), rate = borrowRate(m);
   const name = (a: string) => holdings.find((h) => h.address === a)?.name ?? "basket";
   const free = Object.fromEntries(holdings.map((h) => [h.address, h.free]));
-  const plan = planClose(m, loan, free, usdc);
+  const plan = planClose(m, loan, free, usdc, Object.fromEntries(holdings.map((h) => [h.address, h.instant])));
   const used = loan.limit > 0n ? Number(loan.debt * 100n / loan.limit) : 100;
   const submit = (r: Parameters<typeof submitArgs>[1]) => act().call(m.pool, "submit", submitArgs(me, r));
 
+  const { chain } = useSession();
+  const balanceOf = async (a: string) => BigInt(await chain.view(a, "balance", [sv.addr(me)]));
   const payAll = () => run.run("all", async () => {
+    let n = 0;
     try {
-      const steps = plan ?? [];
-      for (const [i, s] of steps.entries()) {
-        setStep(steps.length > 1 ? `${i + 1} of ${steps.length}: ${SAY[s.kind]}` : null);
-        if (s.kind === "unlock") await submit([{ type: WITHDRAW_COLLATERAL, asset: s.basket, amount: s.shares }]);
-        else if (s.kind === "cash") await act().call(s.basket, "redeem", [sv.i128(s.shares), sv.addr(me), sv.addr(me), sv.addr(me)]);
-        else {
-          // Read again: cashing out changed the balance, and interest has moved on.
-          const [now, has] = await Promise.all([readLoan(chain(), m, me), chain().view(m.usdc, "balance", [sv.addr(me)])]);
-          await submit(buildRepay(m, now, now.debt, BigInt(has)));
-        }
-      }
-    } catch (e: any) { throw new Error(friendly(String(e?.message ?? e))); } finally { setStep(null); }
+      await closeLoan(m, {
+        read: async () => {
+          const [now, balance, free, instant] = await Promise.all([readLoan(chain, m, me), balanceOf(m.usdc),
+            Promise.all(holdings.map(async (h) => [h.address, await balanceOf(h.address)] as const)),
+            Promise.all(holdings.map(async (h) => [h.address, await instantOf(chain, h.address)] as const))]);
+          return { loan: now, balance, free: Object.fromEntries(free), instant: Object.fromEntries(instant) };
+        },
+        unlock: (basket, shares) => submit([{ type: WITHDRAW_COLLATERAL, asset: basket, amount: shares }]),
+        cash: (basket, shares) => act().call(basket, "redeem", [sv.i128(shares), sv.addr(me), sv.addr(me), sv.addr(me)]),
+        pay: (now, balance) => submit(buildRepay(m, now, now.debt, balance)),
+      }, (kind, left) => { n += 1; setStep(n + left - 1 > 1 ? `${n} of ${n + left - 1}: ${SAY[kind]}` : null); });
+    } catch (e: any) { refresh(); throw new Error(friendly(String(e?.message ?? e).replace(/^Error:\s*/, ""))); } finally { setStep(null); }
     done("Paid in full. Your basket is unlocked.");
     return "Paid in full.";
   });
-  const { chain: c } = useSession();
-  const chain = () => c;
 
   let amount = 0n, bad: string | null = null;
   try { amount = text.trim() ? parseUnits(text) : 0n; } catch (e: any) { bad = String(e.message); }
@@ -199,7 +200,7 @@ function LoanView({ m, loan, holdings, usdc, me, act, done, sponsored }:
           <>
             <div className="c-amount-meta"><span>You owe {money(loan.debt)}</span><span data-usdc>You have {money(usdc)}</span></div>
             {plan && plan.length > 1 && <div className="c-note" data-plan>{loan.debt - usdc < 1_000_000n ? "A little interest was added since you borrowed" : `You're ${money(loan.debt - usdc)} short`}, so this also cashes out {money(cashed(plan, m))} of your basket to cover it. You'll confirm {plan.length} times.</div>}
-            {!plan && <div className="c-note" data-plan="none">You're {money(loan.debt - usdc)} short, and taking that from your basket now would leave the loan too thin. Pay some first, or add USDC.</div>}
+            {!plan && <div className="c-note" data-plan="none">{loan.debt > usdc ? `You're ${money(loan.debt - usdc)} short` : "You're a fraction short"}, and your basket can't safely cover that right now. Pay some first, or add USDC.</div>}
             <button className="c-btn c-btn-iris c-move-go" data-act="repay-all" disabled={!plan || !!run.busy} onClick={payAll}>{run.busy === "all" ? step ?? "Confirm with your passkey…" : "Pay all and unlock"}</button>
           </>
         ) : (

@@ -1,5 +1,5 @@
 /** Step 18: the numbers a borrower sees. Every one is worked out from what the lending pool itself reports. */
-import { borrowRate, BORROW, buildBorrow, buildRepay, friendlyPoolError, fallRoom, loanFrom, loanState, saleValue, lockFor, maxBorrow, monthlyCost, planClose, suggest, repayAllAmount, usable,
+import { closeLoan, borrowRate, BORROW, buildBorrow, buildRepay, friendlyPoolError, fallRoom, loanFrom, loanState, saleValue, lockFor, maxBorrow, monthlyCost, planClose, suggest, repayAllAmount, usable,
   REPAY, SUPPLY_COLLATERAL, WITHDRAW_COLLATERAL, type Market } from "../src/core/borrow";
 
 const ONE = 10_000_000n, RATE = 1_000_000_000_000n;
@@ -138,6 +138,56 @@ describe("closing a loan when you only have what you borrowed (live 19 Dec 2026:
     expect(planClose(m, loan, { [T]: ONE }, 0n)!.map((s) => s.kind)).toEqual(["unlock", "cash", "pay"]);
     const heavy = loanFrom(m, { 2: 99n * ONE }, { 0: 59n * ONE });
     expect(planClose(m, heavy, { [T]: ONE }, 0n)).toBeNull();                       // it would leave the loan too thin: ask for USDC instead
+  });
+});
+
+describe("found by an independent review (19 Dec 2026)", () => {
+  const m = market(), plenty = { [T]: 1_000n * ONE };
+  it("someone whose wallet covers the debt is not told they are short", () => {
+    const loan = loanFrom(m, { 2: 200n * ONE }, { 0: 100n * ONE });
+    expect(planClose(m, loan, { [T]: ONE }, 100n * ONE + ONE / 10n)).toEqual([{ kind: "pay" }]);
+    expect(planClose(m, loan, { [T]: ONE }, 100n * ONE)!.map((s) => s.kind)).toEqual(["cash", "pay"]); // exactly the debt: interest is still running
+  });
+  it("never offers to cash out more than the basket can pay right now", () => {
+    const loan = loanFrom(m, { 2: 99n * ONE }, { 0: 40n * ONE });
+    expect(planClose(m, loan, { [T]: ONE }, 0n, { [T]: 10n * ONE })).toBeNull();       // would unlock, then fail to cash out
+    expect(planClose(m, loan, { [T]: ONE }, 0n, plenty)!.map((s) => s.kind)).toEqual(["unlock", "cash", "pay"]);
+  });
+
+  /** A person, the pool and the basket, as closeLoan sees them. `fail` makes the nth action fail once (a closed prompt). */
+  function world(start: { locked: bigint; free: bigint; debt: bigint; usdc: bigint }, fail = -1) {
+    const w = { ...start }, did: string[] = []; let n = 0;
+    const act = (what: string, f: () => void) => { if (n++ === fail) throw new Error("NotAllowedError"); did.push(what); f(); };
+    const io = {
+      read: async () => ({ loan: loanFrom(m, w.locked ? { 2: w.locked } : {}, w.debt ? { 0: w.debt } : {}), free: { [T]: w.free }, balance: w.usdc, instant: plenty }),
+      unlock: async (_: string, s: bigint) => act("unlock", () => { w.locked -= s; w.free += s; }),
+      cash: async (_: string, s: bigint) => act("cash", () => { w.free -= s; w.usdc += s * 10_003_817n / ONE; }),
+      pay: async () => act("pay", () => { if (w.usdc < w.debt) throw new Error("#1205"); w.usdc -= w.debt; w.debt = 0n; w.free += w.locked; w.locked = 0n; }),
+    };
+    return { w, did, io };
+  }
+  it("stopping half way and trying again never unlocks twice", async () => {
+    const { w, did, io } = world({ locked: 99n * ONE, free: ONE, debt: 40n * ONE, usdc: 0n }, 1); // the second prompt is closed
+    await expect(closeLoan(m, io)).rejects.toThrow("NotAllowedError");
+    expect(did).toEqual(["unlock"]);
+    await closeLoan(m, io);
+    expect(did).toEqual(["unlock", "cash", "pay"]);
+    expect(w).toMatchObject({ debt: 0n, locked: 0n });
+    expect(Number(w.free) / 1e7).toBeCloseTo(59.7, 0);  // $40 and a little interest came out of $100, once
+  });
+  it("covers a shortfall that appears while closing, instead of failing at the last step", async () => {
+    const { w, did, io } = world({ locked: 50n * ONE, free: 20n * ONE, debt: 20n * ONE, usdc: 20n * ONE + 50_000n });
+    const cash = io.cash; let first = true;
+    io.pay = ((pay) => async () => { if (first) { first = false; w.debt += 200_000n; } return pay(); })(io.pay); // interest jumped
+    io.cash = cash;
+    await expect(closeLoan(m, io)).rejects.toThrow("#1205");
+    await closeLoan(m, io);
+    expect(did.filter((d) => d === "pay").length).toBeGreaterThan(0);
+    expect(w.debt).toBe(0n);
+  });
+  it("says so when it can't be closed from here", async () => {
+    const { io } = world({ locked: 99n * ONE, free: ONE, debt: 59n * ONE, usdc: 0n });
+    await expect(closeLoan(m, io)).rejects.toThrow(/short/);
   });
 });
 

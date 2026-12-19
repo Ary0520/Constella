@@ -42,13 +42,13 @@ export function Portfolio() {
   const [ask, setAsk] = useState("");
   const q = useAsync(async () => {
     const baskets = await listBaskets(chain, me);
-    const credit = await myLoan(chain, baskets.filter((b) => b.shared).map((b) => b.address), me);
+    const read = await myLoan(chain, baskets.filter((b) => b.shared).map((b) => b.address), me), credit = read === "unreadable" ? null : read;
     const locked = (a: string) => credit?.loan.locked.find((l) => l.basket === a)?.shares ?? 0n;
     const rows = await Promise.all(baskets.map(async (b) => ({
       ...b, vault: await readVault(chain, b.address), pos: await readPosition(chain, b.address, me, locked(b.address)),
     })));
     const usdc = BigInt(await chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0));
-    return { rows, usdc, loan: credit && credit.loan.debt > 0n ? credit.loan : null };
+    return { rows, usdc, loan: credit && credit.loan.debt > 0n ? credit.loan : null, unread: read === "unreadable" };
   }, [me]);
 
   const act = useAction();
@@ -110,6 +110,8 @@ export function Portfolio() {
         </div>
       </section>
 
+      {q.data?.unread && <div className="c-note" data-loan-unread>We couldn't check your loan just now. If you have one, it's still there, and locked baskets may be missing from the numbers above.
+        <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Try again</button></div>}
       {q.data?.loan && (
         <section className="c-loan-strip c-rise" data-loan>
           <div>

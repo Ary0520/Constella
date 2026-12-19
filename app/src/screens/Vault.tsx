@@ -24,14 +24,14 @@ export function Vault({ id }: { id: string }) {
   const { chain, cfg, identity, actor } = useSession();
   const me = userAddress(identity);
   const q = useAsync(async () => {
-    const credit = await myLoan(chain, [id], me);
+    const read = await myLoan(chain, [id], me), credit = read === "unreadable" ? null : read;
     const [vault, pos, usdc, claim, wallet] = await Promise.all([
       readVault(chain, id), readPosition(chain, id, me, credit?.loan.locked.find((l) => l.basket === id)?.shares ?? 0n),
       chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0),
       chain.view(id, "get_claim", [sv.addr(me), sv.addr(cfg.assets.EURC)]).catch(() => 0),
       identity?.kind === "wallet" ? walletStatus(chain, me) : Promise.resolve(null),
     ]);
-    return { vault, pos, usdc: BigInt(usdc), claim: BigInt(claim), wallet, canBorrow: !!credit?.market.baskets[id] };
+    return { vault, pos, usdc: BigInt(usdc), claim: BigInt(claim), wallet, canBorrow: !!credit?.market.baskets[id], unread: read === "unreadable" };
   }, [id, me]);
   const act = useAction();
   const activity = useAsync(() => readActivity(chain, id), [id]);
@@ -252,6 +252,7 @@ export function Vault({ id }: { id: string }) {
               <div className="c-note">You have an open EURC claim of {formatUnits(d.claim)} units. It was set aside
                 while the euro price was unavailable; the keeper pays it in USDC once EURC is priced again.</div>
             )}
+            {d.unread && <div className="c-note">We couldn't check your loan just now. Part of this basket may be locked for it.</div>}
             <div className="c-move-more">
               {d.canBorrow && (d.pos.shares > 0n || d.pos.locked > 0n) && (
                 <button onClick={() => navigate(`/borrow?basket=${id}`)} data-act="borrow-here"><Icon name="passport" />{d.pos.locked > 0n ? "See your loan" : "Borrow against it"}<Icon name="out" /></button>)}

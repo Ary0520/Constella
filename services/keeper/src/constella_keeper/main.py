@@ -163,6 +163,64 @@ def shared_from_env(env) -> tuple:
     return contracts, wasm
 
 
+# One transaction per this many entries: a footprint has a size limit, and one bad entry must not stop the rest.
+RENEW_BATCH = 20
+
+
+def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, extend_days: int) -> Dict:
+    """Restore what has expired, then extend everything below `min_days`, in batches that fail on their own."""
+    dead = [k for k, (until, _) in found.items() if (until or 0) < latest]
+    low = [k for k, (until, _) in found.items() if latest <= (until or 0) < latest + min_days * DAY_LEDGERS]
+    out = {"due": len(dead) + len(low), "restored": 0, "failed": 0}
+    parse = lambda ks: [xdr.LedgerKey.from_xdr(k) for k in ks]
+    for k in dead:  # one by one: restoring is rare and can be expensive
+        try:
+            chain.restore(parse([k]))
+            out["restored"] += 1
+            low.append(k)
+        except Exception as e:
+            out["failed"] += 1
+            log(action="restore-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
+    for i in range(0, len(low), RENEW_BATCH):
+        try:
+            out.update(chain.extend(parse(low[i:i + RENEW_BATCH]), extend_days * DAY_LEDGERS))
+        except Exception as e:
+            out["failed"] += len(low[i:i + RENEW_BATCH])
+            log(action="extend-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
+    return out
+
+
+def renew_accounts(chain: Chain, account_factory: str, vault_factories, vaults, usdc: str, state: Dict, min_days: int, extend_days: int,
+                   dry_run: bool) -> Dict:
+    """Every passkey account we created: its contract and its USDC balance (live 19 Dec 2026: an idle account expired after
+    30 days, and restoring it cost more than the relayer may pay, so its owner was locked out)."""
+    st = state.setdefault("accounts", {"cursor": None, "known": [], "owners_checked": []})
+    seen = set(st["known"])
+    new, cursor = chain.account_events(account_factory, None if st["cursor"] else chain.oldest_ledger(), st["cursor"])
+    st["cursor"] = cursor or st["cursor"]
+    # Accounts older than the events the network keeps: find them through the baskets they own.
+    for v in [v for v in vaults if v not in st["owners_checked"]]:
+        for f in vault_factories:
+            try:
+                owner = chain.read(f, "vault_creator", scval.to_address(v))
+            except Exception:
+                continue
+            if owner is not None:
+                new.append(getattr(owner, "address", str(owner)))
+                break
+        st["owners_checked"].append(v)
+    for a in new:
+        if a.startswith("C") and a not in seen:
+            seen.add(a)
+            st["known"].append(a)
+    keys = [k for a in st["known"] for k in (instance_key(a), data_key(usdc, enum_key("Balance", scalar_addr(a))))]
+    found, latest = chain.live_until(keys) if keys else {}, chain.latest_ledger()
+    out = {"action": "account-rent", "accounts": len(st["known"])}
+    if dry_run:
+        return out
+    return {**out, **renew_keys(chain, found, latest, min_days, extend_days)}
+
+
 def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days: int, dry_run: bool,
                   shared_contracts=(), shared_wasm=()) -> Dict:
     # Vaults share entries (tokens, registry, code): the RPC rejects a request
@@ -184,12 +242,12 @@ def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days:
     code_keys = list({ck.to_xdr(): ck for ck in (code_key(h) for h in codes)}.values())
     found.update(chain.live_until(code_keys))
     latest = chain.latest_ledger()
-    due = [xdr.LedgerKey.from_xdr(k) for k, (until, _) in found.items() if until - latest < min_days * DAY_LEDGERS]
+    due = [k for k, (until, _) in found.items() if (until or 0) - latest < min_days * DAY_LEDGERS]
     missing = len({k.to_xdr() for k in keys}) - len([k for k in found if k not in {c.to_xdr() for c in code_keys}])
     result = {"action": "rent", "checked": len(found), "due": len(due), "absent": missing,
               "shared": len([k for k in found if k in shared])}
     if due and not dry_run:
-        result.update(chain.extend(due, extend_days * DAY_LEDGERS))
+        result.update(renew_keys(chain, {k: found[k] for k in due}, latest, min_days, extend_days))
     return result
 
 
@@ -238,7 +296,7 @@ def discover_vaults(read: Callable[..., Any], static: List[str], factories: List
 
 
 def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
-         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ())) -> None:
+         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None) -> None:
     for v in vaults:
         try:
             log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s))
@@ -253,6 +311,11 @@ def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
         log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run, *shared))
     except Exception as e:
         log(action="rent-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
+    if accounts:
+        try:
+            log(**renew_accounts(chain, accounts["factory"], accounts["vault_factories"], vaults, accounts["usdc"], state, ttl_min_days, ttl_extend_days, dry_run))
+        except Exception as e:
+            log(action="account-rent-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
 
 
 def cli() -> None:
@@ -281,7 +344,9 @@ def cli() -> None:
     while True:
         state = load_state(state_file)
         tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", TTL_MIN_DAYS)),
-             int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env))
+             int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env),
+             {"factory": env["KEEPER_ACCOUNT_FACTORY"], "vault_factories": factories, "usdc": env["KEEPER_USDC"]}
+             if env.get("KEEPER_ACCOUNT_FACTORY") and env.get("KEEPER_USDC") else None)
         save_state(state_file, state)
         if env.get("KEEPER_ONCE") == "1":
             return

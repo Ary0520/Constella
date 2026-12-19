@@ -24,7 +24,7 @@ class FakeChain:
     def live_until(self, keys):
         xs = [k.to_xdr() for k in keys]
         assert len(xs) == len(set(xs)), "the RPC rejects duplicate keys"
-        return {x: (100, None) for x in xs}  # all due (latest 1000)
+        return {x: (1001, None) for x in xs}  # all due, none expired yet (latest 1000)
 
     def latest_ledger(self):
         return 1000

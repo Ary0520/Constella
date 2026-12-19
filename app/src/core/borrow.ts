@@ -132,24 +132,49 @@ export type CloseStep = { kind: "unlock" | "cash"; basket: string; shares: bigin
 const ON_THE_WAY_PCT = 85n;
 
 /** The signatures needed to pay everything and unlock: pay; or cash out a little first; or unlock some, cash it out, pay.
+ * `instant` is what each basket can pay out right now: never unlock something that then can't be cashed out.
  * null = this can't be done from the basket, so the person has to add USDC or pay part. */
-export function planClose(m: Market, loan: Loan, free: Record<string, bigint>, balance: bigint): CloseStep[] | null {
+export function planClose(m: Market, loan: Loan, free: Record<string, bigint>, balance: bigint, instant?: Record<string, bigint>): CloseStep[] | null {
+  if (balance >= loan.debt + loan.debt / 50_000n + 10n) return [{ kind: "pay" }]; // room for minutes of interest, not a 0.2% cushion
   const short = repayAllAmount(loan.debt) - balance;
-  if (short <= 0n) return [{ kind: "pay" }];
   const sharesFor = (basket: string) => { const p = m.baskets[basket]?.price; return p ? ceil(short * 1_005n * ONE, p * 1_000n) : null; }; // +0.5% for rounding
+  const pays = (basket: string, shares: bigint) => !instant || shares * (m.baskets[basket]?.price ?? 0n) / ONE <= (instant[basket] ?? 0n);
   for (const [basket, n] of Object.entries(free)) {
     const shares = sharesFor(basket);
-    if (shares !== null && shares <= n) return [{ kind: "cash", basket, shares }, { kind: "pay" }];
+    if (shares !== null && shares <= n && pays(basket, shares)) return [{ kind: "cash", basket, shares }, { kind: "pay" }];
   }
   for (const l of loan.locked) {
     const shares = sharesFor(l.basket);
     if (shares === null) continue;
     const extra = shares - (free[l.basket] ?? 0n);
-    if (extra > l.shares) continue;
+    if (extra > l.shares || !pays(l.basket, shares)) continue;
     const left = loan.limit - l.limit + limitOf(m, l.basket, l.shares - extra);
     if (loan.debt * 100n <= left * ON_THE_WAY_PCT) return [{ kind: "unlock", basket: l.basket, shares: extra }, { kind: "cash", basket: l.basket, shares }, { kind: "pay" }];
   }
   return null;
+}
+
+export interface CloseIO {
+  read(): Promise<{ loan: Loan; free: Record<string, bigint>; balance: bigint; instant?: Record<string, bigint> }>;
+  unlock(basket: string, shares: bigint): Promise<unknown>;
+  cash(basket: string, shares: bigint): Promise<unknown>;
+  pay(loan: Loan, balance: bigint): Promise<unknown>;
+}
+/** Pay everything and unlock. The loan is read again before every step and the plan made afresh, so stopping half way and
+ * trying again never repeats a step (review, 19 Dec 2026: an old plan could unlock the basket twice). */
+export async function closeLoan(m: Market, io: CloseIO, say: (step: CloseStep["kind"], left: number) => void = () => undefined): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    const now = await io.read();
+    if (now.loan.debt === 0n && now.loan.locked.length === 0) return;
+    const plan = planClose(m, now.loan, now.free, now.balance, now.instant);
+    if (!plan) throw new Error("You're short, and your basket can't cover the rest right now. Add USDC, or pay some first.");
+    const s = plan[0];
+    say(s.kind, plan.length);
+    if (s.kind === "unlock") await io.unlock(s.basket, s.shares);
+    else if (s.kind === "cash") await io.cash(s.basket, s.shares);
+    else { await io.pay(now.loan, now.balance); return; }
+  }
+  throw new Error("The loan could not be closed. Nothing is lost: your basket is still yours. Try again in a minute.");
 }
 
 export function submitArgs(user: string, requests: PoolRequest[]): xdr.ScVal[] {
@@ -200,16 +225,23 @@ export async function readMarket(chain: Chain, baskets: string[]): Promise<Marke
   };
 }
 
-/** The loan of one person, or null when there is no market here or it can't be read (the rest of the app must still work). */
-export async function myLoan(chain: Chain, baskets: string[], user: string): Promise<{ market: Market; loan: Loan } | null> {
+/** The loan of one person. null = there is no market on this network. "unreadable" = there is, but it couldn't be read: the
+ * rest of the app still works, and says so, because silence would look like "you have no loan". */
+export async function myLoan(chain: Chain, baskets: string[], user: string): Promise<{ market: Market; loan: Loan } | "unreadable" | null> {
+  if (!chain.cfg.contracts.borrow_pool) return null;
   try {
     const market = await readMarket(chain, baskets);
     return market ? { market, loan: await readLoan(chain, market, user) } : null;
-  } catch { return null; }
+  } catch { return "unreadable"; }
 }
 
 export async function readLoan(chain: Chain, m: Market, user: string): Promise<Loan> {
   const p = await chain.view(m.pool, "get_positions", [sv.addr(user)]);
   const rec = (x: any): Record<number, bigint> => Object.fromEntries((x instanceof Map ? [...x.entries()] : Object.entries(x ?? {})).map(([i, n]: any) => [Number(i), big(n)]));
   return loanFrom(m, rec(p.collateral), rec(p.liabilities));
+}
+
+/** What a basket can pay out right now, in USDC. 0 when it can't be read: then nothing is unlocked on the strength of a guess. */
+export async function instantOf(chain: Chain, basket: string): Promise<bigint> {
+  return chain.view(basket, "get_redemption_capacity").then((c: any) => big(c.instant)).catch(() => 0n);
 }
