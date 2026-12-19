@@ -77,12 +77,13 @@ builds a basket with 25% US Treasuries, sign, funded basket) · [24-second launc
 | **Rules enforced on chain** | Instant-cash floor, per-asset cap, per-company cap, rebalance band, max slippage, 48 h notice to change rules |
 | **Keeper** | Rebalances via Soroswap within the signed policy; settles claims on frozen sleeves; renews storage rent |
 | **Prices** | Multi-source NAV oracle (Reflector, ECB, Etherfuse, RedStone relay), circuit breakers, fail-closed |
+| **Borrowing** | Lock a shared basket and borrow USDC without selling it: one confirmation to borrow, one to pay back and unlock. The app stops at 70% of the real limit and says in dollars when the basket could be sold |
 | **Bridge** | USDC from Base or Ethereum via Circle CCTP V2 (proven: 1 USDC in ~30 s) |
 | **Trust** | Public facts page: every contract, rule and admin power; bounded pause; watchdog monitor |
 
 **Coming, and shown as coming in the app:**
-- **Collateral Passport borrowing:** borrowing against a basket token in a Blend pool (proven in tests against
-  Blend's real code; testnet needs a funded backstop).
+- **Borrowing against your own private basket:** today it works with Constella's shared baskets, because a lending market
+  lists each basket token separately.
 - **Issuer-gated funds:** Franklin BENJI, Ondo USDY and Spiko, which need issuer partnerships.
 - **Mainnet:** after an external audit.
 
@@ -124,7 +125,7 @@ Deeper dive: **[Architecture](docs/ARCHITECTURE.md)** · [Build specification](d
 | **OpenZeppelin stellar-contracts** 0.8 | Audited building blocks: `stellar-accounts` for the passkey accounts, `stellar-tokens` for the basket's share token |
 | **Fee sponsorship** | Users hold no XLM: Constella's relayer pays every network fee, within quotas enforced on chain by the `fee-sponsor` contract |
 | **Etherfuse USTRY** | Tokenized US Treasuries, the basket's Treasury sleeve, priced from the bond's own value |
-| **Blend** | The USDC lending sleeve, and the market the Collateral Passport is built for |
+| **Blend** | The USDC lending sleeve, and the market where a basket can be borrowed against (our own testnet copy of Blend v2's published contracts) |
 | **Soroswap** | Where the keeper rebalances baskets, only within each basket's signed rules |
 | **Circle USDC, EURC and CCTP V2** | The basket's dollars and euros; USDC bridged in from Base or Ethereum |
 | **RedStone** | A second, independent price source for USTRY |
@@ -186,7 +187,7 @@ known issues are tracked in [docs/OPEN-ISSUES.md](docs/OPEN-ISSUES.md).
 ## Roadmap
 
 - **Now:** testnet product and user testing.
-- **Coming next (not live yet):** the **Collateral Passport**, borrowing against your basket without selling it.
+- **Coming next (not live yet):** borrowing against your own private basket, and building a basket by hand without the AI.
 - **Then:** external audit, KMS-held keys, a multisig admin, then a capped mainnet beta.
 - **Later:** issuer-gated Treasury funds, euro and local sovereign sleeves, and partner wallets embedding Constella.
 

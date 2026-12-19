@@ -257,3 +257,7 @@ def test_no_euros_never_means_all_euros(text):
 def test_asking_for_euros_still_works():
     assert parse_thesis("Put my savings in euros").currency_exposure == {"EUR": 1.0}
     assert parse_thesis("80% in dollars, the rest in euros").currency_exposure == pytest.approx({"USD": 0.8, "EUR": 0.2})
+
+
+def test_she_knows_what_can_be_borrowed_against():
+    assert "Borrow page" in CHAT_SYSTEM and "two shared baskets" in CHAT_SYSTEM and "without notice" in CHAT_SYSTEM

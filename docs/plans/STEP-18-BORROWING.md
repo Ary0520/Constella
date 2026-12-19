@@ -1,7 +1,7 @@
 # Step 18: borrow against a basket (deliverable 1)
 
 Written 19 December 2026, before any code, then attacked by a separate agent that simulated the steps on testnet. Its
-corrections are included. Waiting for the owner's approval. Dates are in [COHORT-PLAN.md](COHORT-PLAN.md).
+corrections are included. **Approved by the owner on 19 December and built the same evening; results at the end.** Dates are in [COHORT-PLAN.md](COHORT-PLAN.md).
 
 ## What the user gets
 Someone with a shared basket taps Borrow, sees how much they can safely borrow, confirms once with their passkey, and
@@ -48,7 +48,8 @@ receives USDC. The basket keeps earning while it is locked. They repay any time 
 cost of pool, feed, basket and oracle in one transaction is unknown. If it is too expensive, we learn it on day one.
 
 ## Safety rules
-1. **The app stops well before the liquidation line.** It offers at most 80% of what the pool allows, and says what happens
+1. **The app stops well before the liquidation line.** It offers at most 70% of what the pool allows (80% was approved; research
+   on real lending products argued for 70%, so a basket can lose its whole Treasury part first), and says what happens
    if the basket's value falls or interest builds up.
 2. **Every number in the app is read from the pool,** never computed from a second copy of the settings.
 3. **Never list a basket in a market it lends into.** Pricing it would call the pool from inside itself, which Soroban
@@ -75,6 +76,15 @@ Blend doesn't pay the pool's owner a share of the interest. The share goes to th
 losses first, through auctions paid in Blend's BLND/USDC pool token, and only once $200 of interest has built up. So "10% of borrowers' interest" is only ours if we fund the
 backstop and carry that risk. Decide this before it goes into the grant form as revenue.
 
-## Questions for the owner
-1. Approve our own copy of Blend for testnet? (Recommended.)
-2. Approve two shared baskets first, private baskets next? (Recommended, and agreed with the mentor's plan.)
+## Results, 19 December 2026
+| Task | Result |
+|---|---|
+| Contract tests | 7 pass on Blend's real code: every share comes back, locked shares can't be borrowed (the test fails when that setting is wrong), the limit holds, an unhealthy loan is liquidated and the lender is paid |
+| A to D | Market `CA2ZLL2RBC22XTH2UQGV3BKWAAJSVRJ6WX2VLHAL4M6QPK72SHMGWHGI` open with 2,000 USDC to lend. Treasury Reserve `CDQJJA6DG3KUEZQRSWIBAEXTVYSZOFZ4WQYP7F5PLZDRTUFWTP6DWBMI` filled by the keeper |
+| E, F | First loan by a passkey account with no XLM: borrowed [`5232adca`](https://stellar.expert/explorer/testnet/tx/5232adcad9fdce82c51d0ce9c2125b160b455544fe25c90b0f74d98d63161274), paid some [`d5c243f9`](https://stellar.expert/explorer/testnet/tx/d5c243f9b1facf2db31c6822a42a892ee3d86473f6ee35d42ca4bb4c5b98ff05), closed [`78c1cdad`](https://stellar.expert/explorer/testnet/tx/78c1cdad129b6f20a8c52b669c84de81ba3f1d0bed39e097924a1d82e4672a28). Fees 0.38, 0.002 and 0.035 XLM |
+| G | `app/src/screens/Borrow.tsx`, browser test `app/e2e/borrow.cjs` |
+| H | Over the limit, unlocking early and borrowing locked shares are all refused live |
+
+**Found by doing it:** interest starts at once, so someone who pays back only what they borrowed is short by a fraction of a
+cent and their basket would stay locked. The app never locks the last 1% of a basket (at least 10 cents), and can cash out a
+little of it to close the loan.
