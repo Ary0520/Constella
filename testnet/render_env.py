@@ -48,7 +48,9 @@ env = {
     # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
     "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry", "device_registry", "fee_sponsor",
                                                        "collateral_oracle", "vault_factory", "vault_factory_v1", "vault_factory_v2", "vault_factory_v3") if x in ct),
-    "KEEPER_SHARED_WASM": c["wasm_hashes"]["smart_account"],
+    # The current passkey-account code, and the first version (Nov 2026): accounts made with it still run it and have no
+    # upgrade path, so letting it expire locks their owners out (live 19 Dec 2026).
+    "KEEPER_SHARED_WASM": ",".join([c["wasm_hashes"]["smart_account"], "d9686947e3296382199f0259608cf090b601e61f22b4e61aa95833ac2753c9ec"]),
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
     # Step 17: launch list (export needs this token; the list lives on the /data volume)
