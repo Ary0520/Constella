@@ -126,3 +126,15 @@ def check_relayer(url: str) -> Finding:
     except Exception as e:
         return Finding("relayer:health", False, f"relayer health check failed ({type(e).__name__})", url)
     return Finding("relayer:health", ok, "relayer is " + ("healthy" if ok else "unhealthy"), url)
+
+
+def check_url(label: str, url: str, must_contain: str = "Constella") -> Finding:
+    """The page a person opens: it must answer 200 and be our page, not a host's error page."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "constella-watchdog"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            ok = resp.status == 200 and must_contain in resp.read(200_000).decode("utf-8", "replace")
+            why = "loads" if ok else "answers, but not with our page"
+    except Exception as e:
+        ok, why = False, f"does not load ({getattr(e, 'code', type(e).__name__)})"
+    return Finding(f"url:{label}", ok, f"{label} {why}", url, confirm=3)
