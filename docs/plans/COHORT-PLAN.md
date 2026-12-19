@@ -46,7 +46,7 @@ Nobody outside the project should test the app before this is done.
 | 2.4 | Our test Treasury pool is small (about 2,000 a side) and drifts after each purchase, so a tester's $100 can get stuck. Only about 454 more test USTRY is on sale | A bounded script keeps the pool near the oracle price during testing | **Script done** (`testnet/pool_tender.py`), run by hand. Still to do: run it on a schedule |
 | 2.3 | The watchdog alerts on one failed read, and nothing checks that the app loads | It alerts only after repeated failures, and it checks the app | **Live 19 Dec.** It also never cleared old alarms, and a failed read could crash it |
 
-| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | **Fixed, not released yet.** The keeper renews every account it knows |
+| 2.5 | Passkey accounts expire on the network after about 30 days without use, and restoring one costs more than our relayer is allowed to pay, so the user is locked out | An account left alone for months still works, at no cost to the user | **Done 19 Dec, live.** The keeper renews every account it knows: expired entries went from 14 to 0 |
 
 ### Step 3: Borrow against a basket (20 to 25 Dec). Deliverable 1
 | # | Work | Done when | Status |
@@ -54,7 +54,7 @@ Nobody outside the project should test the app before this is done.
 | 3.1 | Research and a short plan: [STEP-18-BORROWING.md](STEP-18-BORROWING.md) | The owner approves the plan | **Approved 19 Dec** |
 | 3.2 | Deploy the market and list the shared baskets as collateral **before** activating it | Pool status is active, and the contract addresses are in the repo | **Done 19 Dec** |
 | 3.3 | First loan by script: post collateral, borrow, repay, take the collateral back | Four transaction links | **Done 19 Dec** (in STEP-18) |
-| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | **Built and passing on testnet, not released yet** |
+| 3.4 | Borrow and repay screens, with a passkey account and no network fees for the user | A new passkey user does the full loop in the live app | **Done 19 Dec, live** (PR #11) |
 | 3.5 | Unsafe cases: borrowing too much, stale prices, liquidation | Each one is refused or handled, with a test | **Done 19 Dec** |
 | 3.6 | Evidence: a short video, transaction links, a short write-up | Someone non-technical can follow it | To do |
 
@@ -122,3 +122,7 @@ Nobody outside the project should test the app before this is done.
 - **19 Dec, night:** borrowing approved and built the same evening. The market is live on testnet and the first passkey loan is
   done, two days ahead of the plan. Four independent agents worked against it: one on what borrowers need, one on the plan, one
   hunting bugs (four found, fixed), one attacking it (two weaknesses fixed, the rest listed for mainnet in OPEN-ISSUES).
+- **19 Dec, late night:** borrowing released (PR #11, services `4692a3bd`, app bundle `index-B9RVZn32.js`). Checked on the live site
+  as a new user: sign up, deposit $100, borrow $25, pay $10, pay the rest, everything unlocked; on chain the position is empty
+  (`0ed0d214…` borrow, `c367d2c9…` close). One fault found: for about 4.5 seconds after closing, the old loan stayed on screen under
+  "Paid in full". Display only. Fixed on `fix/loan-screen-after-paying`, waiting for the owner's yes.

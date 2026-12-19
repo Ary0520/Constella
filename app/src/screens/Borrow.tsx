@@ -42,8 +42,12 @@ export function Borrow() {
     return { m, loan, holdings, own: rows.filter((r) => !m.baskets[r.address] && r.free > 0n).length, usdc: BigInt(usdc as any) };
   }, [me]);
   const [flash, setFlash] = useState<string | null>(null);
-  const done = (m: string) => { setFlash(m); q.reload(); };
-  const d = q.data;
+  // After a loan changes, the numbers on screen are old until they are read again. Never show them under "Paid in full".
+  const [settling, setSettling] = useState(false);
+  const done = (m: string) => { setFlash(m); setSettling(true); q.reload(); };
+  const failed = () => { setFlash(null); q.reload(); }; // keeps the screen, so the reason stays readable
+  useEffect(() => { if (!q.loading) setSettling(false); }, [q.loading]);
+  const d = settling && q.loading ? undefined : q.data;
   return (
     <div className="c-page v2">
       <header className="c-hello c-rise">
@@ -55,7 +59,7 @@ export function Borrow() {
         <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Retry</button></div>}
       {!d && !q.error && <div className="c-vgrid" aria-busy="true"><div className="c-vmain"><Skel h={330} r={28} /></div><aside className="c-move"><Skel h={110} r={20} /><Skel h={52} r={26} /></aside></div>}
       {d && !d.m && <div className="c-note">Borrowing is not available on this network yet.</div>}
-      {d?.m && d.loan && d.loan.debt > 0n && <LoanView m={d.m} loan={d.loan} holdings={d.holdings} usdc={d.usdc} me={me} act={actor} done={done} refresh={q.reload} sponsored={identity?.kind === "passkey"} />}
+      {d?.m && d.loan && d.loan.debt > 0n && <LoanView m={d.m} loan={d.loan} holdings={d.holdings} usdc={d.usdc} me={me} act={actor} done={done} refresh={failed} sponsored={identity?.kind === "passkey"} />}
       {d?.m && d.loan && <NewLoan key={d.loan.debt > 0n ? "more" : "new"} m={d.m} loan={d.loan} holdings={d.holdings} own={d.own} me={me} act={actor} done={done} start={asked} sponsored={identity?.kind === "passkey"} />}
     </div>
   );
