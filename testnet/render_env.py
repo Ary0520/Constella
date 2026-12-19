@@ -24,7 +24,8 @@ env = {
     # relayer (+ testnet faucet)
     "RELAYER_SECRETS": f'{k["relayer1"]},{k["relayer2"]}', "SPONSOR_CONTRACT_ID": ct["fee_sponsor"],
     "SPONSOR_ALLOWED": ";".join(f"{v}:deposit,redeem,withdraw,redeem_frozen" for v in vaults) + f';{ct["device_registry"]}:add_device'
-                       + f';{ct["vault_factory"]}:create_vault_with_policy' + f';{ct["recovery_registry"]}:set_guardians',
+                       + f';{ct["vault_factory"]}:create_vault_with_policy' + f';{ct["recovery_registry"]}:set_guardians'
+                       + (f';{ct["borrow_pool"]}:submit' if "borrow_pool" in ct else ""),  # step 18: lock, borrow, repay, unlock
     # Step 3: users' own vaults (proven on chain by the trusted factory).
     "SPONSOR_VAULT_FUNCTIONS": "deposit,redeem,withdraw,redeem_frozen",
     # Step 8: recovery calls on users' own accounts (proven by the account factory).
@@ -34,7 +35,7 @@ env = {
     # (measured 0.11-5.96 XLM on testnet 24 Nov 2026, the higher with restores).
     # create_vault_with_policy: 12 XLM (measured 8.67 XLM on 12 Dec 2026 after the shared entries were renewed; the
     # vault deploy writes and prepays its own storage). One-time per basket.
-    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000",
+    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000,submit:15000000",
     # Step 11: complete Circle CCTP transfers into Stellar (forwarder whitelisted by deploy.py).
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
     "ACCOUNT_FACTORY_ID": ct["account_factory"],
@@ -47,7 +48,7 @@ env = {
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
     "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry", "device_registry", "fee_sponsor",
-                                                       "collateral_oracle", "vault_factory", "vault_factory_v1", "vault_factory_v2", "vault_factory_v3") if x in ct),
+                                                       "collateral_oracle", "vault_factory", "vault_factory_v1", "vault_factory_v2", "vault_factory_v3", "borrow_pool") if x in ct),
     # The current passkey-account code, and the first version (Nov 2026): accounts made with it still run it and have no
     # upgrade path, so letting it expire locks their owners out (live 19 Dec 2026).
     "KEEPER_SHARED_WASM": ",".join([c["wasm_hashes"]["smart_account"], "d9686947e3296382199f0259608cf090b601e61f22b4e61aa95833ac2753c9ec"]),
