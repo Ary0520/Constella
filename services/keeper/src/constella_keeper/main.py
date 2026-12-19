@@ -74,7 +74,7 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int) ->
         return chain.soroswap_quote(router, a_in, a_out, amt)
 
     try:
-        p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote)
+        p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote, cap_bps=st["cap_bps"])
     except PlanError as e:
         return {"action": "refused", "reason": str(e)}
     if p is None:

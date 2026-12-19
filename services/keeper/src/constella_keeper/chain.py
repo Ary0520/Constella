@@ -110,6 +110,8 @@ class Chain:
         return {
             "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
             "band_bps": int(pcfg["rebalance_band_bps"]), "max_slippage_bps": int(pcfg["max_slippage_bps"]),
+            # The tighter of the two signed limits on one holding (one asset, one issuer).
+            "cap_bps": min(int(pcfg["max_single_asset_bps"]), int(pcfg["max_issuer_bps"])),
             "policy_hash": bytes(h) if h is not None else None,
             "paused": bool(self.read(vault, "is_paused")),
             "keeper": addr(self.try_read(vault, "get_keeper") or ""),
