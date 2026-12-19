@@ -32,7 +32,9 @@ env = {
     "RECOVERY_REGISTRY_ID": ct["recovery_registry"], "RECOVERY_STATE_FILE": "/data/recovery.json",
     # add_device pays its storage (~2.37 XLM); the vault setup deploys a contract
     # (measured 0.11-5.96 XLM on testnet 24 Nov 2026, the higher with restores).
-    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:70000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000",
+    # create_vault_with_policy: 12 XLM (measured 8.67 XLM on 12 Dec 2026 after the shared entries were renewed; the
+    # vault deploy writes and prepays its own storage). One-time per basket.
+    "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000",
     # Step 11: complete Circle CCTP transfers into Stellar (forwarder whitelisted by deploy.py).
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
     "ACCOUNT_FACTORY_ID": ct["account_factory"],
@@ -44,8 +46,11 @@ env = {
     "KEEPER_INTERVAL_SECONDS": "120",
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
-    "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry") if x in ct),
-    "KEEPER_SHARED_WASM": c["wasm_hashes"]["smart_account"],
+    "KEEPER_SHARED_CONTRACTS": ",".join(ct[x] for x in ("verifier", "account_factory", "recovery_registry", "device_registry", "fee_sponsor",
+                                                       "collateral_oracle", "vault_factory", "vault_factory_v1", "vault_factory_v2", "vault_factory_v3") if x in ct),
+    # The current passkey-account code, and the first version (Nov 2026): accounts made with it still run it and have no
+    # upgrade path, so letting it expire locks their owners out (live 19 Dec 2026).
+    "KEEPER_SHARED_WASM": ",".join([c["wasm_hashes"]["smart_account"], "d9686947e3296382199f0259608cf090b601e61f22b4e61aa95833ac2753c9ec"]),
     # ECB feeder (2nd independent EURC source)
     "CONSTELLA_ORACLE_ID": ct["oracle"], "FEEDER_SOURCE_ID": "EURC_ECB", "FEEDER_SECRET": k["feeder1"], "FEEDER_INTERVAL": "21600",
     # Step 17: launch list (export needs this token; the list lives on the /data volume)
@@ -58,9 +63,10 @@ env = {
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
     "WATCHDOG_FACTORIES": ",".join(v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")),
-    "WATCHDOG_TTL_MIN_DAYS": "15",
+    "WATCHDOG_TTL_MIN_DAYS": "30",  # alarm before the contracts' 29-day self-extension charges users
     "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
+    "WATCHDOG_URLS": "website=https://constella-app-rho.vercel.app/,app=https://constella-app-rho.vercel.app/app",
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",
     # thesis API
     "REGISTRY_ID": ct["registry"], "ORACLE_ID": ct["oracle"], "READ_SOURCE": pub("admin"),

@@ -1,0 +1,102 @@
+"""What the user asked for against what was built, in plain words.
+
+The comparison is deterministic: the model may report the numbers a user said
+(`asked`), but the built side and the reasons come from the engine, so a wrong
+sentence from the model can never hide a difference (live 19 Dec 2026: "lend
+35%" was built as 15% and nothing said so).
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Dict, List
+
+from src.models import AssetCandidate, OptimizationResult, PolicyDraft
+from src.optimizer import MAX_LENDING_PER_POOL
+from src.parser import _MAX_WORDS, _MIN_WORDS
+
+FIELDS = ("instant", "treasuries", "lending", "euro")
+LABEL = {"instant": "ready to take out any time", "treasuries": "in US Treasuries", "lending": "lent out", "euro": "in euros"}
+TOLERANCE = 1.0  # percentage points: rounding to whole basis points is not a difference
+
+_PCT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)", re.I)
+_WORDS = {
+    "lending": re.compile(r"\blen[dt]\w*|\bblend\b", re.I),
+    "treasuries": re.compile(r"treasur\w*|t-?bills?|government bonds?|ustry", re.I),
+    "instant": re.compile(r"\bready\b|instant\w*|any (?:time|day)|take out|on hand|right away|liquid\w*", re.I),
+    "euro": re.compile(r"\beuros?\b|\beurc?\b|€", re.I),
+}
+_CAP = re.compile(r"\bper (?:asset|issuer|company)\b|\bsingle asset\b|\bone (?:asset|company)\b|\bunder\b|\bbelow\b|\bless than\b", re.I)
+_CLAUSE = re.compile(r"[,;\n]|\.(?!\d)|\band\b|\bbut\b|\bthen\b", re.I)
+
+
+def clean_asked(raw: Any) -> Dict[str, float]:
+    """Keep only known fields with a real percentage; anything else is dropped."""
+    if isinstance(raw, list):
+        items = [(i.get("field"), i.get("pct")) for i in raw if isinstance(i, dict)]
+    elif isinstance(raw, dict):
+        items = list(raw.items())
+    else:
+        return {}
+    out: Dict[str, float] = {}
+    for field, pct in items[:20]:
+        if field not in FIELDS or isinstance(pct, bool) or not isinstance(pct, (int, float)):
+            continue
+        if math.isfinite(pct) and 0 <= pct <= 100:
+            out[field] = float(pct)  # the latest wins
+    return out
+
+
+def asked_from_text(text: str) -> Dict[str, float]:
+    """Percentages the text itself ties to one thing, clause by clause. Used when the AI is unavailable."""
+    out: Dict[str, float] = {}
+    for clause in _CLAUSE.split(text or ""):
+        nums = _PCT.findall(clause)
+        kinds = [k for k, rx in _WORDS.items() if rx.search(clause)]
+        if len(nums) != 1 or len(kinds) != 1 or not 0 <= float(nums[0]) <= 100:
+            continue
+        low = clause.lower()
+        # "No more than 25% in euros" is a limit, not a request. "At least 30% ready" is how people ask for instant cash.
+        if _CAP.search(low) or _MAX_WORDS.search(low) or (_MIN_WORDS.search(low) and kinds[0] != "instant"):
+            continue
+        out[kinds[0]] = float(nums[0])
+    return out
+
+
+def _built(opt: OptimizationResult) -> Dict[str, float]:
+    return {
+        "instant": opt.sleeve_weights.get("cash", 0.0) * 100,
+        "treasuries": opt.sleeve_weights.get("usd_gov_fund", 0.0) * 100,
+        "lending": opt.sleeve_weights.get("lending", 0.0) * 100,
+        "euro": opt.currency_weights.get("EUR", 0.0) * 100,
+    }
+
+
+def _why(field: str, asked: float, got: float, policy: PolicyDraft, candidates: List[AssetCandidate]) -> str:
+    lend_cap, cap = MAX_LENDING_PER_POOL * 100, policy.max_single_asset_weight * 100
+    if field == "lending" and asked > got:
+        if asked > lend_cap:
+            return (f"Lending is limited to {lend_cap:g}% of a basket: getting that money back can take a day, "
+                    "and a lending market can take losses.")
+        if "lending" in policy.exclusions:
+            return "This basket has no lending, as you asked."
+    if field in ("treasuries", "euro") and asked > cap and got >= cap - TOLERANCE:
+        return (f"No single asset goes above {cap:g}% of this basket. To allow more, say "
+                f"\"up to {asked:g}% per asset and {asked:g}% per company\".")
+    return "You set limits, not exact shares: the engine picks the mix inside them."
+
+
+def plain_differences(asked: Dict[str, float], policy: PolicyDraft, opt: OptimizationResult,
+                      candidates: List[AssetCandidate]) -> List[Dict[str, str]]:
+    built, out = _built(opt), []
+    for field in FIELDS:
+        if field not in asked:
+            continue
+        want, got = asked[field], built[field]
+        gap = want - got
+        # More instant cash than asked for is a floor doing its job, not a difference.
+        if abs(gap) <= TOLERANCE or (field == "instant" and gap < 0):
+            continue
+        out.append({"what": field, "asked": f"{want:g}% {LABEL[field]}", "got": f"{round(got, 1):g}%",
+                    "why": _why(field, want, got, policy, candidates)})
+    return out

@@ -21,6 +21,9 @@ from typing import Callable, List, Optional, Tuple
 
 ROUTE_SOROSWAP = 1
 ROUTE_BLEND = 4
+# The vault rejects a holding above its signed cap to the last unit (error 27). Aim this far under it, so a price that
+# moves between planning and trading cannot tip it over.
+CAP_MARGIN_BPS = 10
 
 
 class PlanError(RuntimeError):
@@ -118,10 +121,12 @@ def min_out_for(s_in: Sleeve, s_out: Sleeve, amount_in: int, max_slippage_bps: i
 
 
 def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_bps: int,
-         quote: Quote, min_trade_value: int = 1) -> Optional[Plan]:
+         quote: Quote, min_trade_value: int = 1, cap_bps: Optional[int] = None) -> Optional[Plan]:
     """A proposal that brings every sleeve to its target, or None when all
     sleeves are within their bands. `quote(asset_in, asset_out, amount_in)`
-    returns the AMM's expected output (Soroswap legs only)."""
+    returns the AMM's expected output (Soroswap legs only). `cap_bps` is the
+    signed limit on any one non-cash holding: the plan never aims above it, and
+    buys less when the pool pays more than the oracle value."""
     drift = needs_rebalance(sleeves, scale, default_band_bps)
     if not drift:
         return None
@@ -155,8 +160,12 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
     want = {s.asset_id: value(s, scale) for s in sleeves}
     beyond_half = lambda s, v: abs(v * 10000 - total * s.target_bps) * 2 > band_of(s) * total
     others = [s for s in sleeves if not s.is_cash]
+    ceiling = total if cap_bps is None else total * max(cap_bps - CAP_MARGIN_BPS, 0) // 10000
     for s in others:
-        if beyond_half(s, want[s.asset_id]):
+        goal[s.asset_id] = min(goal[s.asset_id], ceiling)
+    over_cap = lambda s: cap_bps is not None and want[s.asset_id] * 10000 > total * cap_bps
+    for s in others:
+        if beyond_half(s, want[s.asset_id]) or over_cap(s):
             want[s.asset_id] = goal[s.asset_id]
     cash_after = total - sum(want[s.asset_id] for s in others)
     if beyond_half(hub, cash_after):
@@ -212,6 +221,15 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
             continue
         if s.price is None or s.price <= 0:
             raise PlanError(f"{s.asset_id} has no valid oracle price")
+        if cap_bps is not None and not s.is_blend:
+            room = ceiling - after[s.asset_id]
+            for _ in range(3):  # a smaller order gets a slightly better price, so check again
+                got = quote(hub.address, s.address, amount) * s.price // 10 ** s.decimals
+                if got <= room or amount <= 0:
+                    break
+                amount = amount * max(room, 0) // got
+            if amount < max(min_trade_value, 1):
+                continue
         ops.append(leg(hub, s, amount, s.is_blend))
         after[s.asset_id] += amount
         after[hub.asset_id] -= amount

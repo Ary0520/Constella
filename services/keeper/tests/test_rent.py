@@ -96,3 +96,34 @@ def test_healthy_shared_entries_cost_nothing(monkeypatch):
 def test_shared_lists_parse_from_env():
     assert K.shared_from_env({"KEEPER_SHARED_CONTRACTS": f" {VERIFIER} ,", "KEEPER_SHARED_WASM": ACCOUNT_CODE.hex()}) == ([VERIFIER], [ACCOUNT_CODE])
     assert K.shared_from_env({}) == ([], [])
+
+
+# 12 Dec 2026, live: creating a basket asked for 18.15 XLM of fees (relayer cap 7 XLM, FEE_TOO_HIGH). Every
+# Constella contract tops up its own storage when fewer than 29 days remain (TTL_THRESHOLD = 29 days in each
+# contract), while the keeper only renewed at 20 days - so between 20 and 29 days the USER's transaction paid the
+# rent (the shared vault code was at 21 days). The keeper must stay ahead of the contracts' own threshold.
+CONTRACT_SELF_EXTEND_DAYS = 29
+
+
+def test_keeper_defaults_stay_ahead_of_the_contracts_self_extension():
+    assert K.TTL_MIN_DAYS > CONTRACT_SELF_EXTEND_DAYS
+    assert K.TTL_EXTEND_DAYS > K.TTL_MIN_DAYS
+
+
+def test_every_contract_threshold_is_below_the_keepers(tmp_path):
+    import pathlib, re
+    root = pathlib.Path(__file__).resolve().parents[3] / "contracts"
+    days = [int(m) for p in root.glob("*/src/lib.rs") for m in re.findall(r"TTL_THRESHOLD: u32 = (\d+) \*", p.read_text())]
+    assert days, "found no contract TTL thresholds"
+    assert max(days) < K.TTL_MIN_DAYS, f"a contract self-extends below {max(days)} days; keeper renews at {K.TTL_MIN_DAYS}"
+
+
+def test_entries_between_20_and_29_days_are_renewed(monkeypatch):
+    monkeypatch.setattr(K, "rent_keys", lambda chain, v, state: [key(v, "Own")])
+
+    class At21(FakeChain):
+        def live_until(self, keys):
+            return {k.to_xdr(): (1000 + 21 * K.DAY_LEDGERS, None) for k in keys}
+    c = At21()
+    out = K.renew_storage(c, [A], {}, K.TTL_MIN_DAYS, K.TTL_EXTEND_DAYS, False)
+    assert out["due"] == 1 and c.extended

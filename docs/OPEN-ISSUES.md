@@ -47,9 +47,39 @@ Also noted (not bugs, product gaps):
   transaction started paying the extension (~0.98 XLM), above the relayer's 0.3 XLM cap, so deposits failed
   (FEE_TOO_HIGH). Fixed by hand (extended to ~87 days; 116 testnet XLM paid by admin). Proper fix: the keeper renews
   these shared entries too (and the watchdog alarms on them); `threshold_policy` code has already expired (unused today).
+- **Users paying storage rent (high) - FOUND AND FIXED 12 Dec 2026:** creating a basket asked for 18.15 XLM (relayer
+  cap 7 XLM, FEE_TOO_HIGH) during a demo recording. Every Constella contract tops up its own storage when fewer than
+  29 days remain, but the keeper only renewed at 20 days, so between 20 and 29 days the user's transaction paid (the
+  shared vault code was at 21 days). Unblocked by hand (23 shared entries extended to 60 days, tx 8afa3f0a). Fixed:
+  the keeper renews below 35 days to 60, also covers the vault factories / fee sponsor / collateral oracle / device
+  registry, and the watchdog alarms at 30 days. This likely also explains the "fee estimate" note below.
 - **Fee estimate (low, unexplained):** a redeem simulation from a fresh holder quoted 0.98 XLM while the same redeem
   executed for 0.015 XLM. After the extension above, the passkey deposit/withdraw e2e passes. Investigate if it recurs.
 - **No persistent storage on Railway (medium, found 6 Dec 2026):** `/data` has no volume, so every deploy wipes the
   relayer's recovery mailbox (pending guardian approvals), bridge state (resume of in-flight transfers) and rate
   limits, and the keeper's state file. On-chain state is unaffected and CCTP mints cannot repeat. Fix: a Railway
   volume mounted at `/data` (owner approval: small monthly cost). Needed before the waitlist goes live. **FIXED 6 Dec 2026:** volume mounted at `/data`; persistence verified across a restart.
+
+## Found 18-19 Dec 2026 (mentor demo, live logs, and a new-user walk through the live app)
+- **Stella's reply gets cut off (high):** the chat model hits its 1,200-token limit, both attempts fail ("model output
+  truncated at max_tokens"), and the app falls back to the rule-based reader ("I'm having trouble thinking right now").
+  Seen on 18 Dec and again on 19 Dec on a first message that asked for exact percentages. Where: `services/ai-engine/src/api.py`.
+- **Stella promises a mix the engine won't build (high):** she said "about 35% lent on Blend" and the basket had 15%; she
+  said "60% in US Treasuries" and the build failed as INFEASIBLE (per-asset cap 25%). She isn't told the caps, and her
+  one-sentence thesis drops the user's numbers. The "Where the basket differs" list doesn't mention it either.
+- **"Can you lose my money?" gets a canned non-answer (high):** 3 of 3 tries on 19 Dec. The promise guard replaces her
+  reply with "I can't promise outcomes like that". The facts page already has the honest answer.
+- **The differences list is jargon (medium):** e.g. "Strictly excluded 'equity' category from portfolio constituents in
+  accordance with mandate", and it lists items that don't differ ("100.0% USD -> 100.0% USD").
+- **Treasury target equals its cap (high):** target 25%, cap 25%. If the pool sells slightly below the oracle price, or the
+  bond rises, the holding lands over the cap and the vault rejects the rebalance (Error #27). A 15 USDC basket sat in cash
+  for 80 minutes. Fix: leave headroom between target and cap, red test first.
+- **New users hit a dead end (medium):** 14 clicks and 87 seconds lead to an empty basket; test USDC is only offered on the
+  basket page, not on Home.
+- **Watchdog noise (medium):** it alerts on one failed network read ("unreadable"), so a real alert would be lost. It
+  should need repeated failures. It also doesn't check that the app itself loads (Vercel returned 500s briefly on 19 Dec).
+- **Idle passkey accounts get locked out (high):** an account's contract and its code expire on the network after about 30
+  days. The next action then has to pay to restore them (about 22 test XLM for an account on the older code), which is above
+  the relayer's cap, so it fails. Found on 19 Dec on the owner's own account, one day after it last worked; both entries
+  were restored and extended by 75 days by hand. The keeper renews only the newest account code, not older code and not each
+  user's account. Lasting fix: renew every account we created and every account code version in use.

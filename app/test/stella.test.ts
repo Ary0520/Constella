@@ -1,7 +1,8 @@
 /** Stella (redesign brief): tap answers become a thesis the engine understands
  * (phrasings verified against the live engine 2 Dec 2026), and the engine's
  * draft becomes plain-language rules the user confirms one by one. */
-import { composeThesis, DEFAULT_ANSWERS, ruleMessages } from "../src/core/stella";
+import { draftThesis } from "../src/core/basket";
+import { composeThesis, DEFAULT_ANSWERS, differenceLines, ruleMessages } from "../src/core/stella";
 
 describe("answers -> thesis", () => {
   it("uses only phrasings the engine parses correctly", () => {
@@ -115,5 +116,24 @@ describe("asset type labels (Assets page)", () => {
     expect(sleeveLabel("cash", "EUR")).toBe("Cash · EUR");
     expect(sleeveLabel("something_new", "USD")).toBe("Something new · USD");
     expect(breakableId("BLEND_USDC_SUPPLY")).toBe("BLEND_​USDC_​SUPPLY");
+  });
+});
+
+describe("what differs from what they asked for (19 Dec 2026)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const cfg = { services: { thesis_api: "https://x/api" } } as any;
+  it("sends the numbers the user said to the engine, and only when there are any", async () => {
+    const bodies: any[] = [];
+    vi.stubGlobal("fetch", async (_: string, o: any) => { bodies.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: 1 }), { status: 200 }); });
+    await draftThesis(cfg, "lend a little", null, { jurisdiction: "IN", asked: { lending: 35 } });
+    await draftThesis(cfg, "lend a little", null, { jurisdiction: "IN" });
+    expect(bodies[0].asked).toEqual({ lending: 35 });
+    expect("asked" in bodies[1]).toBe(false);
+  });
+  it("turns each difference into one plain line, and copes with an engine that sends none", () => {
+    expect(differenceLines({ differences: [{ what: "lending", asked: "35% lent out", got: "15%", why: "Lending is limited to 15% of a basket." }] }))
+      .toEqual([{ key: "lending", said: "35% lent out", got: "15%", why: "Lending is limited to 15% of a basket." }]);
+    expect(differenceLines({})).toEqual([]);
+    expect(differenceLines({ differences: "broken" })).toEqual([]);
   });
 });

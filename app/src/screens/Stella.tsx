@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createBasket, draftThesis } from "../core/basket";
 import { assetName } from "../core/labels";
 import { loadProfile, stellaOpening, type Profile } from "../core/profile";
-import { BUILD_REQUEST, buildStage, fallbackThesis, plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
+import { BUILD_REQUEST, buildStage, differenceLines, fallbackThesis, plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
 import { navigate } from "../router";
 import { useSession } from "../session";
 import { Logo } from "../ui/kit";
@@ -81,20 +81,20 @@ export function Stella() {
       return resumeRules();
     }
     await say(<>{turn.reply}</>, turn.reply, { pause: 150 });
-    if (turn.ready && turn.thesis) return build(turn.thesis);
+    if (turn.ready && turn.thesis) return build(turn.thesis, turn.asked);
     setSuggest(turn.quick_replies);
     if (draft.current) resumeRules();
     else if (transcript.current.filter((m) => m.role === "user").length >= 2) setActions([{ label: "Build it with what I've said", act: () => send(BUILD_REQUEST) }]);
   };
 
-  const build = async (sentence: string) => {
+  const build = async (sentence: string, asked?: Record<string, number>) => {
     thesis.current = sentence;
     setRules([]); setWeights(null); pendingRule.current = null;
     const t0 = Date.now();
     setBusy(buildStage(0));
     const tick = setInterval(() => setBusy(buildStage((Date.now() - t0) / 1000)), 1000);
     try {
-      draft.current = await draftThesis(cfg, sentence, me, { jurisdiction: profile.current?.country ?? "DE" });
+      draft.current = await draftThesis(cfg, sentence, me, { jurisdiction: profile.current?.country ?? "DE", asked });
     } catch (e: any) {
       clearInterval(tick); setBusy(null); draft.current = null;
       const reasons: string[] = e?.body?.reasons ?? [String(e?.message ?? e)];
@@ -120,6 +120,12 @@ export function Stella() {
         ))}
       </div>,
       `Proposed basket: ${held.map(([a, x]) => `${assetName(a)} ${(x / 100).toFixed(1)}%`).join(", ")}.`, { pause: 250, card: true });
+    const diffs = differenceLines(d);
+    if (diffs.length) {
+      await say(<div data-differences>This isn't exactly what you asked for:
+        <ul className="c-list">{diffs.map((x) => <li key={x.key}>You asked for <b>{x.said}</b>. This basket has <b>{x.got}</b>. <span className="muted">{x.why}</span></li>)}</ul></div>,
+        `Differences: ${diffs.map((x) => `asked for ${x.said}, got ${x.got}`).join("; ")}.`);
+    }
     await say(<>Here's what I'd build. Now the rules that protect it. I'll show them one at a time: confirm each, or tell me what to change.</>,
       "Now the rules, one at a time: confirm each or tell me what to change.");
     const rs = ruleMessages(d.bind_policy);
@@ -161,10 +167,6 @@ export function Stella() {
         <li>If an issuer froze: {s.issuer_freeze_stress.description}</li>
       </ul>
       <small className="muted" data-disclaimer>{s.disclaimer}</small></>, "Stress test shown.", { pause: 300 });
-    const diffs = (draft.current.explanation.thesis_diff as any[]).filter((x) => x.category !== "ambiguity");
-    if (diffs.length) {
-      await say(<>Where the basket differs from what you said:<ul className="c-list">{diffs.map((x, i) => <li key={i}><b>{x.requested}</b> → {x.proposed}. <span className="muted">{x.explanation}</span></li>)}</ul></>, "Differences shown.");
-    }
     await say(<>That's everything. When you sign, these rules are engraved on your basket and code enforces them on every trade, not me. Your money only moves when you deposit.</>, null);
     setActions([{ label: "Sign and create my basket", primary: true, act: () => { setActions([]); sign(); } }]);
   };

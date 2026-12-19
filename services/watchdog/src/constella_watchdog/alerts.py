@@ -21,6 +21,7 @@ class Finding:
     ok: bool
     summary: str      # one line, human readable
     detail: str = ""
+    confirm: int = 1   # failures in a row before it counts (a network read can fail once for no reason)
 
 
 @dataclass(frozen=True)
@@ -30,12 +31,17 @@ class Notice:
 
 
 def transitions(findings: List[Finding], state: Dict, now: float, remind_hours: float) -> List[Notice]:
-    """Pure: which notices to send, updating `state` {key: {"since", "last_sent"}}."""
+    """Pure: which notices to send, updating `state` {key: {"since", "last_sent"}},
+    or {key: {"pending": n}} while a failure is not confirmed yet."""
     out: List[Notice] = []
     for f in findings:
         s = state.get(f.key)
         if not f.ok:
-            if s is None:
+            if s is None or "pending" in s:
+                n = (s or {}).get("pending", 0) + 1
+                if n < f.confirm:
+                    state[f.key] = {"pending": n}
+                    continue
                 state[f.key] = {"since": now, "last_sent": now, "summary": f.summary}
                 out.append(Notice("ALERT", f))
             elif now - s["last_sent"] >= remind_hours * 3600:
@@ -43,7 +49,8 @@ def transitions(findings: List[Finding], state: Dict, now: float, remind_hours: 
                 out.append(Notice("REMINDER", f))
         elif s is not None:
             del state[f.key]
-            out.append(Notice("RESOLVED", f))
+            if "pending" not in s:
+                out.append(Notice("RESOLVED", f))
     return out
 
 

@@ -2,7 +2,7 @@
 HTTP API for the thesis engine (used by the sandbox console and, later, the
 real frontend). stdlib only.
 
-  POST /thesis   {"text", "jurisdiction", "investor_class", "owner"?, "use_llm"?}
+  POST /thesis   {"text", "jurisdiction", "investor_class", "owner"?, "use_llm"?, "asked"?}
   POST /chat     {"messages": [{"role": "user"|"stella", "text"}], "profile"?, "context"?}  (Stella; 503 = fall back to /thesis)
        -> draft, allocation, simulation, explanation (+ optional AI summary),
           the exact on-chain bind_policy terms, and - only when `owner` (the
@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
+from src.differences import asked_from_text, clean_asked, plain_differences
 from src.explainer import generate_explanation
 from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
 from src.parser import parse_thesis
@@ -139,6 +140,8 @@ class Engine:
             return 422, {"error": "INFEASIBLE", "reasons": [str(e)], "draft": draft.model_dump()}
         sim = simulate_portfolio(opt.weights, cands, draft)
         exp = generate_explanation(text, draft, opt, cands)
+        # The numbers the user said: from the chat, else read from this text (the AI was down).
+        asked = clean_asked(body.get("asked")) or asked_from_text(text)
         summary = None
         if body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import explain_llm
@@ -151,11 +154,29 @@ class Engine:
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),
             "simulation": sim.model_dump(), "explanation": exp.model_dump(), "ai_summary": summary,
+            "differences": plain_differences(asked, draft, opt, cands),
             "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
             "ineligible": reg.eligibility(jur, cls),
         }
+
+
+# Room for hidden reasoning (OpenRouter reserves at least 1,024 tokens for it on Claude) plus the answer itself.
+LLM_MAX_TOKENS = 3000
+LLM_REASONING = "low"
+
+
+def llm_factories(env) -> tuple[Optional[Callable], Optional[Callable]]:
+    """(thesis client, chat client) factories, or (None, None) when the AI is off."""
+    if env.get("LLM_ENABLED") != "1":
+        return None, None
+    from src.llm import OpenRouterClient, SpendGuard
+    guard = SpendGuard(float(env.get("LLM_RUN_BUDGET_USD", "0.05")))  # shared by every request
+    # Stella chat: its own daily budget (default $0.30/day), so chatting can never starve basket building.
+    daily = DailyGuard(float(env.get("CHAT_DAILY_BUDGET_USD", "0.30")))
+    return (lambda: OpenRouterClient(guard, max_tokens=LLM_MAX_TOKENS, reasoning_effort=LLM_REASONING),
+            lambda: OpenRouterClient(daily.guard(), max_tokens=LLM_MAX_TOKENS, timeout=30.0, reasoning_effort=LLM_REASONING))
 
 
 def make_handler(engine: Engine, cors_origin: str):
@@ -239,14 +260,7 @@ def cli() -> None:
     if env.get("ORACLE_ID"):
         from src.yields import live_lending_yields
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
-    llm = chat = None
-    if env.get("LLM_ENABLED") == "1":
-        from src.llm import OpenRouterClient, SpendGuard
-        guard = SpendGuard(float(env.get("LLM_RUN_BUDGET_USD", "0.05")))  # shared by every request
-        llm = lambda: OpenRouterClient(guard)
-        # Stella chat: its own daily budget (default $0.30/day, ~300+ turns on Claude Haiku), short answers.
-        daily = DailyGuard(float(env.get("CHAT_DAILY_BUDGET_USD", "0.30")))
-        chat = lambda: OpenRouterClient(daily.guard(), max_tokens=1200, timeout=30.0)
+    llm, chat = llm_factories(env)
     engine = Engine(load, llm, yields, chat_factory=chat)
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")

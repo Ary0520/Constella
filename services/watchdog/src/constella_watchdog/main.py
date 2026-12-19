@@ -6,9 +6,10 @@ dashboard. Read-only towards the chain.
 Env: CONSTELLA_RPC_URL, CONSTELLA_NETWORK_PASSPHRASE, WATCHDOG_NETWORK (label),
 WATCHDOG_SOURCE (any existing account, for simulations), WATCHDOG_VAULTS,
 WATCHDOG_ACCOUNTS ("label:G...:min_xlm,..."), RELAYER_HEALTH_URL,
+WATCHDOG_URLS ("label=https://...,..."; pages that must load and say Constella),
 WATCHDOG_INTERVAL_SECONDS (300), WATCHDOG_ONCE, WATCHDOG_STATE_FILE,
 WATCHDOG_STATUS_FILE, WATCHDOG_REMIND_HOURS (6), WATCHDOG_CLAIM_MAX_HOURS (72),
-WATCHDOG_TTL_MIN_DAYS (7); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
+WATCHDOG_TTL_MIN_DAYS (30: one day above the contracts' own 29-day self-extension); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
 ALERT_SMTP_TLS (starttls|ssl|none), ALERT_SMTP_USER, ALERT_SMTP_PASSWORD,
 ALERT_FROM, ALERT_TO (comma-separated). Without ALERT_SMTP_HOST notices are
 only logged.
@@ -24,7 +25,11 @@ import time
 from typing import Dict, List
 
 from constella_watchdog.alerts import Finding, Smtp, deliver, transitions
-from constella_watchdog.checks import Reader, addr, check_balance, check_relayer, check_vault
+from constella_watchdog.checks import Reader, addr, check_balance, check_relayer, check_url, check_vault
+
+
+# A read or a page load can fail once for no reason: three in a row (15 minutes at the default pace) is a problem.
+READ_CONFIRM = 3
 
 
 def log(**kw) -> None:
@@ -64,7 +69,10 @@ def vaults_to_watch(read, static: List[str], factories: List[str]) -> List[str]:
         except Exception:
             continue
         for i in range(n):
-            v = addr(read(f, "vault_at", scval.to_uint32(i)))
+            try:
+                v = addr(read(f, "vault_at", scval.to_uint32(i)))
+            except Exception:  # one failed read: this basket is checked again next time
+                continue
             if v not in out:
                 out.append(v)
     return out
@@ -76,17 +84,23 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
         try:
             findings.append(check_balance(reader, label, account, min_xlm))
         except Exception as e:
-            findings.append(Finding(f"balance:{label}", False, f"{label} balance unreadable ({type(e).__name__})"))
+            findings.append(Finding(f"balance:{label}", False, f"{label} balance unreadable ({type(e).__name__})",
+                                    confirm=READ_CONFIRM))
     static = [x.strip() for x in env.get("WATCHDOG_VAULTS", "").split(",") if x.strip()]
     factories = [x.strip() for x in env.get("WATCHDOG_FACTORIES", "").split(",") if x.strip()]
     for v in vaults_to_watch(reader.read, static, factories):
         try:
             findings += check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
-                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "15")))
+                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "30")))
+            findings.append(Finding(f"vault:{v}", True, f"vault {v[:8]}... is readable"))  # clears an earlier failure
         except Exception as e:
-            findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300]))
+            findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300],
+                                    confirm=READ_CONFIRM))
     if env.get("RELAYER_HEALTH_URL"):
         findings.append(check_relayer(env["RELAYER_HEALTH_URL"]))
+    for part in filter(None, (p.strip() for p in env.get("WATCHDOG_URLS", "").split(","))):
+        label, url = part.split("=", 1)
+        findings.append(check_url(label, url))
     return findings
 
 

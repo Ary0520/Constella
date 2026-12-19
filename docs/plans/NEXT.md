@@ -1,5 +1,8 @@
 # Next: from "safe USDC vault" to the founding-doc product
 
+> **Superseded on 19 December 2026 by [COHORT-PLAN.md](COHORT-PLAN.md).** Kept as the record of what was built in
+> November. The order of work and row 9 (borrowing waits on the Blend team) are out of date.
+
 Written 23 Nov 2026. Source of truth for scope: the founding doc "Constella: Thesis-Driven Baskets of
 Stellar's Real-World Assets" (30 Oct 2026) and `docs/build-spec/`. Open bugs: `docs/OPEN-ISSUES.md`.
 Every step: red test first, mutation-test new rules, full gate (release build, workspace tests,

@@ -42,7 +42,16 @@ def _fractions_as_percent(text: str) -> str:
     return text
 _MAX_WORDS = re.compile(r"no more than|not more than|at most|\bmax(?:imum)?\b|\bup to\b|\bcap(?:ped)?\b|\blimit(?:ed)?\b|\babove\b|\bover\b|\bceiling\b|<=|≤")
 _MIN_WORDS = re.compile(r"at least|\bminimum\b|\bmin\b|no less than|not less than")
-_ISSUER = re.compile(r"\bissuers?\b")
+_ISSUER = re.compile(r"\bissuers?\b|\bper\s+company\b")
+# "any one company" is ordinary speech, so it is a limit only next to a limit word ("at most 20% with any one company").
+_COMPANY = re.compile(r"\b(?:single|any|each|one)\s+(?:one\s+|single\s+)?compan(?:y|ies)\b")
+_EURO = re.compile(r"\beur|€", re.I)
+_NO_EURO = re.compile(r"\b(?:no|not any|without(?: any)?|zero|exclud\w*|avoid\w*|skip|never)\s+(?:any\s+)?(?:eur\w*|€)", re.I)
+
+
+def wants_euros(text: str) -> bool:
+    """Euros are mentioned, and not only to refuse them."""
+    return bool(_EURO.search(_NO_EURO.sub(" ", text or "")))
 _ASSET = re.compile(r"\b(?:single|any|each|one|per)\s+(?:single\s+)?(?:assets?|tokens?|holdings?|positions?)\b")
 
 
@@ -111,8 +120,9 @@ def parse_thesis(
             pct = float(m.group(1)) / 100.0
             is_max = bool(_MAX_WORDS.search(cl))
             is_min = bool(_MIN_WORDS.search(cl))
-            if _ISSUER.search(cl) or _ASSET.search(cl):
-                kind = "issuer" if _ISSUER.search(cl) else "single-asset"
+            issuer = bool(_ISSUER.search(cl) or (is_max and _COMPANY.search(cl)))
+            if issuer or _ASSET.search(cl):
+                kind = "issuer" if issuer else "single-asset"
                 if is_min and not is_max:
                     ambiguities.append(f"A minimum per {kind.replace('single-', '')} ({_fmt(pct)}) is not supported; caps are maximums. Kept the default.")
                 elif not (0.0 < pct <= 1.0):
@@ -156,7 +166,7 @@ def parse_thesis(
         rest = round(1.0 - given, 4)
         if "USD" not in currency_exposure:
             currency_exposure["USD"] = rest
-        elif "EUR" not in currency_exposure and any(t in text_lower for t in ["euro", "eur", "€"]):
+        elif "EUR" not in currency_exposure and wants_euros(text_lower):
             currency_exposure["EUR"] = rest
     # A share named for ONE currency only ("20% in dollar T-bills") is about the
     # asset, not a currency mix: the whole basket is in that currency.
@@ -167,7 +177,7 @@ def parse_thesis(
         confidence["currency_exposure"] = 0.95
     else:
         # Default to USD if no currency mentioned
-        if not any(curr in text_lower for curr in ["euro", "eur", "gbp"]):
+        if not wants_euros(text_lower) and "gbp" not in text_lower:
             currency_exposure["USD"] = 1.00
             confidence["currency_exposure"] = 0.40 if is_vague else 0.70
             ambiguities.append("No explicit currency distribution specified; defaulted to USD.")

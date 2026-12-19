@@ -11,11 +11,12 @@ import type { Actor } from "./accounts";
 
 export const CAP_UNITS = 25_000n * 10_000_000n; // testnet private-vault cap (TVL = per-user)
 
-export async function draftThesis(cfg: Config, text: string, owner: string | null, opts: { jurisdiction?: string; investor_class?: string } = {}) {
+export async function draftThesis(cfg: Config, text: string, owner: string | null, opts: { jurisdiction?: string; investor_class?: string; asked?: Record<string, number> } = {}) {
   const r = await fetch(cfg.services.thesis_api + "/thesis", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, jurisdiction: opts.jurisdiction ?? "DE", investor_class: opts.investor_class ?? "retail", use_llm: true,
-                           ...(owner ? { owner } : {}) }),
+                           ...(owner ? { owner } : {}),
+                           ...(opts.asked && Object.keys(opts.asked).length ? { asked: opts.asked } : {}) }),
   });
   const out = await r.json();
   if (!r.ok) {
