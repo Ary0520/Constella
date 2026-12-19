@@ -31,7 +31,7 @@ from pydantic import ValidationError
 
 from src.llm import LLMError
 from src.models import AssetCandidate, ExplanationReport, OptimizationResult, PolicyDraft
-from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, parse_thesis
+from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, parse_thesis, wants_euros
 
 RISK_ORDER = ["conservative", "moderate", "growth"]
 YIELD_ORDER = ["none", "secondary", "maximize"]
@@ -178,8 +178,8 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
     cur = dict(base.currency_exposure)
     usd, eur = take("usd", "USD share"), take("eur", "EUR share")
     llm_cur = {k: x for k, x in (("USD", usd), ("EUR", eur)) if x is not None}
-    if set(llm_cur) == {"USD"} and llm_cur["USD"] < 1.0 and not re.search(r"\beur|€", thesis, re.I):
-        # "Keep 40% ready, in dollars" states a cash share. With no euros mentioned there is nothing to split against,
+    if set(llm_cur) == {"USD"} and llm_cur["USD"] < 1.0 and not wants_euros(thesis):
+        # "Keep 40% ready, in dollars" states a cash share. With no euros wanted there is nothing to split against,
         # and reading it as "only 40% dollars" made the basket impossible to build (live 19 Dec 2026).
         llm_cur = {}
         cur = {"USD": 1.0}
@@ -266,7 +266,7 @@ _DISCLAIMER = re.compile(
     # its own clause. Live 19 Dec 2026 the filter deleted these, so "can you lose my money?" never got an answer.
     r"|\b(?:can(?:no|['’])t|won['’]t|will\s+not|don['’]t|never|(?:nobody|no\s+one)\s+can)\s+"
     r"(?:ever\s+|honestly\s+)?(?:promise|guarantee|say|claim|tell\s+you|assure\s+you)\b"
-    r"(?:(?!\b(?:and|but|so|yet|because|although|while|except)\b)[^.,;:!?\n])*", re.I)
+    r"(?:(?!\b(?:and|but|so|yet|because|although|though|however|still|while|except)\b|\s-\s)[^.,;:!?\n–—])*", re.I)
 
 
 def makes_promise(text: str) -> bool:

@@ -214,3 +214,46 @@ def test_a_denial_covers_the_whole_list(honest):
 @pytest.mark.parametrize("promise", ["It isn't risky, or so they say: it's insured.", "Not now. Your money is insured.", "Nothing to fear, it is insured"])
 def test_a_denial_does_not_cover_the_next_claim(promise):
     assert makes_promise(promise)
+
+
+# ---------------------------------------------------------------- found by an independent reviewer (19 Dec 2026)
+def test_mentioning_a_company_never_replaces_the_cash_floor():
+    d = parse_thesis("Keep 40% ready without depending on any one company")
+    assert d.min_liquidity_sleeve == 0.40 and d.max_issuer_weight == DEFAULT_MAX_ISSUER
+
+
+def test_mentioning_a_company_never_drops_the_currency_split():
+    d = parse_thesis("Put 60% in dollars with one company, rest in euros")
+    assert d.max_issuer_weight == DEFAULT_MAX_ISSUER and d.currency_exposure == pytest.approx({"USD": 0.6, "EUR": 0.4})
+
+
+@pytest.mark.parametrize("limit", ["No more than 25% in euros", "under 25% in euros", "at least 30% in treasuries", "not over 10% lending", "below 10% lent out"])
+def test_a_limit_is_not_shown_back_as_a_request(limit):
+    assert asked_from_text(limit) == {}
+
+
+@pytest.mark.parametrize("text", ["Keep 40% ready in dollars, no euros", "40% dollars ready any day, without any euros; lend a little."])
+def test_refusing_euros_never_builds_a_euro_basket(text):
+    ai = {"numbers": [{"field": "usd", "pct": 40, "quote": text.split(",")[0]}]}
+    for d in (parse_thesis(text), merge_parse(text, parse_thesis(text), ai)):
+        assert d.currency_exposure.get("EUR", 0) == 0 and d.currency_exposure == {"USD": 1.0}
+
+
+@pytest.mark.parametrize("promise", [
+    "I can't promise much - your money is risk-free here", "I won't say it is perfect — it is insured",
+    "I can't promise a date – your returns are guaranteed", "I can't say when, though it is risk-free",
+    "I can't promise speed however your deposit is insured",
+])
+def test_a_dash_or_a_turn_ends_the_refusal(promise):
+    assert makes_promise(promise)
+
+
+@pytest.mark.parametrize("text", ["Put my savings to work, no euros.", "Half ready any day, without any euros", "Avoid euros, keep it simple"])
+def test_no_euros_never_means_all_euros(text):
+    """Older than this step: any mention of euros, even a refusal, defaulted the whole basket to euros."""
+    assert parse_thesis(text).currency_exposure == {"USD": 1.0}
+
+
+def test_asking_for_euros_still_works():
+    assert parse_thesis("Put my savings in euros").currency_exposure == {"EUR": 1.0}
+    assert parse_thesis("80% in dollars, the rest in euros").currency_exposure == pytest.approx({"USD": 0.8, "EUR": 0.2})

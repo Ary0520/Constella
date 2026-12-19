@@ -13,6 +13,7 @@ from typing import Any, Dict, List
 
 from src.models import AssetCandidate, OptimizationResult, PolicyDraft
 from src.optimizer import MAX_LENDING_PER_POOL
+from src.parser import _MAX_WORDS, _MIN_WORDS
 
 FIELDS = ("instant", "treasuries", "lending", "euro")
 LABEL = {"instant": "ready to take out any time", "treasuries": "in US Treasuries", "lending": "lent out", "euro": "in euros"}
@@ -25,7 +26,7 @@ _WORDS = {
     "instant": re.compile(r"\bready\b|instant\w*|any (?:time|day)|take out|on hand|right away|liquid\w*", re.I),
     "euro": re.compile(r"\beuros?\b|\beurc?\b|€", re.I),
 }
-_CAP = re.compile(r"\bup to\b|\bat most\b|\bmax\w*|\bper (?:asset|issuer|company)\b|\bsingle asset\b|\bone (?:asset|company)\b", re.I)
+_CAP = re.compile(r"\bper (?:asset|issuer|company)\b|\bsingle asset\b|\bone (?:asset|company)\b|\bunder\b|\bbelow\b|\bless than\b", re.I)
 _CLAUSE = re.compile(r"[,;\n]|\.(?!\d)|\band\b|\bbut\b|\bthen\b", re.I)
 
 
@@ -52,8 +53,13 @@ def asked_from_text(text: str) -> Dict[str, float]:
     for clause in _CLAUSE.split(text or ""):
         nums = _PCT.findall(clause)
         kinds = [k for k, rx in _WORDS.items() if rx.search(clause)]
-        if len(nums) == 1 and len(kinds) == 1 and not _CAP.search(clause) and 0 <= float(nums[0]) <= 100:
-            out[kinds[0]] = float(nums[0])
+        if len(nums) != 1 or len(kinds) != 1 or not 0 <= float(nums[0]) <= 100:
+            continue
+        low = clause.lower()
+        # "No more than 25% in euros" is a limit, not a request. "At least 30% ready" is how people ask for instant cash.
+        if _CAP.search(low) or _MAX_WORDS.search(low) or (_MIN_WORDS.search(low) and kinds[0] != "instant"):
+            continue
+        out[kinds[0]] = float(nums[0])
     return out
 
 
