@@ -71,12 +71,13 @@ export function realisedApr(history: NavPoint[]): number | null {
 // ------------------------------------------------------------------ reads
 export interface Basket { address: string; shared: boolean }
 
-/** The shared Cash Reserve plus the user's own vaults (factory). */
+/** Constella's shared baskets (the Cash Reserve and, where it exists, the Treasury Reserve) plus the user's own. */
 export async function listBaskets(chain: Chain, user: string | null): Promise<Basket[]> {
   const c = chain.cfg.contracts;
   const own: string[] = user && c.vault_factory
     ? (await chain.view(c.vault_factory, "vaults_of", [sv.addr(user)]).catch(() => [])).map(String) : [];
-  return [{ address: c.vault, shared: true }, ...own.filter((v) => v !== c.vault).map((address) => ({ address, shared: false }))];
+  const shared = [c.vault, c.vault_treasury].filter(Boolean);
+  return [...shared.map((address) => ({ address, shared: true })), ...own.filter((v) => !shared.includes(v)).map((address) => ({ address, shared: false }))];
 }
 
 export interface VaultData {
@@ -118,12 +119,14 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
   };
 }
 
-export interface Position { shares: bigint; value: bigint }
+/** `shares` are free to cash out; `locked` back a loan (step 18). `value` counts both: locking a basket doesn't make it vanish. */
+export interface Position { shares: bigint; value: bigint; locked: bigint; lockedValue: bigint }
 
-export async function readPosition(chain: Chain, vault: string, user: string): Promise<Position> {
+export async function readPosition(chain: Chain, vault: string, user: string, locked = 0n): Promise<Position> {
   const shares = BigInt(await chain.view(vault, "balance", [sv.addr(user)]).catch(() => 0));
-  const value = shares > 0n ? BigInt(await chain.view(vault, "convert_to_assets", [sv.i128(shares)])) : 0n;
-  return { shares, value };
+  const worth = async (n: bigint) => (n > 0n ? BigInt(await chain.view(vault, "convert_to_assets", [sv.i128(n)])) : 0n);
+  const [free, lockedValue] = await Promise.all([worth(shares), worth(locked)]);
+  return { shares, value: free + lockedValue, locked, lockedValue };
 }
 
 /** What a person typed -> exact units. Positive, at most 7 decimals, commas allowed. */

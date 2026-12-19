@@ -646,3 +646,18 @@ body { background: var(--page) }
 .c-jn-coin { left: calc(16.67% - 20px) }
 .s1 .c-jn-fill { width: 12.5% } .s2 .c-jn-fill { width: 50% } .s3 .c-jn-fill { width: 87.5% }
 .s1 .c-jn-coin { left: calc(25% - 20px) } .s2 .c-jn-coin { left: calc(50% - 20px) } .s3 .c-jn-coin { left: calc(75% - 20px) } .s4 .c-jn-coin { left: calc(83.33% - 20px) }
+
+/* ---------- borrow (step 18) */
+.c-blines { display: flex; flex-direction: column; padding: 8px 26px }
+.c-bl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; padding: 18px 0; border-top: 1px solid var(--line-2) }
+.c-bl:first-child { border-top: 0 }
+.c-bl > span { font-size: 14px; color: var(--muted); padding-top: 3px }
+.c-bl b { font-size: 19px; font-weight: 500; letter-spacing: -.02em }
+.c-bl p { font-size: 14px; color: var(--ink-2); line-height: 1.5; margin-top: 4px; max-width: 56ch }
+.c-link { border: 0; background: none; padding: 0; font: inherit; color: var(--iris); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
+.c-loanbar { display: flex; flex-direction: column; gap: 14px }
+.c-loanbar .c-section-title { margin: 0 }
+.c-loan-strip { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 18px 24px; border-radius: 26px; background: var(--panel) }
+.c-loan-strip > div { display: flex; gap: 32px; flex-wrap: wrap } .c-loan-strip span { display: block; font-size: 13px; color: var(--muted) } .c-loan-strip b { font-size: 22px; font-weight: 400; letter-spacing: -.03em }
+@media (max-width: 700px) { .c-bl { grid-template-columns: 1fr; gap: 4px; padding: 16px 0 } .c-blines { padding: 6px 20px } }
+@media (max-width: 1000px) { .c-ask-first .c-move { order: -1 } }

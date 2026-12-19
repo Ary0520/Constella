@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useSession } from "../session";
 import { formatUnits, listBaskets, readPosition, readVault, type SleeveView } from "../core/vaults";
 import { sv } from "../core/chain";
+import { loanState, myLoan } from "../core/borrow";
 import { friendlyChainError } from "../core/errors";
 import { offerTestMoney } from "../core/home";
 import { assetName, COLORS } from "../core/labels";
@@ -41,11 +42,13 @@ export function Portfolio() {
   const [ask, setAsk] = useState("");
   const q = useAsync(async () => {
     const baskets = await listBaskets(chain, me);
+    const credit = await myLoan(chain, baskets.filter((b) => b.shared).map((b) => b.address), me);
+    const locked = (a: string) => credit?.loan.locked.find((l) => l.basket === a)?.shares ?? 0n;
     const rows = await Promise.all(baskets.map(async (b) => ({
-      ...b, vault: await readVault(chain, b.address), pos: await readPosition(chain, b.address, me),
+      ...b, vault: await readVault(chain, b.address), pos: await readPosition(chain, b.address, me, locked(b.address)),
     })));
     const usdc = BigInt(await chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0));
-    return { rows, usdc };
+    return { rows, usdc, loan: credit && credit.loan.debt > 0n ? credit.loan : null };
   }, [me]);
 
   const act = useAction();
@@ -107,6 +110,17 @@ export function Portfolio() {
         </div>
       </section>
 
+      {q.data?.loan && (
+        <section className="c-loan-strip c-rise" data-loan>
+          <div>
+            <p><span>You owe</span><b className="num">{q.data.loan.debt < 100_000n ? "less than $0.01" : usd(q.data.loan.debt)}</b></p>
+            <p><span>Locked for it</span><b className="num">{usd(q.data.rows.reduce((n, r) => n + r.pos.lockedValue, 0n))}</b></p>
+            <p><span>Yours after paying back</span><b className="num">{usd(all > q.data.loan.debt ? all - q.data.loan.debt : 0n)}</b></p>
+          </div>
+          <Status kind={{ room: "ok", watch: "busy", act: "warn" }[loanState(q.data.loan)] as "ok"}>{{ room: "Plenty of room", watch: "Keep an eye on it", act: "Pay some back now" }[loanState(q.data.loan)]}</Status>
+          <button className="c-btn c-btn-dark" onClick={() => navigate("/borrow")} data-act="pay-back">Pay back</button>
+        </section>
+      )}
       {act.error && <div className="c-note c-note-bad" role="alert">{act.error}</div>}
       {act.done && <div className="c-note c-note-ok" role="status">{act.done}</div>}
       <div className="c-actions c-rise">
@@ -115,7 +129,7 @@ export function Portfolio() {
         )}
         <button onClick={() => navigate("/new")}><Icon name="spark" />New basket with Stella</button>
         <button onClick={() => navigate("/bring")} data-act="bring-link"><Icon name="bridge" />Bring USDC from another chain<Icon name="out" /></button>
-        <button onClick={() => navigate("/passport")}><Icon name="passport" />Borrowing power<Icon name="out" /></button>
+        <button onClick={() => navigate("/borrow")} data-act="borrow-link"><Icon name="passport" />Borrow against a basket<Icon name="out" /></button>
         <button onClick={() => navigate("/facts")}><Icon name="facts" />Check the facts<Icon name="out" /></button>
       </div>
 
@@ -143,7 +157,7 @@ export function Portfolio() {
                     <span className="c-arrow"><Icon name="out" /></span>
                   </div>
                   <div className="c-bcard-nums">
-                    <div><span>Your position</span><b className="num">{usd(r.pos.value)}</b></div>
+                    <div><span>{r.pos.locked > 0n ? "Your position, part locked" : "Your position"}</span><b className="num">{usd(r.pos.value)}</b></div>
                     <div><span>Basket size</span><b className="num sm">{usd(r.vault.totalAssets)}</b></div>
                   </div>
                   <MixBeads parts={m} label={m.map((x) => `${assetName(x.id)} ${(x.weight / 100).toFixed(1)}%`).join(", ")} />

@@ -48,13 +48,30 @@ export function loanFrom(m: Market, collateral: Record<number, bigint>, liabilit
   return { debt: ceil((liabilities[m.usdcIndex] ?? 0n) * m.dRate, RATE), locked, limit: locked.reduce((n, l) => n + l.limit, 0n) };
 }
 
+/** What may be locked: a sliver stays out (1%, at least 10 cents). Interest starts at once, so someone who pays back what they
+ * borrowed is always a fraction short, and the basket would stay locked over it (live 19 Dec 2026). */
+export function usable(m: Market, basket: string, freeShares: bigint): bigint {
+  const price = m.baskets[basket]?.price;
+  if (!price) return 0n;
+  const tenCents = ceil(ONE / 10n * ONE, price), onePct = freeShares / 100n;
+  const left = freeShares - (onePct > tenCents ? onePct : tenCents);
+  return left > 0n ? left : 0n;
+}
+
 /** The most the app offers on top of any loan already open. */
 export function maxBorrow(m: Market, basket: string, freeShares: bigint, loan: Loan): bigint {
   if (!m.open || !m.baskets[basket] || m.baskets[basket].price === null) return 0n;
-  const safe = (loan.limit + limitOf(m, basket, freeShares)) * OFFER_PCT / 100n - loan.debt;
+  const safe = (loan.limit + limitOf(m, basket, usable(m, basket, freeShares))) * OFFER_PCT / 100n - loan.debt;
   const available = m.supplied * m.maxUse / ONE - m.borrowed;
   const n = min(safe, available);
   return n > 0n ? n : 0n;
+}
+
+/** A round number to start from: at most half of the offer, because the less people borrow the safer they are. */
+export function suggest(most: bigint): bigint {
+  const half = most / 2n / ONE; // whole dollars
+  const step = half >= 1_000n ? 100n : half >= 100n ? 50n : half >= 10n ? 5n : 1n;
+  return half / step * step * ONE;
 }
 
 /** Shares to lock for this loan: enough to sit at COMFORT_PCT of the limit, or everything if that isn't enough. */
@@ -63,7 +80,7 @@ export function lockFor(m: Market, basket: string, amount: bigint, freeShares: b
   if (perShare === 0n) return 0n;
   const need = (loan.debt + amount) * 100n / COMFORT_PCT - loan.limit;
   if (need <= 0n) return 0n;
-  return min(ceil(need * 1_000_000n * ONE, perShare), freeShares);
+  return min(ceil(need * 1_000_000n * ONE, perShare), usable(m, basket, freeShares));
 }
 
 /** Per cent a year, from the pool's rate curve at today's use. */
@@ -108,6 +125,31 @@ export function buildRepay(m: Market, loan: Loan, amount: bigint, balance: bigin
   if (amount < loan.debt) return [{ type: REPAY, asset: m.usdc, amount }];
   return [{ type: REPAY, asset: m.usdc, amount: min(repayAllAmount(loan.debt), balance) },
           ...loan.locked.map((l) => ({ type: WITHDRAW_COLLATERAL, asset: l.basket, amount: ALL }))];
+}
+
+export type CloseStep = { kind: "unlock" | "cash"; basket: string; shares: bigint } | { kind: "pay" };
+/** While part of the basket is taken out to pay, what stays locked must still cover the loan with room to spare. */
+const ON_THE_WAY_PCT = 85n;
+
+/** The signatures needed to pay everything and unlock: pay; or cash out a little first; or unlock some, cash it out, pay.
+ * null = this can't be done from the basket, so the person has to add USDC or pay part. */
+export function planClose(m: Market, loan: Loan, free: Record<string, bigint>, balance: bigint): CloseStep[] | null {
+  const short = repayAllAmount(loan.debt) - balance;
+  if (short <= 0n) return [{ kind: "pay" }];
+  const sharesFor = (basket: string) => { const p = m.baskets[basket]?.price; return p ? ceil(short * 1_005n * ONE, p * 1_000n) : null; }; // +0.5% for rounding
+  for (const [basket, n] of Object.entries(free)) {
+    const shares = sharesFor(basket);
+    if (shares !== null && shares <= n) return [{ kind: "cash", basket, shares }, { kind: "pay" }];
+  }
+  for (const l of loan.locked) {
+    const shares = sharesFor(l.basket);
+    if (shares === null) continue;
+    const extra = shares - (free[l.basket] ?? 0n);
+    if (extra > l.shares) continue;
+    const left = loan.limit - l.limit + limitOf(m, l.basket, l.shares - extra);
+    if (loan.debt * 100n <= left * ON_THE_WAY_PCT) return [{ kind: "unlock", basket: l.basket, shares: extra }, { kind: "cash", basket: l.basket, shares }, { kind: "pay" }];
+  }
+  return null;
 }
 
 export function submitArgs(user: string, requests: PoolRequest[]): xdr.ScVal[] {
@@ -156,6 +198,14 @@ export async function readMarket(chain: Chain, baskets: string[]): Promise<Marke
     supplied: big(d.b_supply) * big(d.b_rate) / RATE, borrowed: big(d.d_supply) * big(d.d_rate) / RATE, maxUse: big(k.max_util), dRate: big(d.d_rate),
     baskets: Object.fromEntries(rows),
   };
+}
+
+/** The loan of one person, or null when there is no market here or it can't be read (the rest of the app must still work). */
+export async function myLoan(chain: Chain, baskets: string[], user: string): Promise<{ market: Market; loan: Loan } | null> {
+  try {
+    const market = await readMarket(chain, baskets);
+    return market ? { market, loan: await readLoan(chain, market, user) } : null;
+  } catch { return null; }
 }
 
 export async function readLoan(chain: Chain, m: Market, user: string): Promise<Loan> {

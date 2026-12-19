@@ -2,6 +2,7 @@
  * your position, deposit / redeem, test USDC, open claims, policy. */
 import { useState } from "react";
 import { sv } from "../core/chain";
+import { myLoan } from "../core/borrow";
 import { friendlyChainError } from "../core/errors";
 import { assetName } from "../core/labels";
 import { formatUnits, parseUnits, readActivity, readBacking, readPosition, readVault, rebalanceStatus } from "../core/vaults";
@@ -23,13 +24,14 @@ export function Vault({ id }: { id: string }) {
   const { chain, cfg, identity, actor } = useSession();
   const me = userAddress(identity);
   const q = useAsync(async () => {
+    const credit = await myLoan(chain, [id], me);
     const [vault, pos, usdc, claim, wallet] = await Promise.all([
-      readVault(chain, id), readPosition(chain, id, me),
+      readVault(chain, id), readPosition(chain, id, me, credit?.loan.locked.find((l) => l.basket === id)?.shares ?? 0n),
       chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0),
       chain.view(id, "get_claim", [sv.addr(me), sv.addr(cfg.assets.EURC)]).catch(() => 0),
       identity?.kind === "wallet" ? walletStatus(chain, me) : Promise.resolve(null),
     ]);
-    return { vault, pos, usdc: BigInt(usdc), claim: BigInt(claim), wallet };
+    return { vault, pos, usdc: BigInt(usdc), claim: BigInt(claim), wallet, canBorrow: !!credit?.market.baskets[id] };
   }, [id, me]);
   const act = useAction();
   const activity = useAsync(() => readActivity(chain, id), [id]);
@@ -78,7 +80,7 @@ export function Vault({ id }: { id: string }) {
           <div className="c-vmain">
             <section className="c-stats c-vstats c-rise">
               <div className="c-stat2"><span>Your position</span><b className="num" data-pos>{usd(d.pos.value)}</b>
-                <small>{formatUnits(d.pos.shares, 4)} shares</small></div>
+                <small>{d.pos.locked > 0n ? `${usd(d.pos.lockedValue)} of it is locked for your loan` : `${formatUnits(d.pos.shares, 4)} shares`}</small></div>
               <div className="c-stat2"><span>Value per share</span><b className="num">{v.navConservative !== null ? <Odo text={formatUnits(v.navConservative, 4)} /> : "unpriced"}</b>
                 <small>Conservative price</small></div>
               <div className="c-stat2"><span>Basket size</span><b className="num">{usd(v.totalAssets)}</b>
@@ -215,7 +217,7 @@ export function Vault({ id }: { id: string }) {
                 <label className="c-amount"><span>Shares</span>
                   <input id="red" className="num" inputMode="decimal" placeholder="0" value={red} onChange={(e) => setRed(e.target.value)} />
                   <em>shares</em></label>
-                <div className="c-amount-meta"><span>You hold {formatUnits(d.pos.shares, 4)}</span>
+                <div className="c-amount-meta"><span>{d.pos.locked > 0n ? `${formatUnits(d.pos.shares, 4)} free, the rest is locked` : `You hold ${formatUnits(d.pos.shares, 4)}`}</span>
                   <button data-act="redeem-all" disabled={d.pos.shares === 0n} onClick={() => setRed(formatUnits(d.pos.shares, 7).replace(/,/g, ""))}>All</button></div>
                 <button className="c-btn c-btn-dark c-move-go" disabled={!!act.busy} data-act="redeem"
                   onClick={() => run("redeem", async () => {
@@ -251,6 +253,8 @@ export function Vault({ id }: { id: string }) {
                 while the euro price was unavailable; the keeper pays it in USDC once EURC is priced again.</div>
             )}
             <div className="c-move-more">
+              {d.canBorrow && (d.pos.shares > 0n || d.pos.locked > 0n) && (
+                <button onClick={() => navigate(`/borrow?basket=${id}`)} data-act="borrow-here"><Icon name="passport" />{d.pos.locked > 0n ? "See your loan" : "Borrow against it"}<Icon name="out" /></button>)}
               <button disabled={!!act.busy} data-act="faucet"
                 onClick={() => run("faucet", async () => { await chain.relayer("/faucet", { address: me }); return "100 test USDC is on its way."; })}>
                 <Icon name="spark" />Get 100 test USDC <small>once a day</small></button>

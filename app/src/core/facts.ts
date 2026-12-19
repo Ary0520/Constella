@@ -18,7 +18,9 @@ export const CONTRACT_ROLES: Record<string, Role> = {
   registry: { name: "Asset registry", role: "The closed list of assets a basket may hold, with issuer, type and how fast each can be cashed out." },
   oracle: { name: "Price oracle", role: "Publishes prices on chain from independent sources; freezes a price when sources go stale or disagree." },
   collateral_oracle: { name: "Collateral Passport price feed", role: "Serves one conservative price per basket token to lenders in the standard SEP-40 format; no price, no lending." },
-  blend_pool: { name: "Constella's Blend lending pool", role: "The lending market baskets supply USDC to, and where basket tokens are listed as collateral." },
+  vault_treasury: { name: "Treasury Reserve basket (shared)", role: "The second shared basket anyone can join: dollars, a little lending, and US Treasuries." },
+  blend_pool: { name: "Constella's Blend lending pool", role: "The lending market baskets supply USDC to." },
+  borrow_pool: { name: "Borrowing market", role: "Where a shared basket can be locked to borrow USDC. It runs Blend's published code; baskets can be locked here but never borrowed by anyone else." },
   account_factory: { name: "Passkey account factory", role: "Creates passkey accounts; its account code can only change after a 48-hour public delay." },
   verifier: { name: "Passkey signature verifier", role: "Checks the Face ID / fingerprint (WebAuthn) signatures that passkey accounts are signed with." },
   device_registry: { name: "Device registry", role: "Lets an account's first device add other devices, each signing under its own limited rule." },
@@ -59,7 +61,7 @@ export const ADMIN_POWERS = {
     "Change a basket's signed rules: only the rules' owner can, and loosening them waits 48 hours.",
     "Skip the 48-hour wait on upgrades and trading routes.",
   ],
-  who: "For your own basket, the admin is you. For the shared Cash Reserve, the admin is Constella.",
+  who: "For your own basket, the admin is you. For the shared baskets (the Cash Reserve and the Treasury Reserve), the admin is Constella.",
 };
 
 export const FAQ: { q: string; a: string }[] = [
@@ -69,8 +71,9 @@ export const FAQ: { q: string; a: string }[] = [
   { q: "Who holds my money?", a: "The basket's smart contract. Only you can redeem your shares. Constella cannot withdraw your funds (see the admin powers above)." },
   { q: "What does the AI decide?", a: "Nothing that moves money. It reads your thesis and drafts a basket; you review and sign; from then on the contracts check every trade against your signed rules, not against the AI." },
   { q: "What if a price freezes?", a: "You can still redeem: you get the cash part immediately and a claim for the frozen part, which the keeper pays in USDC once the price returns." },
+  { q: "What happens if I borrow against my basket?", a: "The part you lock stays yours and keeps earning, but you can't cash it out until you pay back. There is no due date; interest adds up until you do. If the locked part loses too much value, some or all of it can be sold to pay back the loan, without notice. The app lets you borrow at most 70% of what the lending market would allow, so there is room before that point, but it can still happen." },
   { q: "What if Constella disappears?", a: "Your shares and the contracts stay on chain. Redeeming needs only a Stellar transaction; our relayer just pays the fee for you today." },
-  { q: "Can Constella block my exit?", a: "For your own basket, no: you are its admin. For the shared Cash Reserve, Constella can pause it, which stops redemptions too, but for at most 7 days: a pause ends by itself within 7 days, and then exits stay open for at least 7 days before another pause is allowed. This is enforced by the basket contract, not by a promise." },
+  { q: "Can Constella block my exit?", a: "For your own basket, no: you are its admin. Constella can pause a shared basket, which stops redemptions too (and, if it is locked for a loan, unlocking it), but for at most 7 days: a pause ends by itself within 7 days, and then exits stay open for at least 7 days before another pause is allowed. This is enforced by the basket contract, not by a promise." },
   { q: "Are the yields guaranteed?", a: "No. Testnet lending yield is 0% because nobody borrows there. Any number labelled 'example' is an illustration, not a promise." },
 ];
 
