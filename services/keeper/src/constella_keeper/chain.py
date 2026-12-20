@@ -106,9 +106,12 @@ class Chain:
                 price=int(px["price"]) if px else None, is_cash=is_cash, is_blend=bool(blend),
                 decimals=int(self.read(dec_token, "decimals")),
             ))
+        # The signed band of each holding: any rebalance must end inside them, so a smaller trade may not be allowed.
+        bands = {t["asset_id"].decode() if isinstance(t["asset_id"], bytes) else str(t["asset_id"]): (int(t["min_band_bps"]), int(t["max_band_bps"]))
+                 for t in self.read(policy, "get_sleeve_targets", scalar_addr(vault))}
         h = self.read(vault, "get_policy_hash")
         return {
-            "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
+            "bands": bands, "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
             "band_bps": int(pcfg["rebalance_band_bps"]), "max_slippage_bps": int(pcfg["max_slippage_bps"]),
             # The tighter of the two signed limits on one holding (one asset, one issuer).
             "cap_bps": min(int(pcfg["max_single_asset_bps"]), int(pcfg["max_issuer_bps"])),
