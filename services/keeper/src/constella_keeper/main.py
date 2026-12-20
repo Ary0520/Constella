@@ -74,7 +74,8 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int) ->
         return chain.soroswap_quote(router, a_in, a_out, amt)
 
     try:
-        p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote, cap_bps=st["cap_bps"])
+        p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote, cap_bps=st["cap_bps"],
+                 bands=st["bands"])
     except PlanError as e:
         return {"action": "refused", "reason": str(e)}
     if p is None:
@@ -84,14 +85,15 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int) ->
     verdict = chain.validate(st["policy"], vault, prop)
     if not verdict["is_valid"]:
         return {"action": "refused", "reason": f"policy rejected: code {verdict['code']} {verdict['message']}"}
+    part = {"partial": p.trimmed} if p.trimmed else {}
     if dry_run:
-        return {"action": "dry-run", "drift_bps": p.drift_bps, "operations": len(p.operations)}
+        return {"action": "dry-run", "drift_bps": p.drift_bps, "operations": len(p.operations), **part}
     try:
         res = chain.submit(vault, "rebalance", prop)
     except ChainError as e:
         return {"action": "failed", "reason": str(e)}
     return {"action": "rebalanced", "drift_bps": p.drift_bps, "operations": len(p.operations), **res,
-            "weights_after": p.weights_after}
+            "weights_after": p.weights_after, **part}
 
 
 def settle_claims(chain: Chain, vault: str, state: Dict, dry_run: bool) -> list:
