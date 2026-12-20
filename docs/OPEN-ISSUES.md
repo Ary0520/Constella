@@ -109,3 +109,8 @@ person on sponsored actions, and one key did too many jobs on the public server 
   limits also forbid getting there in steps. Don't loosen the 0.5% rule. To solve before mainnet: invest each deposit while the
   basket is still inside its limits, in small trades; cap deposits by what the market can absorb; buy larger amounts straight from
   Etherfuse (needs company verification). Branch `fix/keeper-buys-in-pieces` (not merged) has the first part.
+- **People can't always take everything out (blocker, testnet too), found 20 Dec 2026:** a basket with Treasuries pays out about 47% at
+  once. The rest waits until the keeper can sell, and the signed limits refuse small sales, so it can stay stuck. Money is not
+  lost. Don't say "withdraw any time" for these baskets until `docs/plans/STEP-19-EVERY-DEPOSIT-INVESTED.md` rows 1 and 2 are live.
+- **Correction to the thin-market note above:** Aquarius holds a Treasury market of about $1.1 million a side (read on chain 20 Dec). Buying
+  $199 there costs 0.10%. Selling costs 0.53% to 0.61%. We can't trade there yet.
