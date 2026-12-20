@@ -59,12 +59,20 @@ class DailyGuard:
         return self._guard
 
 
+OFF_NAMES = {"EURC": "digital euros (EURC)", "USTRY": "US Treasuries (USTRY)"}
+NO_EUROS = {"what": "euro", "asked": "euros", "got": "0%",
+            "why": "Euros can't be bought at a fair price on this network right now, so that part stays in dollars."}
+
+
 class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
-                 vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None):
+                 vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None,
+                 assets_off: tuple = ()):
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
         self.chat_factory = chat_factory
+        # Step 19: assets that can't be bought right now (a drained market). Nothing new is built with them, and people are told.
+        self.assets_off = tuple(assets_off)
         # Step 4: vault currencies the chain can price today - the NAV oracle's
         # base (vault-factory refuses any other, NumeraireNotOracleBase).
         self.vault_numeraires = tuple(vault_numeraires)
@@ -74,6 +82,8 @@ class Engine:
     def registry(self) -> AssetRegistry:
         if self._reg is None or time.time() - self._at > self.cache_seconds:
             reg = self.load_registry()
+            for asset_id in self.assets_off:
+                reg.remove(asset_id)
             if self.live_yields:
                 try:
                     reg.apply_yields(self.live_yields(reg.list_assets()))
@@ -92,7 +102,8 @@ class Engine:
         last: Optional[Exception] = None
         for attempt in (1, 2):  # one retry for a hiccup (live 2 Dec: a single LLMError broke a conversation)
             try:
-                return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory())
+                return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory(),
+                                      unavailable=[OFF_NAMES.get(a, a) for a in self.assets_off])
             except ChatInputError as e:
                 return 400, {"error": "INVALID_CHAT", "detail": str(e)}
             except LLMError as e:  # messages never carry the key (llm._request)
@@ -125,6 +136,9 @@ class Engine:
             if body.get("use_llm"):
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
         reg = self.registry()
+        no_euros = "EURC" in self.assets_off and draft.currency_exposure.get("EUR", 0) > 0
+        if no_euros:
+            draft = draft.model_copy(update={"currency_exposure": {"USD": 1.0}})
         cands = retrieve_candidates(draft, reg)
         ids = [c.asset_id for c in cands]
         wanted = choose_numeraire(draft, cands)
@@ -154,7 +168,8 @@ class Engine:
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),
             "simulation": sim.model_dump(), "explanation": exp.model_dump(), "ai_summary": summary,
-            "differences": plain_differences(asked, draft, opt, cands),
+            "differences": ([dict(NO_EUROS, asked=f"{asked['euro']:g}% in euros" if "euro" in asked else "euros")] if no_euros else [])
+            + plain_differences({k: v for k, v in asked.items() if not (no_euros and k == "euro")}, draft, opt, cands),
             "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
@@ -261,7 +276,8 @@ def cli() -> None:
         from src.yields import live_lending_yields
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
     llm, chat = llm_factories(env)
-    engine = Engine(load, llm, yields, chat_factory=chat)
+    off = tuple(a.strip() for a in env.get("ASSETS_OFF", "").split(",") if a.strip())
+    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off)
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()

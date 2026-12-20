@@ -93,7 +93,7 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int, st
         p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote, cap_bps=st["cap_bps"],
                  bands=st["bands"], steps=st["steps"])
     except PlanError as e:
-        return {"action": "refused", "reason": str(e)}
+        return {"action": "refused", "reason": str(e), **({"short": [list(x) for x in e.short]} if e.short else {})}
     if p is None:
         return {"action": "none", "reason": "all sleeves within their bands"}
     deadline = chain.ledger_time() + deadline_s
@@ -101,7 +101,7 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int, st
     verdict = chain.validate(st["policy"], vault, prop)
     if not verdict["is_valid"]:
         return {"action": "refused", "reason": f"policy rejected: code {verdict['code']} {verdict['message']}"}
-    part = {"partial": p.trimmed} if p.trimmed else {}
+    part = {"partial": p.trimmed, "short": [list(x) for x in p.short]} if p.trimmed else {}
     now, books = time.time() if now is None else now, (state if state is not None else {}).setdefault("trades", {})
     book = [e for e in books.get(vault, []) if now - e[0] < 86400]
     if why := held_back(book, now, p.total, p.cost):
@@ -333,10 +333,13 @@ def discover_vaults(read: Callable[..., Any], static: List[str], factories: List
 
 
 def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
-         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None) -> None:
+         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None, helper=None) -> None:
+    short = []  # trades our test market could not take in full
     for v in vaults:
         try:
-            log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s, state))
+            out = rebalance_vault(chain, v, dry_run, deadline_s, state)
+            short += out.get("short", [])
+            log(vault=v, **out)
         except Exception as e:  # one vault's failure never stops the others
             log(vault=v, action="error", reason=f"{type(e).__name__}: {str(e)[:300]}")
         try:
@@ -348,6 +351,12 @@ def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
             note_owed_in_kind(chain, v, state)
         except Exception as e:
             log(vault=v, action="owed-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
+    if helper and short:
+        try:
+            for done in helper(short, state, dry_run):
+                log(action="test-market", **done)
+        except Exception as e:
+            log(action="test-market-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
     try:
         log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run, *shared))
     except Exception as e:
@@ -381,13 +390,18 @@ def cli() -> None:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit("another keeper process holds the lock")
+    helper = None
+    if env.get("TEST_MARKET_SECRET"):  # testnet only (it refuses any other network)
+        from constella_keeper.test_market import TestMarket
+        helper = TestMarket(env["CONSTELLA_RPC_URL"], env["CONSTELLA_NETWORK_PASSPHRASE"], env["TEST_MARKET_SECRET"], env["TEST_MARKET_PAIR"],
+                            env["TEST_MARKET_ASSET"], env["KEEPER_USDC"], env["TEST_MARKET_ORACLE"], env["TEST_MARKET_ROUTER"])
     log(action="start", keeper=chain.keeper, vaults=vaults, factories=factories, dry_run=dry)
     while True:
         state = load_state(state_file)
         tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", TTL_MIN_DAYS)),
              int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env),
              {"factory": env["KEEPER_ACCOUNT_FACTORY"], "vault_factories": factories, "usdc": env["KEEPER_USDC"]}
-             if env.get("KEEPER_ACCOUNT_FACTORY") and env.get("KEEPER_USDC") else None)
+             if env.get("KEEPER_ACCOUNT_FACTORY") and env.get("KEEPER_USDC") else None, helper)
         save_state(state_file, state)
         if env.get("KEEPER_ONCE") == "1":
             return

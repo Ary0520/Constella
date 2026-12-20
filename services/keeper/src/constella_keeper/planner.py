@@ -36,6 +36,7 @@ SEARCH_STEPS = 9                  # each step is one network call; 9 halvings fi
 
 
 class PlanError(RuntimeError):
+    short: tuple = ()      # (asset_in, asset_out) of the trades the market could not take
     pass
 
 
@@ -68,6 +69,7 @@ class Plan:
     drift_bps: dict = field(default_factory=dict)
     trimmed: List[str] = field(default_factory=list)   # trades made smaller or skipped because the pool is too small
     total: int = 0                                     # the basket's value before, in vault currency
+    short: List[Tuple[str, str]] = field(default_factory=list)  # (asset_in, asset_out) of those trades
     cost: int = 0                                      # what trading takes away from it at today's quotes
 
 
@@ -189,6 +191,12 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
     total = sum(value(s, scale) for s in sleeves)
 
     trimmed: List[str] = []
+    short: List[Tuple[str, str]] = []
+
+    def refuse(why: str) -> PlanError:
+        e = PlanError(why)
+        e.short = tuple(short)
+        return e
     real = {s.asset_id: value(s, scale) for s in sleeves}  # as the vault will measure it: what the pool really pays
 
     def leg(s_in: Sleeve, s_out: Sleeve, amount_in: int, blend: bool) -> Optional[Trade]:
@@ -205,6 +213,7 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
                 return q if q >= min_out_for(s_in, s_out, n, max_slippage_bps) > 0 else 0
             got = fill(amount_in)
             if not got:
+                short.append((s_in.address, s_out.address))
                 lo, hi = max(PART_MIN * scale * 10 ** s_in.decimals // s_in.price, 1), amount_in
                 got = fill(lo) if lo < hi else 0
                 if not got:
@@ -315,16 +324,16 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
     ids = [s.asset_id for s in sleeves]
     if steps and ops and outside_signed_limits(real, sleeves, cap_bps, bands):
         if not closer({s.asset_id: value(s, scale) for s in sleeves}, real, sleeves, cap_bps, bands):
-            raise PlanError("; ".join(trimmed + ["what can be traded now would not bring the basket closer to its limits"]))
-        return Plan(ops, [(s.asset_id, s.target_bps) for s in sleeves], drift, trimmed, total, total - sum(real.values()))
+            raise refuse("; ".join(trimmed + ["what can be traded now would not bring the basket closer to its limits"]))
+        return Plan(ops, [(s.asset_id, s.target_bps) for s in sleeves], drift, trimmed, total, short, total - sum(real.values()))
     if trimmed:
         # A part-way trade: send it only if the vault would accept where it ends.
         broken = outside_signed_limits(real, sleeves, cap_bps, bands) if ops else []
         if broken or not ops:
-            raise PlanError("; ".join(trimmed + [f"trading only that much would leave {b}" for b in broken]))
+            raise refuse("; ".join(trimmed + [f"trading only that much would leave {b}" for b in broken]))
     if not ops:
         return None
-    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed, total, total - sum(real.values()))
+    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed, total, short, total - sum(real.values()))
 
 
 def plan_raise_cash(sleeves: List[Sleeve], scale: int, max_slippage_bps: int, quote: Quote, need: int,

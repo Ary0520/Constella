@@ -3562,6 +3562,17 @@ mod step19 {
         assert_eq!(r.s.vault.try_redeem_in_kind(&(800 * ONE), &a, &a, &a).unwrap_err().unwrap(), contract_error(34));
     }
 
+    /// Half a percent of a basket is still somebody's fifty dollars (second attack review: "1 % or less" used to count as nobody).
+    #[test]
+    fn a_small_holder_next_to_a_large_one_is_protected_too() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        r.s.env.mock_all_auths();
+        let (a, friend) = (r.depositor.clone(), Address::generate(&r.s.env));
+        r.s.vault.transfer(&a, &friend, &(50 * ONE));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&(9_000 * ONE), &a, &a, &a).unwrap_err().unwrap(), contract_error(34));
+    }
+
     #[test]
     fn the_vault_itself_cannot_be_the_receiver() {
         let r = tight();

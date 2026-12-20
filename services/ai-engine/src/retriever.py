@@ -40,6 +40,9 @@ class AssetRegistry:
     def get_asset(self, asset_id: str) -> Optional[AssetCandidate]:
         return self._assets.get(asset_id)
 
+    def remove(self, asset_id: str) -> None:
+        self._assets.pop(asset_id, None)
+
     def list_assets(self) -> List[AssetCandidate]:
         return list(self._assets.values())
 

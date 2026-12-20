@@ -59,6 +59,9 @@ What exists (the ONLY assets; anything else, e.g. bitcoin, stocks, gold, is not 
   not available to US persons. The engine decides whether a basket includes it; if the user asks for "Treasuries",
   "T-bills" or "government bonds", include "earn US Treasury yield" in the thesis sentence.
 
+If the data has not_available_right_now, those assets can't be bought at a fair price on this network at the moment. Don't offer
+them or ask about them. If the user wants one, say so in plain words, offer dollars instead, and leave it out of the thesis.
+
 Your job: learn, ONE question at a time, (1) what the money is for, (2) whether they want any euros and roughly how
 much, (3) how much must always be available instantly (a percent), (4) whether lending a small part is okay. If the
 user already answered something, do not ask again. Offer 2-4 short quick_replies that answer your question.
@@ -139,10 +142,12 @@ def _context(c: Any) -> Optional[Dict[str, Any]]:
     return {"thesis": c["thesis"][:MAX_THESIS], "rules": rules}
 
 
-def chat_turn(messages: Any, profile: Any, context: Any, client) -> Dict[str, Any]:
+def chat_turn(messages: Any, profile: Any, context: Any, client, unavailable=()) -> Dict[str, Any]:
     msgs = validate_messages(messages)
     payload = {"profile": _profile(profile), "current_basket": _context(context),
                "transcript": [f"{'User' if m['role'] == 'user' else 'Stella'}: {m['text']}" for m in msgs]}
+    if unavailable:
+        payload["not_available_right_now"] = list(unavailable)
     out = client.chat_json(CHAT_SYSTEM, "<data>\n" + json.dumps(payload, ensure_ascii=False) + "\n</data>", "stella_turn", CHAT_SCHEMA)
     try:
         reply, quick, ready, thesis = out["reply"], out["quick_replies"], out["ready"], out["thesis"]

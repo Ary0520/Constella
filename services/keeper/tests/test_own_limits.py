@@ -51,7 +51,7 @@ class Net:
 
 @pytest.fixture
 def one_trade(monkeypatch):
-    monkeypatch.setattr(K, "plan", lambda *a, **k: Plan([], [], {}, [], 800 * ONE, ONE // 10))
+    monkeypatch.setattr(K, "plan", lambda *a, **k: Plan([], [], {}, [], 800 * ONE, [], ONE // 10))
     monkeypatch.setattr(K, "proposal_scval", lambda *a: None)
 
 

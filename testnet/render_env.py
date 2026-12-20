@@ -14,6 +14,8 @@ c = json.loads((ROOT / "testnet/state/config.json").read_text())
 k = json.loads(Path(os.path.expanduser("~/.config/constella/testnet/keys.json")).read_text())
 pub = lambda n: Keypair.from_secret(k[n]).public_key
 ct = c["contracts"]
+USTRY_SAC = "CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC"
+KNOWN_STUCK_EURO_BASKET = "CBVTIMFS6676XTM35LBJ4VF2L5HOEHRS7MNMDT7OIS6PA4OFITQWT62H"
 vaults = [v for v in (ct.get("vault_blend"), ct.get("vault_treasury"), ct.get("vault_eurc")) if v] or [ct["vault"]]
 # Default = the hosted browser apps. (3 Dec 2026: re-rendering without an argument reset CORS to
 # localhost and cut the live app off from the services for ~25 minutes.) Pass a list to override.
@@ -40,6 +42,7 @@ env = {
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
     "ACCOUNT_FACTORY_ID": ct["account_factory"],
     "RELAYER_HOST": "127.0.0.1", "RELAYER_PORT": "8787", "RELAYER_TRUST_PROXY": "1", "RELAYER_CORS_ORIGIN": origin,
+    "ASSETS_OFF": "EURC",  # step 19: the testnet euro market is drained; nothing new is built with euros until it works
     "ACCOUNTS_PER_IP_PER_DAY": "20", "FAUCET_PER_IP_PER_DAY": "20",  # testers often share one wifi
     "ACCOUNTS_PER_DAY": "200",
     "FAUCET_SECRET": k["faucet"],  # its own key: the market maker's stays off the public service (security review, 19 Dec 2026)
@@ -71,6 +74,9 @@ env = {
     "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1", "faucet")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
     "WATCHDOG_URLS": "website=https://constella-app-rho.vercel.app/,app=https://constella-app-rho.vercel.app/app",
+    # Step 19: our Treasury market, and the two euro baskets that wait for a working euro market (OPEN-ISSUES).
+    "WATCHDOG_POOLS": f'USTRY:{c["ustry"]["soroswap_pair"]}:{USTRY_SAC}', "WATCHDOG_USDC": c["assets"]["USDC"], "WATCHDOG_ORACLE": ct["oracle"],
+    "WATCHDOG_KNOWN_OFF_TARGET": ",".join([ct["vault_eurc"], KNOWN_STUCK_EURO_BASKET]),
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",
     # thesis API
     "REGISTRY_ID": ct["registry"], "ORACLE_ID": ct["oracle"], "READ_SOURCE": pub("admin"),

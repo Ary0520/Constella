@@ -9,7 +9,7 @@ WATCHDOG_ACCOUNTS ("label:G...:min_xlm,..."), RELAYER_HEALTH_URL,
 WATCHDOG_URLS ("label=https://...,..."; pages that must load and say Constella),
 WATCHDOG_INTERVAL_SECONDS (300), WATCHDOG_ONCE, WATCHDOG_STATE_FILE,
 WATCHDOG_STATUS_FILE, WATCHDOG_REMIND_HOURS (6), WATCHDOG_CLAIM_MAX_HOURS (72),
-WATCHDOG_OFF_TARGET_HOURS (1: a basket away from its mix, without progress), WATCHDOG_POOLS ("label:pair:asset,..."; our
+WATCHDOG_KNOWN_OFF_TARGET (baskets whose mix alarm is already being dealt with), WATCHDOG_OFF_TARGET_HOURS (1: a basket away from its mix, without progress), WATCHDOG_POOLS ("label:pair:asset,..."; our
 markets, with WATCHDOG_USDC, WATCHDOG_ORACLE, WATCHDOG_POOL_MAX_BPS (200)), WATCHDOG_TTL_MIN_DAYS (30: one day above the contracts' own 29-day self-extension); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
 ALERT_SMTP_TLS (starttls|ssl|none), ALERT_SMTP_USER, ALERT_SMTP_PASSWORD,
 ALERT_FROM, ALERT_TO (comma-separated). Without ALERT_SMTP_HOST notices are
@@ -89,10 +89,12 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
                                     confirm=READ_CONFIRM))
     static = [x.strip() for x in env.get("WATCHDOG_VAULTS", "").split(",") if x.strip()]
     factories = [x.strip() for x in env.get("WATCHDOG_FACTORIES", "").split(",") if x.strip()]
+    known = {x.strip() for x in env.get("WATCHDOG_KNOWN_OFF_TARGET", "").split(",") if x.strip()}
     for v in vaults_to_watch(reader.read, static, factories):
         try:
-            findings += check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
+            findings += (f for f in check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
                                     float(env.get("WATCHDOG_TTL_MIN_DAYS", "30")), float(env.get("WATCHDOG_OFF_TARGET_HOURS", "1")))
+                         if not (v in known and f.key.startswith("mix:")))
             findings.append(Finding(f"vault:{v}", True, f"vault {v[:8]}... is readable"))  # clears an earlier failure
         except Exception as e:
             findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300],
