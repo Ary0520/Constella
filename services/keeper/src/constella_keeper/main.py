@@ -28,7 +28,7 @@ import json
 import os
 import sys
 import time
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from stellar_sdk import scval, xdr
 
@@ -58,7 +58,22 @@ def save_state(path: str, state: Dict) -> None:
     os.replace(tmp, path)
 
 
-def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int) -> Dict:
+# The keeper's own limits (security review, 20 Dec 2026). A basket on a thin market is filled in many small trades, so a bug or a
+# strange market must not be able to wear it down. Filling a whole basket costs at most 0.125% of it.
+MAX_TRADES_PER_HOUR = 6
+MAX_LOSS_BPS_PER_DAY = 30
+
+
+def held_back(book: List, now: float, total: int, cost: int) -> Optional[str]:
+    """Why this basket must wait, or None. `book` is [[when, cost], ...] of its recent trades; a gain never makes room for a loss."""
+    if sum(now - t < 3600 for t, _ in book) >= MAX_TRADES_PER_HOUR:
+        return f"already {MAX_TRADES_PER_HOUR} trades in an hour; it goes on later"
+    if sum(max(c, 0) for t, c in book if now - t < 86400) + max(cost, 0) > total * MAX_LOSS_BPS_PER_DAY // 10_000:
+        return f"trading would cost more than {MAX_LOSS_BPS_PER_DAY / 100:g}% of the basket today"
+    return None
+
+
+def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int, state: Optional[Dict] = None, now: Optional[float] = None) -> Dict:
     st = chain.vault_state(vault)
     if st["keeper"] != chain.keeper:
         return {"action": "skip", "reason": "this key is not the vault's keeper"}
@@ -86,8 +101,13 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int) ->
     if not verdict["is_valid"]:
         return {"action": "refused", "reason": f"policy rejected: code {verdict['code']} {verdict['message']}"}
     part = {"partial": p.trimmed} if p.trimmed else {}
+    now, books = time.time() if now is None else now, (state if state is not None else {}).setdefault("trades", {})
+    book = [e for e in books.get(vault, []) if now - e[0] < 86400]
+    if why := held_back(book, now, p.total, p.cost):
+        return {"action": "held-back", "reason": why}
     if dry_run:
         return {"action": "dry-run", "drift_bps": p.drift_bps, "operations": len(p.operations), **part}
+    books[vault] = book + [[now, p.cost]]  # counted before sending: a trade that fails still cost a fee
     try:
         res = chain.submit(vault, "rebalance", prop)
     except ChainError as e:
@@ -301,7 +321,7 @@ def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
          ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None) -> None:
     for v in vaults:
         try:
-            log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s))
+            log(vault=v, **rebalance_vault(chain, v, dry_run, deadline_s, state))
         except Exception as e:  # one vault's failure never stops the others
             log(vault=v, action="error", reason=f"{type(e).__name__}: {str(e)[:300]}")
         try:

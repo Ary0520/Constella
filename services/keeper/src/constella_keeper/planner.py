@@ -26,8 +26,12 @@ ROUTE_BLEND = 4
 # The vault rejects a holding above its signed cap to the last unit (error 27). Aim this far under it, so a price that
 # moves between planning and trading cannot tip it over.
 CAP_MARGIN_BPS = 10
-# A trade that only fits below a twentieth of what is needed is not worth its network fee: it counts as "does not fit".
-PART_MIN = 20
+# The smallest part of a trade worth sending, in whole units of the vault currency ($2). Not a share of what is missing: that
+# kept a large basket from ever starting on a thin pool.
+PART_MIN = 2
+# How far under the live quote a trade may still fill. The oracle minimum always applies on top; this only stops us from offering
+# the whole 0.5% to whoever trades just ahead of us.
+QUOTE_TOLERANCE_BPS = 10
 SEARCH_STEPS = 9                  # each step is one network call; 9 halvings find the size to within 0.2%
 
 
@@ -63,6 +67,8 @@ class Plan:
     weights_after: List[Tuple[str, int]]
     drift_bps: dict = field(default_factory=dict)
     trimmed: List[str] = field(default_factory=list)   # trades made smaller or skipped because the pool is too small
+    total: int = 0                                     # the basket's value before, in vault currency
+    cost: int = 0                                      # what trading takes away from it at today's quotes
 
 
 def value(s: Sleeve, scale: int) -> int:
@@ -179,8 +185,8 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
                 return q if q >= min_out_for(s_in, s_out, n, max_slippage_bps) > 0 else 0
             got = fill(amount_in)
             if not got:
-                lo, hi = max(amount_in // PART_MIN, 1), amount_in
-                got = fill(lo)
+                lo, hi = max(PART_MIN * scale * 10 ** s_in.decimals // s_in.price, 1), amount_in
+                got = fill(lo) if lo < hi else 0
                 if not got:
                     trimmed.append(f"{name}: pool quote for {amount_in} is below the oracle minimum {min_out}, and no smaller "
                                    "size fits; not trading against an off-oracle pool")
@@ -191,6 +197,7 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
                     lo, hi, got = (mid, hi, q) if q else (lo, mid, got)
                 trimmed.append(f"{name}: the pool fills only {lo} of {amount_in} at the oracle minimum")
                 amount_in, min_out = lo, min_out_for(s_in, s_out, lo, max_slippage_bps)
+            min_out = max(min_out, got * (10_000 - QUOTE_TOLERANCE_BPS) // 10_000)
             got_value = got * s_out.price // 10 ** s_out.decimals
         real[s_in.asset_id] -= amount_in * s_in.price // 10 ** s_in.decimals
         real[s_out.asset_id] += got_value
@@ -293,7 +300,7 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
     if not ops:
         return None
     ids = [s.asset_id for s in sleeves]
-    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed)
+    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed, total, total - sum(real.values()))
 
 
 def plan_raise_cash(sleeves: List[Sleeve], scale: int, max_slippage_bps: int, quote: Quote, need: int,

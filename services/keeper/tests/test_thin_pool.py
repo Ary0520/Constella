@@ -66,7 +66,7 @@ def test_a_buy_too_big_for_the_pool_shrinks_and_ends_inside_the_signed_bands():
     p = plan(s, ONE, 200, 50, pool, cap_bps=2500, bands=SIGNED)
     op = swap(p)
     assert op.amount_in < whole
-    assert op.min_amount_out == min_out_for(s[1], s[2], op.amount_in, 50), "the oracle minimum is computed exactly as before"
+    assert op.min_amount_out >= min_out_for(s[1], s[2], op.amount_in, 50), "never under the oracle minimum"
     w = after(s, p, pool)
     assert all(SIGNED[k][0] <= w[k] <= SIGNED[k][1] for k in w), w
     assert sum(dict(p.weights_after).values()) == 10_000
@@ -113,11 +113,41 @@ def test_the_search_is_short_and_stops_at_once_when_the_pool_is_off():
 
 
 def test_dust_is_not_traded():
-    """Paying a network fee to buy a sliver helps nobody: under a twentieth of what is needed counts as 'does not fit'."""
+    """Under $2 at a time would never finish and still pay a network fee each time."""
     s = basket(850 * ONE, 0, 150 * ONE)
-    tiny = lambda a, b, amt: min_out_for(s[1], s[2], amt, 50) - (amt > 5 * ONE)
+    tiny = lambda a, b, amt: min_out_for(s[1], s[2], amt, 50) - (amt > 19 * ONE // 10)
     with pytest.raises(PlanError, match="below the oracle minimum"):
         plan(s, ONE, 200, 50, tiny, cap_bps=2500, bands=WIDE)
+
+
+def test_a_big_basket_still_takes_small_steps():
+    """Found by review: the step had to be a twentieth of what was missing, so a $10,000 basket never started on a real pool."""
+    s, pool = basket(10_000 * ONE), Pool(46_500)
+    p = plan(s, ONE, 200, 50, pool, cap_bps=2500, bands=WIDE)
+    assert 60 * ONE < swap(p).amount_in < 120 * ONE
+
+
+def test_a_small_basket_is_bought_whole_or_not_at_all():
+    s = basket(6 * ONE)          # needs $1.50 of Treasuries: less than the smallest step, and that is fine when it fits
+    assert swap(plan(s, ONE, 200, 50, Pool(200_000), cap_bps=2500, bands=WIDE)).amount_in > ONE
+
+
+@pytest.mark.parametrize("depth,edge", [(200_000, 0), (2_000, 60), (200_000, 150)])
+def test_the_price_asked_for_is_close_to_the_quote_and_never_under_the_oracle_minimum(depth, edge):
+    """Offering the full 0.5% every time invites someone to trade just ahead of us and keep the difference."""
+    s, pool = basket(800 * ONE), Pool(depth, edge)
+    op = swap(plan(s, ONE, 200, 50, pool, cap_bps=2500, bands=WIDE))
+    got = pool(USDC, USTRY, op.amount_in)
+    assert op.min_amount_out >= min_out_for(s[1], s[2], op.amount_in, 50)
+    assert got * 9989 // 10_000 <= op.min_amount_out <= got
+
+
+def test_the_plan_says_what_it_costs():
+    s, pool = basket(800 * ONE), Pool(200_000)
+    p = plan(s, ONE, 200, 50, pool, cap_bps=2500, bands=WIDE)
+    op = swap(p)
+    assert p.total == 800 * ONE
+    assert abs(p.cost - (op.amount_in - pool(USDC, USTRY, op.amount_in) * PX // ONE)) <= 2
 
 
 def test_a_sale_too_big_for_the_pool_shrinks_under_the_same_rules():
@@ -126,7 +156,7 @@ def test_a_sale_too_big_for_the_pool_shrinks_under_the_same_rules():
     p = plan(s, ONE, 200, 50, pool, cap_bps=10_000, bands=WIDE)
     op = swap(p)
     assert abs(dict(p.weights_after)["USTRY"] - (4000 - op.amount_in * PX // ONE * 10 // ONE)) <= 2, "stated at the size it trades"
-    assert op.asset_in == USTRY and op.min_amount_out == min_out_for(s[2], s[1], op.amount_in, 50)
+    assert op.asset_in == USTRY and op.min_amount_out >= min_out_for(s[2], s[1], op.amount_in, 50)
     assert 0 < op.amount_in * PX // ONE < 149 * ONE
     with pytest.raises(PlanError, match="signed band"):   # still 36% Treasuries: the chain would refuse it
         plan(s, ONE, 200, 50, pool, cap_bps=10_000, bands=SIGNED)
