@@ -103,4 +103,9 @@ person on sponsored actions, and one key did too many jobs on the public server 
 - **No gap between the borrow limit and the sale line (medium):** the app stops at 70%, but someone calling the market directly can
   borrow right up to the line. List baskets below their recommended limit on mainnet.
 - **One person can use up Stella's daily budget (medium):** `/chat` has a shared daily limit but none per person.
-
+- **Thin Treasury market (high):** our baskets buy USTRY on Soroswap, whose mainnet pool held about 46,500 USDC and 43,000 USTRY
+  on 20 Dec 2026. At our 0.5% limit that allows roughly $90 to $100 per purchase. Seen on testnet: the shared Treasury Reserve got
+  eight $100 deposits, then needed $199 of USTRY at once; the keeper refused (correctly) and the basket stayed 97% cash. Its signed
+  limits also forbid getting there in steps. Don't loosen the 0.5% rule. To solve before mainnet: invest each deposit while the
+  basket is still inside its limits, in small trades; cap deposits by what the market can absorb; buy larger amounts straight from
+  Etherfuse (needs company verification). Branch `fix/keeper-buys-in-pieces` (not merged) has the first part.
