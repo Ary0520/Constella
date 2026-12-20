@@ -3452,8 +3452,7 @@ mod step19 {
     }
 
     fn next_day(r: &R) {
-        r.s.env.ledger().set_timestamp(r.s.env.ledger().timestamp() + 86_400);
-        refresh(r);
+        later(r, 28 * 3600);
     }
 
     /// Found by the attack review: deposits are priced by the oracle, an exit in kind pays the real assets. With a price that lags
@@ -3488,25 +3487,63 @@ mod step19 {
         let _ = a;
     }
 
-    #[test]
-    fn a_stranger_cannot_keep_someone_waiting_by_sending_them_fresh_shares() {
+    fn later(r: &R, seconds: u64) {
+        r.s.env.ledger().set_timestamp(r.s.env.ledger().timestamp() + seconds);
+        refresh(r);
+    }
+
+    fn two_holders() -> (R, Address, Address) {
         let r = tight();
         buy(&r, 5_000).unwrap();
-        let env = &r.s.env;
-        env.mock_all_auths();
-        let (a, bob) = (r.depositor.clone(), Address::generate(env));
+        r.s.env.mock_all_auths();
+        let (a, bob) = (r.depositor.clone(), Address::generate(&r.s.env));
         r.s.usdc_admin.mint(&bob, &(6_000 * ONE));
-        r.s.vault.deposit(&(5_000 * ONE), &bob, &bob, &bob);
-        env.ledger().set_timestamp(env.ledger().timestamp() + 80_000);
+        (r, a, bob)
+    }
+
+    /// Found by the second attack review: waiting times used to be averaged, so a little new money mixed with a lot of nearly
+    /// settled money got out in minutes - and a lending pool mixes everybody's.
+    #[test]
+    fn mixing_new_shares_with_old_ones_never_lets_the_new_ones_out_early() {
+        let (r, a, bob) = two_holders();
+        let pool = Address::generate(&r.s.env); // stands for any contract that holds many people's shares
+        r.s.vault.transfer(&a, &pool, &(9_000 * ONE)); // fresh since the start
+        later(&r, 22 * 3600);
+        let got = r.s.vault.deposit(&(10 * ONE), &bob, &bob, &bob);
+        let until = r.s.vault.fresh_shares(&bob).1;
+        r.s.vault.transfer(&bob, &pool, &got);
+        r.s.vault.transfer(&pool, &bob, &got);
+        assert_eq!(r.s.vault.fresh_shares(&bob), (got, until), "in and out of the pool: the same wait");
+        // Bob collects old shares around his new ones: the old ones settle on time, the new ones do not settle with them.
+        r.s.vault.transfer(&a, &bob, &(1_000 * ONE));
+        later(&r, 6 * 3600);
+        assert_eq!(r.s.vault.fresh_shares(&bob), (got, until));
+        r.s.vault.redeem_in_kind(&(1_000 * ONE), &bob, &bob, &bob);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&got, &bob, &bob, &bob).unwrap_err().unwrap(), contract_error(34));
+        r.s.env.ledger().set_timestamp(until - 1);
         refresh(&r);
-        let before = r.s.vault.fresh_shares(&a);
-        assert_eq!(before.0, 10_000 * ONE, "alice is still in her first day");
-        for _ in 0..20 { r.s.vault.deposit(&ONE, &a, &bob, &bob); }
-        let after = r.s.vault.fresh_shares(&a);
-        assert!(after.1 - before.1 < 300, "{} s later for 20 dollars of other people's money", after.1 - before.1);
-        env.ledger().set_timestamp(after.1);
+        assert!(r.s.vault.try_redeem_in_kind(&got, &bob, &bob, &bob).is_err());
+        r.s.env.ledger().set_timestamp(until);
         refresh(&r);
-        r.s.vault.redeem_in_kind(&(10_000 * ONE), &a, &a, &a);
+        r.s.vault.redeem_in_kind(&got, &bob, &bob, &bob);
+    }
+
+    #[test]
+    fn a_stranger_cannot_keep_someone_waiting_by_sending_them_fresh_shares() {
+        let (r, a, bob) = two_holders();
+        let mine = r.s.vault.fresh_shares(&a);
+        assert_eq!(mine.0, 10_000 * ONE);
+        assert!(mine.1 >= r.now + 86_400 && mine.1 < r.now + 86_400 + 4 * 3600);
+        r.s.vault.deposit(&(100 * ONE), &bob, &bob, &bob);
+        let mut sent = 0;
+        for _ in 0..12 {
+            later(&r, 2 * 3600);
+            sent += r.s.vault.deposit(&ONE, &a, &bob, &bob);
+        }
+        r.s.env.ledger().set_timestamp(mine.1);
+        refresh(&r);
+        assert!(r.s.vault.fresh_shares(&a).0 <= sent, "only the specks wait");
+        r.s.vault.redeem_in_kind(&(10_000 * ONE), &a, &a, &a); // all of hers, on time
     }
 
     #[test]
@@ -3516,9 +3553,23 @@ mod step19 {
         r.s.env.mock_all_auths();
         let (a, friend) = (r.depositor.clone(), Address::generate(&r.s.env));
         assert_eq!(r.s.vault.fresh_shares(&a).0, 10_000 * ONE);
-        r.s.vault.transfer(&a, &friend, &(100 * ONE)); // 1% is somebody else's (or the fee's): still fine
-        r.s.vault.redeem_in_kind(&(9_900 * ONE), &a, &a, &a);
-        assert_eq!(r.s.vault.balance(&a), 0);
+        r.s.vault.transfer(&a, &friend, &ONE); // a speck of somebody else's cannot hold her up
+        r.s.vault.transfer(&a, &r.s.treasury, &(50 * ONE)); // nor can the fee's shares
+        r.s.vault.redeem_in_kind(&(9_000 * ONE), &a, &a, &a);
+        assert_eq!(r.s.vault.fresh_shares(&a).0, 949 * ONE);
+        // A hundred dollars of somebody else's does: that is real money to protect, however small its share.
+        r.s.vault.transfer(&a, &friend, &(100 * ONE));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&(800 * ONE), &a, &a, &a).unwrap_err().unwrap(), contract_error(34));
+    }
+
+    #[test]
+    fn the_vault_itself_cannot_be_the_receiver() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        r.s.env.mock_all_auths();
+        let a = r.depositor.clone();
+        assert_eq!(r.s.vault.try_redeem_in_kind(&ONE, &r.s.vault_id, &a, &a).unwrap_err().unwrap(), contract_error(3));
+        assert_eq!(r.s.vault.balance(&a), 10_000 * ONE);
     }
 
     #[test]

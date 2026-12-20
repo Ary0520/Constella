@@ -296,6 +296,9 @@ const PROGRESS_PER_LOSS: i128 = 50;
 /// the oracle and an exit in kind pays the real assets, so without it anyone could buy at a price that lags the market and walk
 /// out with the difference in one transaction, at the others' cost. Leaving in dollars is never held back.
 pub const FRESH_SECONDS: u64 = 86_400;
+/// Waiting times end on a multiple of this, so a holder has at most 7 batches. They are never averaged: mixing new shares with old
+/// ones must not let the new ones out early (found by the second attack review).
+const FRESH_BATCH_SECONDS: u64 = 4 * 3600;
 const FRESH_TTL_LEDGERS: u32 = 2 * 17_280;
 
 /// What trading cost since `since` (a day at a time, in the vault's currency). Gains are not counted.
@@ -463,7 +466,7 @@ pub enum DataKey {
     /// Step 19: units of an asset kept for a holder who left in kind while it could not be delivered (holder, asset).
     /// Counted in `ClaimTotal` with the claims of `redeem_frozen`, but paid only as the asset itself, never in cash.
     OwedInKind(Address, Address),
-    /// Step 19: shares bought less than FRESH_SECONDS ago (temporary storage): how many, and until when.
+    /// Step 19: shares bought less than a day ago (temporary storage): [(how many, until when), ...], earliest first.
     Fresh(Address),
 }
 
@@ -1314,7 +1317,7 @@ fn shares_for_withdraw(env: &Env, assets: i128, nav: i128) -> i128 {
 /// operator), mints `shares` to `receiver`, books the cash sleeve, emits events.
 fn deposit_shares(env: &Env, receiver: &Address, from: &Address, operator: &Address, assets: i128, shares: i128) {
     OzVault::deposit_internal(env, receiver, assets, shares, from, operator);
-    add_fresh(env, receiver, shares, env.ledger().timestamp() + FRESH_SECONDS);
+    add_fresh(env, receiver, shares, (env.ledger().timestamp() + FRESH_SECONDS).div_ceil(FRESH_BATCH_SECONDS) * FRESH_BATCH_SECONDS);
     update_cash_sleeve_balance(env, assets, true);
     Mint { to: receiver.clone(), amount: shares }.publish(env);
     Deposit { operator: operator.clone(), from: from.clone(), receiver: receiver.clone(), assets, shares }.publish(env);
@@ -1559,41 +1562,74 @@ fn mint_shares_internal(env: &Env, receiver: &Address, shares: i128) {
     Mint { to: receiver.clone(), amount: shares }.publish(env);
 }
 
-/// Step 19: (how many of `who`'s shares are fresh, until when).
-fn fresh_of(env: &Env, who: &Address) -> (i128, u64) {
-    let (n, until): (i128, u64) = env.storage().temporary().get(&DataKey::Fresh(who.clone())).unwrap_or((0, 0));
-    if env.ledger().timestamp() >= until { (0, 0) } else { (n, until) }
+/// Step 19: `who`'s batches of fresh shares, earliest first.
+fn fresh_of(env: &Env, who: &Address) -> Vec<(i128, u64)> {
+    let now = env.ledger().timestamp();
+    let all: Vec<(i128, u64)> = env.storage().temporary().get(&DataKey::Fresh(who.clone())).unwrap_or_else(|| Vec::new(env));
+    let mut out = Vec::new(env);
+    for (n, until) in all.iter() {
+        if until > now {
+            out.push_back((n, until));
+        }
+    }
+    out
 }
 
-fn set_fresh(env: &Env, who: &Address, n: i128, until: u64) {
+fn fresh_total(batches: &Vec<(i128, u64)>) -> i128 {
+    batches.iter().map(|(n, _)| n).sum()
+}
+
+fn set_fresh(env: &Env, who: &Address, batches: &Vec<(i128, u64)>) {
     let key = DataKey::Fresh(who.clone());
-    if n <= 0 {
+    if batches.is_empty() {
         env.storage().temporary().remove(&key);
         return;
     }
-    env.storage().temporary().set(&key, &(n, until));
+    env.storage().temporary().set(&key, batches);
     env.storage().temporary().extend_ttl(&key, FRESH_TTL_LEDGERS, FRESH_TTL_LEDGERS);
 }
 
-/// Adds `n` fresh shares. The waiting time is the average over the fresh shares, so a stranger who sends someone a speck of
-/// fresh shares cannot keep the rest of theirs waiting.
 fn add_fresh(env: &Env, who: &Address, n: i128, until: u64) {
-    let (had, was) = fresh_of(env, who);
-    let sum = had + n;
-    if sum > 0 {
-        let avg = (mul_div(env, had, was as i128, 1, false) + mul_div(env, n, until as i128, 1, false) + sum - 1) / sum;
-        set_fresh(env, who, sum, avg as u64);
+    if n <= 0 {
+        return;
     }
+    let mut batches = fresh_of(env, who);
+    let mut at = batches.len();
+    for i in 0..batches.len() {
+        let (had, then) = batches.get_unchecked(i);
+        if then == until {
+            batches.set(i, (had + n, until));
+            set_fresh(env, who, &batches);
+            return;
+        }
+        if then > until {
+            at = i;
+            break;
+        }
+    }
+    batches.insert(at, (n, until));
+    set_fresh(env, who, &batches);
 }
 
-/// `n` of `who`'s shares go away (sent or paid out in dollars): the fresh ones first, so passing shares on never makes them older.
-fn drop_fresh(env: &Env, who: &Address, n: i128) -> (i128, u64) {
-    let (had, until) = fresh_of(env, who);
-    let gone = had.min(n);
-    if gone > 0 {
-        set_fresh(env, who, had - gone, until);
+/// `n` of `who`'s shares go away (sent or paid out in dollars). The newest fresh ones go first, so passing shares on - also
+/// through a lending pool and back - never makes them older. Returns the fresh batches that left.
+fn drop_fresh(env: &Env, who: &Address, n: i128) -> Vec<(i128, u64)> {
+    let mut batches = fresh_of(env, who);
+    let mut gone = Vec::new(env);
+    let mut left = n;
+    while left > 0 {
+        let Some((had, until)) = batches.pop_back() else { break };
+        let take = had.min(left);
+        left -= take;
+        gone.push_back((take, until));
+        if had > take {
+            batches.push_back((had - take, until));
+        }
     }
-    (gone, until)
+    if !gone.is_empty() {
+        set_fresh(env, who, &batches);
+    }
+    gone
 }
 
 /// Moves `amount` shares from `from` to `to` (SEP-41 transfer semantics).
@@ -1611,9 +1647,8 @@ fn move_shares(env: &Env, from: &Address, to: &Address, amount: i128) {
         return;
     }
     Base::update(env, Some(from), Some(to), amount);
-    let (fresh, until) = drop_fresh(env, from, amount);
-    if fresh > 0 {
-        add_fresh(env, to, fresh, until);
+    for (n, until) in drop_fresh(env, from, amount).iter() {
+        add_fresh(env, to, n, until);
     }
 }
 
@@ -1931,6 +1966,9 @@ impl StrategyVault {
         if shares <= 0 {
             panic_with_error!(&env, VaultError::ZeroAmount);
         }
+        if receiver == env.current_contract_address() {
+            panic_with_error!(&env, VaultError::Unauthorized); // it would burn the shares for nothing
+        }
         if operator != owner && Base::allowance(&env, &owner, &operator) < shares {
             panic_with_error!(&env, VaultError::InsufficientAllowance);
         }
@@ -1940,9 +1978,11 @@ impl StrategyVault {
         let config = get_config(&env);
         accrue_fees_internal(&env, &config);
         let supply = share_supply(&env);
-        // Fresh shares wait, unless (almost) the whole basket is the owner's: then there is nobody to take from.
-        let (held, (fresh, until)) = (Base::balance(&env, &owner), fresh_of(&env, &owner));
-        if shares > held - fresh && (supply - held) * 100 > supply {
+        // Fresh shares wait, unless the rest of the basket is only the fee's shares and at most one share of dust: then there is
+        // nobody to take from.
+        let (held, fresh) = (Base::balance(&env, &owner), fresh_of(&env, &owner));
+        let fees = if owner == config.treasury { 0 } else { Base::balance(&env, &config.treasury) };
+        if shares > held - fresh_total(&fresh) && supply - held - fees > share_scale(&env) {
             panic_with_error!(&env, VaultError::FreshShares);
         }
         let mut sleeves: Vec<SleeveState> = env.storage().instance().get(&DataKey::Sleeves).unwrap_or_else(|| Vec::new(&env));
@@ -1981,7 +2021,9 @@ impl StrategyVault {
             panic_with_error!(&env, VaultError::ZeroAmount);
         }
         withdraw_shares(&env, &receiver, &owner, &operator, cash, shares);
-        set_fresh(&env, &owner, fresh.min(held - shares), until); // it was the settled shares that left
+        // It was the settled shares that left: put the fresh marks back, for at most what is still held.
+        set_fresh(&env, &owner, &fresh);
+        drop_fresh(&env, &owner, fresh_total(&fresh) - (held - shares));
         paid.push_front((config.numeraire, cash + lent));
         RedeemedInKind { owner, receiver, shares, paid: paid.clone(), owed: owed.clone() }.publish(&env);
         InKind { paid, owed }
@@ -1994,6 +2036,9 @@ impl StrategyVault {
         holder.require_auth();
         if is_vault_paused(&env) {
             panic_with_error!(&env, VaultError::VaultPaused);
+        }
+        if to == env.current_contract_address() {
+            panic_with_error!(&env, VaultError::Unauthorized);
         }
         let key = DataKey::OwedInKind(holder.clone(), asset.clone());
         let kept: i128 = env.storage().persistent().get(&key).unwrap_or(0);
@@ -2018,9 +2063,10 @@ impl StrategyVault {
         out
     }
 
-    /// Step 19: (how many of `owner`'s shares cannot leave in kind yet, until when). See FRESH_SECONDS.
+    /// Step 19: (how many of `owner`'s shares cannot leave in kind yet, when the last of them can). See FRESH_SECONDS.
     pub fn fresh_shares(env: Env, owner: Address) -> (i128, u64) {
-        fresh_of(&env, &owner)
+        let batches = fresh_of(&env, &owner);
+        (fresh_total(&batches), batches.last().map(|(_, until)| until).unwrap_or(0))
     }
 
     /// Step 19: units of `asset` kept for `holder` (see `redeem_in_kind`).

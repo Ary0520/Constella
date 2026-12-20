@@ -66,6 +66,10 @@ describe("what happens to a deposit", () => {
   });
 });
 
+it("never promises an instant exit: only part of a basket can leave at once", () => {
+  for (const o of [depositOutlook(basket(60, 25, 15, 30), usd(400)), depositOutlook(basket(60, 25, 15, 0), usd(100))]) expect(outlookText(o)).not.toMatch(/any time|instant/i);
+});
+
 describe("what a basket says afterwards", () => {
   it("shows the dollars that wait, and for what", () => {
     const t = waitingText(basket(97, 2, 1, 5), 200)!;

@@ -39,8 +39,8 @@ export function depositOutlook(hs: Holding[], amount: bigint): Outlook {
 export function outlookText(o: Outlook): string | null {
   if (o.unknown) return "We couldn't check the market just now. Part of your money may wait in dollars before it is invested.";
   if (o.waiting < ONE / 2n) return null;
-  if (o.dead.length) return `${named(o.dead)[0].toUpperCase() + named(o.dead).slice(1)} can't be bought at a fair price right now. About ${usd(o.waiting)} would wait in dollars until that changes. You can withdraw it any time.`;
-  return `The market for ${named(o.blocked)} is small today. About ${usd(o.waiting)} waits in dollars and is invested bit by bit as the market allows. It's still yours, and you can withdraw any time.`;
+  if (o.dead.length) return `${named(o.dead)[0].toUpperCase() + named(o.dead).slice(1)} can't be bought at a fair price right now. About ${usd(o.waiting)} would wait in dollars until that changes. Those dollars stay in your basket and stay yours.`;
+  return `The market for ${named(o.blocked)} is small today. About ${usd(o.waiting)} waits in dollars and is invested bit by bit as the market allows. Those dollars stay in your basket and stay yours.`;
 }
 
 /** What a basket says about money that is still waiting, or null when it is at its mix. */
