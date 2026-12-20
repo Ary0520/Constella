@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { sv } from "../core/chain";
 import { myLoan } from "../core/borrow";
+import { asItIsText, exitText, previewAsItIs, readExit, waitText, type AsItIs } from "../core/exit";
+import { depositOutlook, outlookText, readRooms, waitingText } from "../core/room";
 import { friendlyChainError } from "../core/errors";
 import { assetName } from "../core/labels";
 import { formatUnits, parseUnits, readActivity, readBacking, readPosition, readVault, rebalanceStatus } from "../core/vaults";
@@ -36,6 +38,14 @@ export function Vault({ id }: { id: string }) {
   const act = useAction();
   const activity = useAsync(() => readActivity(chain, id), [id]);
   const backing = useAsync(() => readBacking(chain, id), [id]);
+  // Read after the page is there: what the markets can take, and what can leave (step 19).
+  const extra = useAsync(async () => {
+    if (!q.data) return null;
+    const { vault: b, pos } = q.data;
+    const [rooms, exit] = await Promise.all([readRooms(chain, id, cfg.assets.USDC, b.maxSlippageBps, b.sleeves), readExit(chain, id, me, pos.value - pos.lockedValue, pos.shares, b.sleeves)]);
+    return { rooms, exit };
+  }, [q.data]);
+  const [asItIs, setAsItIs] = useState<AsItIs | null>(null);
   const [frozenPreview, setFrozenPreview] = useState<{ cash: bigint; claims: [string, bigint][] } | null>(null);
   const [dep, setDep] = useState("");
   const [red, setRed] = useState("");
@@ -93,10 +103,9 @@ export function Vault({ id }: { id: string }) {
               const rs = rebalanceStatus(outOfBand, activity.data?.[0]?.at ?? null);
               if (rs === "ok" || !activity.data) return null;
               return rs === "soon"
-                ? <div className="c-note" data-rebalance="soon">Some holdings are outside their allowed range. The keeper checks every 5 minutes and should rebalance shortly.</div>
-                : <div className="c-note" data-rebalance="waiting"><span><b>The keeper is waiting, on purpose.</b> Some holdings are outside their allowed range, but the market
-                    for at least one asset is too thin right now to trade within this basket's rule of at most {v.maxSlippageBps !== null ? (v.maxSlippageBps / 100).toFixed(2) + "%" : "its"} slippage per trade.
-                    Rather than trade at a bad price, it keeps that part in cash and tries again every 5 minutes. On testnet the euro (EURC) market is tiny, so this is expected for euro baskets above about $1.</span></div>;
+                ? <div className="c-note" data-rebalance="soon">Some holdings are outside their allowed range. The keeper checks every few minutes and should rebalance shortly.</div>
+                : <div className="c-note" data-rebalance="waiting"><span><b>{(extra.data && waitingText(extra.data.rooms, 200)) ?? "This basket is moving back to its mix."}</b> It trades bit by bit, as much as
+                    the market takes at a fair price (at most {v.maxSlippageBps !== null ? (v.maxSlippageBps / 100).toFixed(2) + "%" : "its limit"} away from it), and tries again every few minutes.</span></div>;
             })()}
 
             <div className="c-pills" role="tablist" aria-label="Basket details">
@@ -202,7 +211,13 @@ export function Vault({ id }: { id: string }) {
                   <em>USDC</em></label>
                 <div className="c-amount-meta"><span data-usdc>You have {usd(d.usdc)}</span>
                   <button onClick={() => setDep(formatUnits(d.usdc, 7).replace(/,/g, ""))} disabled={d.usdc === 0n}>Max</button></div>
-                <p className="c-reassure">Your deposit buys shares at the conservative price. You can withdraw any time; the instant part pays out straight away.</p>
+                {(() => {
+                  let n = 0n; try { n = dep ? parseUnits(dep) : 0n; } catch { /* still typing */ }
+                  const o = extra.data && n > 0n ? depositOutlook(extra.data.rooms, n) : null, t = o && outlookText(o), most = (o?.most ?? 0n) / 100_000n * 100_000n; // whole cents
+                  return t ? <div className="c-note" data-outlook style={{ flexDirection: "column" }}><span>{t}</span>
+                    {most >= 50_000_000n && most < n && <button className="c-btn c-btn-line c-btn-sm" data-act="dep-most" onClick={() => setDep(formatUnits(most).replace(/,/g, ""))}>Deposit {usd(most)} instead</button>}</div>
+                    : <p className="c-reassure">You get shares of everything the basket holds. Part of it can always leave in dollars straight away; see Withdraw for how much.</p>;
+                })()}
                 <button className="c-btn c-btn-iris c-move-go" disabled={!!act.busy || v.paused} data-act="deposit"
                   onClick={() => run("deposit", async () => {
                     const n = parseUnits(dep);
@@ -218,13 +233,28 @@ export function Vault({ id }: { id: string }) {
                   <input id="red" className="num" inputMode="decimal" placeholder="0" value={red} onChange={(e) => setRed(e.target.value)} />
                   <em>shares</em></label>
                 <div className="c-amount-meta"><span>{d.pos.locked > 0n ? `${formatUnits(d.pos.shares, 4)} free, the rest is locked` : `You hold ${formatUnits(d.pos.shares, 4)}`}</span>
-                  <button data-act="redeem-all" disabled={d.pos.shares === 0n} onClick={() => setRed(formatUnits(d.pos.shares, 7).replace(/,/g, ""))}>All</button></div>
+                  <button data-act="redeem-all" disabled={d.pos.shares === 0n} onClick={() => setRed(formatUnits(extra.data ? extra.data.exit.freeShares : d.pos.shares, 7).replace(/,/g, ""))}>{extra.data && extra.data.exit.freeShares < d.pos.shares ? "Most" : "All"}</button></div>
+                {extra.data && <p className="c-reassure" data-exit>{exitText(d.pos.value - d.pos.lockedValue, extra.data.exit)}</p>}
                 <button className="c-btn c-btn-dark c-move-go" disabled={!!act.busy} data-act="redeem"
                   onClick={() => run("redeem", async () => {
                     const n = parseUnits(red);
                     if (n > d.pos.shares) throw new Error(`You hold ${formatUnits(d.pos.shares, 4)} shares.`);
                     await actor().call(id, "redeem", user(n)); setRed(""); return "Withdrawn. USDC is back in your account.";
                   })}>{act.busy === "redeem" ? "Confirm…" : "Withdraw"}</button>
+                {extra.data?.exit.ready && d.pos.shares > extra.data.exit.freeShares && (() => {
+                  const e = extra.data.exit, wait = waitText(e, d.pos.shares), n = wait ? d.pos.shares - e.waits : d.pos.shares;
+                  return <div className="c-note" style={{ flexDirection: "column" }} data-as-it-is>
+                    <span><b>Take everything as it is.</b> You get your dollars and the other holdings themselves, without waiting for a sale. You can keep them or sell them yourself.</span>
+                    {wait && <span className="small">{wait}</span>}
+                    {asItIs && <span data-as-it-is-preview>{asItIsText(asItIs)}</span>}
+                    {n > 0n && <div className="c-row">
+                      <button className="c-btn c-btn-line c-btn-sm" disabled={!!act.busy} data-act="as-it-is-preview" onClick={() => act.run("preview", async () => { setAsItIs(await previewAsItIs(chain, id, me, n, v.cash, v.sleeves)); })}>See what you'd get</button>
+                      <button className="c-btn c-btn-dark c-btn-sm" disabled={!!act.busy || !asItIs} data-act="as-it-is" onClick={() => run("as-it-is", async () => {
+                        await actor().call(id, "redeem_in_kind", user(n)); const t = asItIs!; setAsItIs(null); setRed("");
+                        return "Done. " + asItIsText(t).replace(/^You get/, "You got");
+                      })}>{act.busy === "as-it-is" ? "Confirm…" : "Take it"}</button></div>}
+                  </div>;
+                })()}
                 {v.sleeves.some((s) => !s.priced) && d.pos.shares > 0n && (
                   <div className="c-note" style={{ flexDirection: "column" }} data-frozen>
                     <span>A holding has no valid price right now. You can still withdraw: you get its cash part now and a claim for the rest, which the keeper pays in USDC once the price is back.</span>
@@ -252,6 +282,11 @@ export function Vault({ id }: { id: string }) {
               <div className="c-note">You have an open EURC claim of {formatUnits(d.claim)} units. It was set aside
                 while the euro price was unavailable; the keeper pays it in USDC once EURC is priced again.</div>
             )}
+            {extra.data?.exit.kept.map((k) => (
+              <div className="c-note" key={k.asset} data-kept>This basket keeps {formatUnits(k.units, 4)} of {assetName(k.id)} for you. It couldn't be sent when you left.
+                <button className="c-btn c-btn-dark c-btn-sm" disabled={!!act.busy} data-act="collect" onClick={() => run("collect", async () => {
+                  await actor().call(id, "collect_in_kind", [sv.addr(me), sv.addr(k.asset), sv.i128(k.units), sv.addr(me)]); return "Collected. It is in your account.";
+                })}>Collect</button></div>))}
             {d.unread && <div className="c-note">We couldn't check your loan just now. Part of this basket may be locked for it.</div>}
             <div className="c-move-more">
               {d.canBorrow && (d.pos.shares > 0n || d.pos.locked > 0n) && (
