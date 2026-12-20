@@ -19,6 +19,7 @@
     "dev:local": "cp config.local.json public/config.json && vite",
     "test:stack": "STACK_E2E=1 vitest run --no-file-parallelism test/stack.stack.test.ts test/wallet.stack.test.ts test/devices.stack.test.ts",
     "e2e:bridge": "node e2e/bridge.cjs",
+    "e2e:money": "node e2e/money-out.cjs",
     "e2e:borrow": "node e2e/borrow.cjs",
     "e2e:facts": "node e2e/facts.cjs"
   },

@@ -78,6 +78,12 @@ def check_balance(r: Reader, label: str, account: str, min_xlm: float) -> Findin
                    f"account {account}; below the minimum, sponsored / keeper transactions will stop.")
 
 
+def check_token(r: Reader, label: str, account: str, asset: str, minimum: float) -> Finding:
+    """Test money our services hand out or trade with: too little and new people are stuck at the first step."""
+    held = int(r.read(asset, "balance", scval.to_address(account))) / 10 ** 7
+    return Finding(f"token:{label}", held >= minimum, f"{label} holds {held:,.0f} (minimum {minimum:g})", f"Top up {account}.")
+
+
 KEEPER_SMALLEST_TRADE = 2 * 10 ** 7
 
 

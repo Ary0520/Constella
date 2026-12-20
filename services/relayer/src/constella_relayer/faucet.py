@@ -33,6 +33,15 @@ class Faucet:
         self.asset, self.amount = asset, amount
         self.per_address, self.per_client = per_address, per_client
 
+    def _left(self, acct) -> int:
+        """What the faucet still holds; a failed read counts as plenty (then the other explanation is given)."""
+        try:
+            tx = (TransactionBuilder(acct, self.passphrase, base_fee=100)
+                  .append_invoke_contract_function_op(self.asset, "balance", [scval.to_address(self.kp.public_key)]).set_timeout(60).build())
+            return int(scval.to_native(self.server.simulate_transaction(tx).results[0].xdr))
+        except Exception:
+            return 1 << 62
+
     def send(self, address: str, client: str) -> dict:
         self.per_address.check(address)
         self.per_client.check(client)
@@ -44,6 +53,8 @@ class Faucet:
         try:
             tx = self.server.prepare_transaction(tx)
         except Exception as e:
+            if self._left(acct) < self.amount:  # live 20 Dec 2026: it ran dry and blamed the person's account
+                raise Rejected("FAUCET_EMPTY", "the test-money faucet is empty; it has to be refilled") from None
             # e.g. a classic G account without a USDC trustline
             raise Rejected("FAUCET_REFUSED", f"cannot send to this address (a G... account needs a USDC trustline first): {type(e).__name__}") from None
         tx.sign(self.kp)

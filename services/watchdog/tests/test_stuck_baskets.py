@@ -86,3 +86,17 @@ def test_a_pool_far_from_fair_value_is_an_alarm(usdc, other, ok):
 
 def test_a_drained_pool_does_not_crash_the_check():
     assert not check_pool(Chain([0, 0, 0]), "EURC", "CPAIR", TOKEN, "CUSDC", "CORACLE", 200).ok
+
+
+def test_an_almost_empty_faucet_is_an_alarm():
+    from constella_watchdog.checks import check_token
+
+    class R:
+        def __init__(self, n): self.n = n
+        def read(self, *a): return self.n * ONE
+    from stellar_sdk import Keypair
+    who = Keypair.random().public_key
+    assert check_token(R(2080), "faucet", who, TOKEN, 500).ok
+    f = check_token(R(80), "faucet", who, TOKEN, 500)
+    assert not f.ok and "80" in f.summary
+

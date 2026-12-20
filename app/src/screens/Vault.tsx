@@ -39,12 +39,14 @@ export function Vault({ id }: { id: string }) {
   const activity = useAsync(() => readActivity(chain, id), [id]);
   const backing = useAsync(() => readBacking(chain, id), [id]);
   // Read after the page is there: what the markets can take, and what can leave (step 19).
-  const extra = useAsync(async () => {
+  const later = useAsync(async () => {
     if (!q.data) return null;
     const { vault: b, pos } = q.data;
     const [rooms, exit] = await Promise.all([readRooms(chain, id, cfg.assets.USDC, b.maxSlippageBps, b.sleeves), readExit(chain, id, me, pos.value - pos.lockedValue, pos.shares, b.sleeves)]);
     return { rooms, exit };
   }, [q.data]);
+  // While the page reads itself again, the old answers are wrong ("You have nothing" right after a deposit): show none.
+  const extra = { data: later.loading || q.loading ? null : later.data };
   const [asItIs, setAsItIs] = useState<AsItIs | null>(null);
   const [frozenPreview, setFrozenPreview] = useState<{ cash: bigint; claims: [string, bigint][] } | null>(null);
   const [dep, setDep] = useState("");
