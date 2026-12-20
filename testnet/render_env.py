@@ -65,6 +65,9 @@ env = {
     **({"USTRY_FEEDER_SECRET": k["feeder_ustry_ef"], "USTRY_SOURCE_ID": "ETHERFUSE_USTRY",
         "USTRY_RS_FEEDER_SECRET": k["feeder_ustry_rs"], "USTRY_RS_SOURCE_ID": "REDSTONE_USTRY",
         "USTRY_FEEDER_INTERVAL": "1800"} if "feeder_ustry_ef" in k else {}),
+    # Step 19: stands in for other traders on our own test market; its own key, only a little test money. Testnet only.
+    "TEST_MARKET_SECRET": k["test_market"], "TEST_MARKET_PAIR": c["ustry"]["soroswap_pair"], "TEST_MARKET_ASSET": USTRY_SAC,
+    "TEST_MARKET_ORACLE": ct["oracle"], "TEST_MARKET_ROUTER": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
     "KEEPER_ACCOUNT_FACTORY": ct["account_factory"], "KEEPER_USDC": c["assets"]["USDC"],  # renew every passkey account
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),

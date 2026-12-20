@@ -7,14 +7,13 @@ it, this one wins. Update the "Status" column and the log at the bottom in the s
 By **25 December**: a person can borrow USDC against a basket on Stellar testnet, inside the app, and pay it back.
 By **30 December**: five people outside the project have tested the app, and the grant form is ready for review.
 
-## Next session: 20 December
-Borrowing is built and live, so what is left of deliverable 1 is the proof and the form.
-1. **Proof (3.6):** record one real loan on the live app, collect the transaction links, write one page in plain words.
-2. **Grant form (Step 5):** draft the blank Statement of Work. Settle first: does deliverable 1 go in the form, or only 2 and 3?
-   The mentor said he forwards the proposal once deliverable 1 is done. Don't write that we earn 10% of borrowers' interest:
-   on Blend it goes to the backstop, not to us.
-3. **Owner reads everything** before anything is sent or submitted.
-4. If time is left: the freelancer call (P2), which the mentor counts as customer evidence.
+## Next
+1. **22 December, after 12:50 IST:** switch on the new basket code ([STEP-19](STEP-19-EVERY-DEPOSIT-INVESTED.md), last section). Until then don't
+   promise "withdraw any time" for baskets with Treasuries.
+2. **By 25 December:** the proof for deliverable 1 (3.6: one real loan on video, the links, one page in plain words) and the draft of the
+   grant form (Step 5). Settle first: does deliverable 1 go in the form, or only 2 and 3? Don't write that we earn 10% of
+   borrowers' interest: on Blend it goes to the backstop, not to us.
+3. **The owner reads everything** before anything is sent. The recorded freelancer call (P2) is the owner's.
 
 ## Hard dates
 | Date | What |
@@ -136,3 +135,5 @@ Nobody outside the project should test the app before this is done.
   (`0ed0d214…` borrow, `c367d2c9…` close). One fault found: for about 4.5 seconds after closing, the old loan stayed on screen under
   "Paid in full". Display only. Fixed and live the same night (PR #12, bundle `index-D56zW_4w.js`); the whole loan passes on the
   live site, and the test now fails if it comes back (`b06e509c…` borrow, `c74563bc…` close).
+- **20 Dec:** found that baskets jam on a thin market, both going in and coming out. Cause proven, basket filled, contract, bot, alarm
+  and app changed, attacked twice, proven live on fresh baskets. The 48-hour notice ends 22 Dec, 12:50 IST. Details in STEP-19.

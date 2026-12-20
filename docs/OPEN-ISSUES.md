@@ -111,6 +111,11 @@ person on sponsored actions, and one key did too many jobs on the public server 
   Etherfuse (needs company verification). Branch `fix/keeper-buys-in-pieces` (not merged) has the first part.
 - **People can't always take everything out (blocker, testnet too), found 20 Dec 2026:** a basket with Treasuries pays out about 47% at
   once. The rest waits until the keeper can sell, and the signed limits refuse small sales, so it can stay stuck. Money is not
-  lost. Don't say "withdraw any time" for these baskets until `docs/plans/STEP-19-EVERY-DEPOSIT-INVESTED.md` rows 1 and 2 are live.
+  lost. Don't say "withdraw any time" for these baskets until `docs/plans/STEP-19-EVERY-DEPOSIT-INVESTED.md` rows 1 and 2 are live
+  (contract notice ends 22 Dec 2026, 12:50 IST).
 - **Correction to the thin-market note above:** Aquarius holds a Treasury market of about $1.1 million a side (read on chain 20 Dec). Buying
   $199 there costs 0.10%. Selling costs 0.53% to 0.61%. We can't trade there yet.
+- **Alarms reach nobody (medium):** the watchdog has no mail settings, so it only writes to its log.
+- **People's own older baskets keep the old code (medium):** only their owner can upgrade, and the app has no button for it yet.
+- **Leaving "as it is" when all price feeds lag (low):** new shares wait a day, so it can't be done in one go, but a patient person could
+  still gain a little. Before mainnet, price deposits at the higher of the two feeds.

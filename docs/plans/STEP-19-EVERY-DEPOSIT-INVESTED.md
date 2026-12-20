@@ -1,6 +1,7 @@
 # Step 19: every deposit gets invested (20 December 2026)
 
-**Status: version 2, after two separate agents attacked version 1. Rows say what is built. Nothing is live.**
+**Status: built, tested and attacked. The 48-hour notice for the contract runs until 22 December, 12:50 IST.
+The services and the app wait for the owner's yes to release.**
 
 ## The promise
 Money put into a basket is invested in the mix the person was promised, at a fair price. If part of it has to wait, the
@@ -47,14 +48,14 @@ leaves exits stuck, makes the signed document say something different from the c
 ## Part 1: now, on testnet (the same code mainnet will use)
 | # | What | How we know it works | Status |
 |---|---|---|---|
-| 1 | **Vault rule: "inside the limits, or closer to them".** A rebalance may end outside a limit only if no holding ends further out than it started, none that was inside leaves, and at least one gets closer by a real amount. Price rule, caps and floor still apply to everything that was inside them | Contract tests both ways (fill and empty), attack tests, mutation checks | To build |
-| 2 | **Take your share as it is.** A holder can always take their part of the dollars, the Treasuries and the lending directly, with no market and no price needed. This is what makes "withdraw any time" true | Contract tests, then a live full exit by a new user | To build |
-| 3 | **A daily limit on value lost to trading,** in the vault. Closes `known_gap_…` (a stolen keeper key) | That test turns into a refusal | To build |
-| 4 | The keeper fills and empties in steps, each holding on its own, at a price close to the quote, with its own hourly and daily limits | 92 tests, 9 mutation checks | **Built, not live.** Needs row 1 |
-| 5 | An alarm when a basket gets nowhere for an hour, or a market is far from fair value | 25 tests; on testnet it finds the stuck euro basket and the drained euro market | **Built, not live.** Emails are off: no mail settings. Also add: can a normal sale still pass? |
-| 6 | The app says before a deposit what will wait, shows what is waiting, and never promises more than the basket can pay out | Unit and browser tests | Started (`core/room.ts`) |
-| 7 | Our small test pools are set for buying or selling as needed, with a separate key that holds little test money. Never on mainnet | Runs for a day without a person | To build |
-| 8 | Euros switched off on testnet in Stella (not in the registry: that would block baskets that hold them) | Real-model test | To build |
+| 1 | **Vault rule: "inside the limits, or closer to them".** A rebalance may end outside a limit only if no holding ends further out than it started, none that was inside leaves, and at least one gets closer by a real amount. Price rule, caps and floor still apply to everything that was inside them | Contract tests both ways, live proof | **Notice running.** A step must also move at least 50 times what it costs, or losing money would count as progress (found by a test) |
+| 2 | **Take your share as it is.** A holder can always take their part of the dollars, the Treasuries and the lending directly, with no market and no price needed. This is what makes "withdraw any time" true | Contract tests, live proof | **Notice running.** What can't be sent (empty lending pool, account that can't hold the token) is kept for the person to collect. New money in a basket shared with others waits 24 to 28 hours before it can leave this way; dollars never wait |
+| 3 | **A daily limit on value lost to trading,** in the vault. Closes `known_gap_…` (a stolen keeper key) | A stolen key is stopped after 0.5% of the basket in a day | **Notice running** |
+| 4 | The keeper fills and empties in steps, each holding on its own, at a price close to the quote, with its own hourly and daily limits | 118 tests, mutation checks, live proof | **Built.** Works with old and new baskets |
+| 5 | An alarm when a basket gets nowhere for an hour, or a market is far from fair value | 25 tests; on testnet it finds the stuck euro basket and the drained euro market | **Built.** Emails are off: no mail settings |
+| 6 | The app says before a deposit what will wait, shows what is waiting, and never promises more than the basket can pay out | Unit and browser tests | **Built** (`core/room.ts`, `core/exit.ts`) |
+| 7 | Our small test pools are set for buying or selling as needed, with a separate key that holds little test money. Never on mainnet | Tried live, both directions | **Built** into the keeper (`test_market.py`): at most 30 a step, 150 a day |
+| 8 | Euros switched off on testnet in Stella (not in the registry: that would block baskets that hold them) | Tests; check with the real model after release | **Built** (`ASSETS_OFF=EURC`) |
 
 **How new code reaches baskets:** an upgrade waits 48 hours. We sign for the shared baskets. People's own baskets are upgraded by their
 owner with one confirmation. New baskets get it from the factory after its own 48 hours.
@@ -75,3 +76,24 @@ The 0.5% price rule, the caps, the maximums, the cash floor, withdrawals, and lo
 - **20 Dec:** cause proven from the keeper's log; basket filled; two research agents; Aquarius pool checked on chain.
 - **20 Dec, reviews:** the security review passed the first design with keeper limits (added). The second review found that exits jam (checked
   live, true) and that removing minimums would not fix them. Plan rewritten around a contract rule and taking your share as it is.
+- **20 Dec, midday:** contract built. 156 vault tests pass; every rule was broken on purpose and a test noticed. Two attack reviews found
+  four real problems, all fixed: one undeliverable piece blocked the whole exit; new money could leave at a lagging price; averaging
+  let new shares out early; "1% or less" counted as nobody.
+- **Proof on the real network** (fresh baskets with the new code, `testnet/e2e_step19.py`): put in $160, filled in 2 steps, took out $74.82,
+  sold in 2 steps, left with everything. $159.81 in hand, nothing left behind. Final code: basket `CCQL2BRX…`, steps `110f9ab8…`, `8ed48cc0…`,
+  `6a319d1b…`, `d9135e95…`.
+- **Upgrade tested in place** from the exact code live today: the old code gets stuck, then after the upgrade every balance, claim and
+  allowance is unchanged and the basket moves.
+- **Notice started 20 Dec, 12:49 IST,** for the factory, the Cash Reserve and the Treasury Reserve. New code `26fbd1e4…`.
+
+## On 22 December, after 12:50 IST
+1. `python testnet/vault_wasm.py activate`, then `status`.
+2. Check both shared baskets: same balances, `trade_loss` answers, the keeper trades.
+3. As a new user on the live app: deposit, full exit "as it is", and the borrowing test again.
+4. People's own baskets: their owner upgrades (the app needs a button for this; until then they keep the old code).
+
+## Limits worth knowing
+- Only about 15 test Treasuries are left on sale. With the 167 we hold, that is about seven more $100 deposits into Treasury baskets.
+- Two old euro baskets stay in cash until the test euro market works.
+- For mainnet: selling on Aquarius costs a little more than our limit, so "as it is" matters there; see Part 2.
+
