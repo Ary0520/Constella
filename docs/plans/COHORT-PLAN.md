@@ -15,6 +15,20 @@ By **30 December**: five people outside the project have tested the app, and the
    borrowers' interest: on Blend it goes to the backstop, not to us.
 3. **The owner reads everything** before anything is sent. The recorded freelancer call (P2) is the owner's.
 
+## The open question: who is this for? (raised by the owner, 20 December)
+The owner is right that as a yield app it doesn't hold up. Checked the same day:
+| On $1,000 for a year | Earns |
+|---|---|
+| Our usual basket (60% cash, 15% lending at about 0%, 25% Treasuries), after our fee | about $8 |
+| The Treasury token alone (grew at 3.6% a year, 3 to 20 Dec) | about $36 |
+| A basket with 80% Treasuries, after our fee | about $26 |
+
+- The low number is our own default: one cap of 25% per asset treats US Treasuries like any risky token. Changing it is a safety
+  decision for the owner, needs a second issuer, and can't be shown at size on testnet (test Treasuries are nearly sold out).
+- A loan costs about 4.1% a year. It suits short gaps ($1,000 for two weeks is about $1.57), and is not a reason to join.
+- What others don't offer is rules that nobody can break. Whether anyone wants that is **not known**: no user has been asked.
+- **Next:** five conversations before building more features. Don't pitch "invest in US bonds" or yield.
+
 ## Hard dates
 | Date | What |
 |---|---|
@@ -137,3 +151,6 @@ Nobody outside the project should test the app before this is done.
   live site, and the test now fails if it comes back (`b06e509c…` borrow, `c74563bc…` close).
 - **20 Dec:** found that baskets jam on a thin market, both going in and coming out. Cause proven, basket filled, contract, bot, alarm
   and app changed, attacked twice, proven live on fresh baskets. The 48-hour notice ends 22 Dec, 12:50 IST. Details in STEP-19.
+- **20 Dec, afternoon:** released (PR #13). Checked live as a new user: money in and out, and the whole loan. The faucet had run dry because
+  of our own tests; refilled, and it is now an alarm.
+

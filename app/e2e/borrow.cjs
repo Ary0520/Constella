@@ -37,5 +37,9 @@ const shots = process.env.SHOTS;
   await page.setViewportSize({ width: 390, height: 844 }); await go("/borrow"); await page.waitForSelector("#borrow-amount", { timeout: 60000 }); await page.waitForTimeout(800);
   if (await page.evaluate(() => document.documentElement.scrollWidth > 391)) throw new Error("overflows on a phone"); await shot("phone");
   if (errs.length) throw new Error("page errors: " + errs.join(" | "));
+  // Take the money back out: test Treasuries are scarce, and money left behind is what jammed this basket on 19 Dec 2026.
+  await page.setViewportSize({ width: 1280, height: 900 }); await go("/vault/" + cfg.contracts.vault_treasury); await page.waitForSelector('[data-tab="withdraw"]', { timeout: 60000 }); await page.click('[data-tab="withdraw"]');
+  await page.waitForSelector("[data-exit]", { timeout: 60000 }); log("can leave:", await text(page, "[data-exit]")); await page.click('[data-act="redeem-all"]'); await page.click('[data-act="redeem"]');
+  await page.waitForFunction(() => /Withdrawn/.test(document.querySelector(".c-note-ok")?.textContent || ""), null, { timeout: 120000 }); log("took the money back out");
   console.log("BORROW PASS"); await b.close();
 })().catch((e) => { console.error("FAIL:", e.message); process.exit(1); });
