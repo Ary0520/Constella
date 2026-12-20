@@ -90,7 +90,7 @@ def rebalance_vault(chain: Chain, vault: str, dry_run: bool, deadline_s: int, st
 
     try:
         p = plan(st["sleeves"], st["scale"], st["band_bps"], st["max_slippage_bps"], quote, cap_bps=st["cap_bps"],
-                 bands=st["bands"])
+                 bands=st["bands"], steps=st["steps"])
     except PlanError as e:
         return {"action": "refused", "reason": str(e)}
     if p is None:

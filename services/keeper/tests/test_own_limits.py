@@ -40,7 +40,7 @@ class Net:
     keeper = "GKEEPER"
     def __init__(self, fail=False): self.sent, self.fail = 0, fail
     def vault_state(self, v): return {"keeper": self.keeper, "paused": False, "policy_hash": b"h", "router": "R", "sleeves": [], "scale": ONE,
-                                      "band_bps": 200, "max_slippage_bps": 50, "cap_bps": 2500, "bands": {}, "policy": "P"}
+                                      "band_bps": 200, "max_slippage_bps": 50, "cap_bps": 2500, "bands": {}, "steps": True, "policy": "P"}
     def ledger_time(self): return 0
     def validate(self, *a): return {"is_valid": True}
     def submit(self, *a):

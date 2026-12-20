@@ -111,6 +111,8 @@ class Chain:
                  for t in self.read(policy, "get_sleeve_targets", scalar_addr(vault))}
         h = self.read(vault, "get_policy_hash")
         return {
+            # Step 19: only the new vault code has `trade_loss`, and only it accepts a trade that ends closer to its limits.
+            "steps": self.try_read(vault, "trade_loss") is not None,
             "bands": bands, "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
             "band_bps": int(pcfg["rebalance_band_bps"]), "max_slippage_bps": int(pcfg["max_slippage_bps"]),
             # The tighter of the two signed limits on one holding (one asset, one issuer).

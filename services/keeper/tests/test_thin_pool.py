@@ -182,4 +182,4 @@ def test_the_keeper_reads_the_signed_bands_and_passes_them():
     from constella_keeper import chain, main
     src = inspect.getsource(chain.Chain.vault_state)
     assert "get_sleeve_targets" in src and "min_band_bps" in src and "max_band_bps" in src
-    assert 'bands=st["bands"]' in inspect.getsource(main.rebalance_vault)
+    assert 'bands=st["bands"], steps=st["steps"]' in inspect.getsource(main.rebalance_vault)

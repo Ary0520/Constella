@@ -147,16 +147,36 @@ def outside_signed_limits(values: Dict[str, int], sleeves: List[Sleeve], cap_bps
     return out
 
 
+def closer(before: Dict[str, int], after: Dict[str, int], sleeves: List[Sleeve], cap_bps: Optional[int], bands: Optional[Bands]) -> bool:
+    """The vault's own test for a step (constella-vault-strategy `check_actual_allocation`): measured against the same total, no
+    limit broken by more than before, and at least one by less, by over 50 times what the trades cost."""
+    total = sum(before.values())
+
+    def broken(v: Dict[str, int]) -> List[int]:
+        out = []
+        for s in sleeves:
+            lo, hi = (bands or {}).get(s.asset_id, (0, 10000))
+            out += [max(total * lo - v[s.asset_id] * 10000, 0), max(v[s.asset_id] * 10000 - total * hi, 0)]
+            if not s.is_cash and cap_bps is not None:
+                out.append(max(v[s.asset_id] * 10000 - total * cap_bps, 0))
+        return out
+    was, now = broken(before), broken(after)
+    cost = max(total - sum(after.values()), 0) * 50 * 10000
+    return all(b <= a for a, b in zip(was, now)) and any(a - b > cost for a, b in zip(was, now))
+
+
 def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_bps: int,
          quote: Quote, min_trade_value: int = 1, cap_bps: Optional[int] = None,
-         bands: Optional[Bands] = None) -> Optional[Plan]:
+         bands: Optional[Bands] = None, steps: bool = False) -> Optional[Plan]:
     """A proposal that brings every sleeve to its target, or None when all
     sleeves are within their bands. `quote(asset_in, asset_out, amount_in)`
     returns the AMM's expected output (Soroswap legs only). `cap_bps` is the
     signed limit on any one non-cash holding: the plan never aims above it, and
     buys less when the pool pays more than the oracle value. `bands` are the
     signed limits per holding: a plan made smaller by a thin pool is returned
-    only if it still ends inside them (the policy rejects it otherwise)."""
+    only if it still ends inside them (the policy rejects it otherwise).
+    `steps`: the vault has the step-19 code, which also accepts a trade that ends
+    closer to its limits; the proposal then states the signed targets."""
     drift = needs_rebalance(sleeves, scale, default_band_bps)
     if not drift:
         return None
@@ -292,6 +312,11 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
         ops.append(t)
         after[s.asset_id] += t.amount_in
         after[hub.asset_id] -= t.amount_in
+    ids = [s.asset_id for s in sleeves]
+    if steps and ops and outside_signed_limits(real, sleeves, cap_bps, bands):
+        if not closer({s.asset_id: value(s, scale) for s in sleeves}, real, sleeves, cap_bps, bands):
+            raise PlanError("; ".join(trimmed + ["what can be traded now would not bring the basket closer to its limits"]))
+        return Plan(ops, [(s.asset_id, s.target_bps) for s in sleeves], drift, trimmed, total, total - sum(real.values()))
     if trimmed:
         # A part-way trade: send it only if the vault would accept where it ends.
         broken = outside_signed_limits(real, sleeves, cap_bps, bands) if ops else []
@@ -299,7 +324,6 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
             raise PlanError("; ".join(trimmed + [f"trading only that much would leave {b}" for b in broken]))
     if not ops:
         return None
-    ids = [s.asset_id for s in sleeves]
     return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed, total, total - sum(real.values()))
 
 
