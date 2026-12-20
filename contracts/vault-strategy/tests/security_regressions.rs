@@ -1646,83 +1646,6 @@ mod w1b {
         assert_eq!(holdings(&r).0, 7_000 * ONE);
     }
 
-    /// 20 Dec 2026: the shared Treasury Reserve sat 97 % in cash because the market could not fill it in one trade and the
-    /// signed minimums refuse every smaller one. An owner can sign "hold less of it, down to none, and up to all in cash":
-    /// less risk, so it applies at once. Then the basket fills in steps, and every UPPER limit still holds.
-    #[test]
-    fn without_minimums_a_basket_fills_in_steps_and_the_upper_limits_still_hold() {
-        let r = setup_with(|s| usdc_eurc_policy_cfg(s, (8500, 9500), (500, 1500), "numeraire", "eur_sovereign", 1000, 10_000, 10_000));
-        let env = &r.s.env;
-        let step = |usdc: u32, eurc: u32, amount: i128| {
-            let p = claim(&r, usdc, eurc, amount);
-            as_keeper(&r, &p);
-            env.cost_estimate().budget().reset_unlimited();
-            r.s.vault.try_rebalance(&p)
-        };
-        // As signed today: a first small step is refused, whatever the keeper claims.
-        assert!(step(9900, 100, 100 * ONE).is_err(), "honest claim: below the signed minimum");
-        assert!(step(9000, 1000, 100 * ONE).is_err(), "false claim: the actual holdings are checked");
-        assert_eq!(holdings(&r), (10_000 * ONE, 0));
-
-        // The owner signs it: same targets, same maximums, same floor, same slippage.
-        let cfg = r.s.policy.get_policy_config(&r.s.vault_id).unwrap();
-        let mut sleeves = Vec::new(env);
-        for mut t in r.s.policy.get_sleeve_targets(&r.s.vault_id).iter() {
-            if t.asset_id == Symbol::new(env, "USDC") { t.max_band_bps = 10_000 } else { t.min_band_bps = 0 }
-            sleeves.push_back(t);
-        }
-        env.mock_all_auths();
-        let hash = soroban_sdk::BytesN::from_array(env, &[0x79; 32]);
-        r.s.policy.update_policy(&r.s.vault_id, &hash, &cfg.min_liquidity_sleeve_bps, &cfg.max_single_asset_bps, &cfg.max_issuer_bps,
-                                 &cfg.max_slippage_bps, &cfg.rebalance_band_bps, &sleeves);
-        assert!(r.s.policy.get_pending_policy_update(&r.s.vault_id).is_none(), "less risk: no 48 h wait");
-        assert_eq!(r.s.policy.get_policy_hash(&r.s.vault_id), hash);
-
-        // Ten small steps reach the target.
-        for i in 1..=10u32 {
-            step(10_000 - i * 100, i * 100, 100 * ONE).unwrap().unwrap();
-            assert_eq!(holdings(&r).0, (10_000 - 100 * i as i128) * ONE);
-        }
-        // Still refused: more than the signed maximum (15 %), even when claimed otherwise.
-        let before = holdings(&r);
-        assert_eq!(step(9000, 1000, 800 * ONE).unwrap_err().unwrap(), contract_error(ALLOCATION_OUT_OF_POLICY));
-        assert_eq!(holdings(&r), before);
-        // Putting the minimums back is more risk: the 48 h notice applies.
-        let old = soroban_sdk::BytesN::from_array(env, &[0x78; 32]);
-        let mut tight = Vec::new(env);
-        for mut t in sleeves.iter() {
-            if t.asset_id != Symbol::new(env, "USDC") { t.min_band_bps = 500 }
-            tight.push_back(t);
-        }
-        env.mock_all_auths();
-        r.s.policy.update_policy(&r.s.vault_id, &old, &cfg.min_liquidity_sleeve_bps, &cfg.max_single_asset_bps, &cfg.max_issuer_bps,
-                                 &cfg.max_slippage_bps, &cfg.rebalance_band_bps, &tight);
-        assert!(r.s.policy.get_pending_policy_update(&r.s.vault_id).is_some());
-        assert_eq!(r.s.policy.get_policy_hash(&r.s.vault_id), hash, "unchanged until the notice has passed");
-    }
-
-    /// Found on 20 Dec 2026 and written down, not fixed: only the END of a rebalance is checked, so one proposal may trade back
-    /// and forth and lose the market fee each time. It takes a stolen keeper key. Needs a loss limit before mainnet.
-    #[test]
-    fn known_gap_a_rogue_keeper_can_trade_back_and_forth() {
-        let r = setup_with(|s| usdc_eurc_policy_with(s, (0, 10_000), (0, 10_000), "cash", 0));
-        let env = &r.s.env;
-        let before = r.s.vault.total_assets();
-        let mut p = claim(&r, 10_000, 0, 1_000 * ONE);
-        let there = p.operations.get_unchecked(0);
-        let got = there.min_amount_out;
-        let route = there.route.clone();
-        let back = constella_vault_strategy::TradeOperation { asset_in: there.asset_out.clone(), asset_out: there.asset_in.clone(), amount_in: got,
-                                    min_amount_out: got * 108 / 100 * 9951 / 10_000, route };
-        p.operations = Vec::from_array(env, [there, back]);
-        env.mock_all_auths();
-        env.cost_estimate().budget().reset_unlimited();
-        r.s.vault.rebalance(&p);
-        let lost = before - r.s.vault.total_assets();
-        assert!(lost > 0, "round trip for nothing");
-        assert!(lost < 1_000 * ONE / 100, "but under 1 % of what was moved: each trade still obeys the 0.5 % rule");
-    }
-
     const LIQUIDITY_FLOOR_BREACHED: u32 = 9;
     const EXCEEDS_REDEMPTION_CAPACITY: u32 = 8;
 
@@ -2143,6 +2066,56 @@ mod blend_sleeve {
         assert_eq!(x.s.usdc.balance(&x.s.vault_id), 7_000 * ONE);
         assert!(x.b.pool.get_positions(&x.s.vault_id).collateral.is_empty(), "plain supply: never collateral");
         assert_eq!(x.s.vault.total_assets(), 10_000 * ONE);
+    }
+
+    /// Step 19: the lending part comes back as dollars, straight from the pool, in the same confirmation.
+    #[test]
+    fn in_kind_the_lending_part_is_paid_in_dollars() {
+        let x = setup();
+        supply_3000(&x);
+        x.s.env.mock_all_auths();
+        let got = x.s.vault.redeem_in_kind(&(2_500 * ONE), &x.alice, &x.alice, &x.alice);
+        assert_eq!(got.paid, Vec::from_array(&x.s.env, [(x.s.usdc_addr.clone(), 2_500 * ONE)]), "1,750 of cash and 750 of lending");
+        assert!(got.owed.is_empty());
+        assert_eq!(x.s.usdc.balance(&x.alice), 2_500 * ONE);
+        assert_eq!(booked(&x), (5_250 * ONE, 2_250 * ONE));
+        assert_eq!(b_tokens(&x), 2_250 * ONE);
+        // Everything: nothing is left behind.
+        x.s.vault.redeem_in_kind(&(7_500 * ONE), &x.alice, &x.alice, &x.alice);
+        assert_eq!(booked(&x), (0, 0));
+        assert_eq!((x.s.vault.total_supply(), x.s.usdc.balance(&x.alice)), (0, 10_000 * ONE));
+    }
+
+    /// Found by review: one piece that cannot be delivered must not keep the rest from leaving.
+    #[test]
+    fn in_kind_an_empty_lending_pool_keeps_that_part_for_the_holder_and_pays_the_rest() {
+        let x = setup();
+        supply_3000(&x);
+        // The pool has lent nearly everything out (moved away here: in this pool every borrower brings more than they take).
+        x.s.env.mock_all_auths();
+        let elsewhere = Address::generate(&x.s.env);
+        x.s.usdc.transfer(&x.pool, &elsewhere, &(2_900 * ONE));
+        let bob = Address::generate(&x.s.env);
+        let got = x.s.vault.redeem_in_kind(&(9_000 * ONE), &bob, &x.alice, &x.alice);
+        assert_eq!(x.s.usdc.balance(&bob), 6_300 * ONE, "nine tenths of the cash");
+        assert_eq!((got.paid.len(), got.owed), (1, Vec::from_array(&x.s.env, [(x.pool.clone(), 2_700 * ONE)])));
+        assert_eq!(booked(&x), (700 * ONE, 300 * ONE), "out of the books: the others' share is what it was");
+        assert_eq!((b_tokens(&x), x.s.vault.get_owed_in_kind(&bob, &x.pool)), (3_000 * ONE, 2_700 * ONE));
+        // Not yet; not by a stranger; never out of the others' cash.
+        assert_eq!(x.s.vault.try_collect_in_kind(&bob, &x.pool, &(2_700 * ONE), &bob).unwrap_err().unwrap(), contract_error(33));
+        assert_eq!(x.s.vault.try_settle_claim(&bob, &x.pool).unwrap_err().unwrap(), contract_error(30));
+        let thief = Address::generate(&x.s.env);
+        authorize(&x.s, &thief, "collect_in_kind", (bob.clone(), x.pool.clone(), ONE, thief.clone()).into_val(&x.s.env));
+        assert!(x.s.vault.try_collect_in_kind(&bob, &x.pool, &ONE, &thief).is_err());
+        // The cash comes back, and bob collects it in two parts.
+        x.s.env.mock_all_auths();
+        x.s.usdc.transfer(&elsewhere, &x.pool, &(2_900 * ONE));
+        x.s.vault.collect_in_kind(&bob, &x.pool, &(700 * ONE), &bob);
+        assert_eq!(x.s.vault.get_owed_in_kind(&bob, &x.pool), 2_000 * ONE);
+        x.s.vault.collect_in_kind(&bob, &x.pool, &(2_000 * ONE), &bob);
+        assert!(x.s.usdc.balance(&bob) >= 9_000 * ONE - 2 && x.s.usdc.balance(&bob) < 9_001 * ONE, "{}", x.s.usdc.balance(&bob));
+        assert_eq!((b_tokens(&x), x.s.vault.get_claim_total(&x.pool)), (300 * ONE, 0));
+        assert_eq!(x.s.vault.try_collect_in_kind(&bob, &x.pool, &ONE, &bob).unwrap_err().unwrap(), contract_error(30), "once");
     }
 
     /// Audit A3: Blend v2's supply rate, computed from the pool's live data
@@ -3192,5 +3165,415 @@ mod collateral_passport {
         assert!(after.collateral.len() <= 1);
         let left = after.collateral.values().iter().sum::<i128>();
         assert!(left > 0 || after.liabilities.is_empty(), "the borrower keeps what wasn't sold");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Step 19 (20 Dec 2026): baskets on a thin market got stuck, going in (97 % cash for half a day) and coming out (a holder
+// could take 47 % and wait for the rest). docs/plans/STEP-19-EVERY-DEPOSIT-INVESTED.md
+// ---------------------------------------------------------------------------
+mod step19 {
+    use super::w1::*;
+    use super::*;
+    use constella_vault_strategy::{RebalanceProposal as VP, TradeOperation as VT, TradeRoute as VR};
+
+    const ALLOCATION_OUT_OF_POLICY: u32 = 27;
+    const DAILY_LOSS_LIMIT: u32 = 32;
+
+    /// Half dollars, half euros, five points of room, at most 55 % in euros, at least 10 % cash. Signed once, never changed here.
+    fn tight() -> R {
+        setup_with(|s| usdc_eurc_policy_cfg(s, (4500, 5500), (4500, 5500), "numeraire", "eur_sovereign", 1000, 5500, 5500))
+    }
+
+    fn price(r: &R, asset: &Address) -> i128 { if *asset == r.eurc { ONE * 108 / 100 } else { ONE } }
+
+    fn got_for(r: &R, a_in: &Address, a_out: &Address, amount: i128) -> i128 {
+        r.router.router_get_amounts_out(&amount, &Vec::from_array(&r.s.env, [a_in.clone(), a_out.clone()])).get(1).unwrap()
+    }
+
+    /// The keeper states where the basket is heading (its signed targets) and what it trades now.
+    fn going_to_target(r: &R, ops: std::vec::Vec<(Address, Address, i128, i128)>) -> VP {
+        let env = &r.s.env;
+        let mut p = proposal(r, 1, 1);
+        p.weights_after = Vec::from_array(env, [(Symbol::new(env, "USDC"), 5000u32), (Symbol::new(env, "EURC"), 5000u32)]);
+        p.deadline = env.ledger().timestamp() + 600;
+        let mut v = Vec::new(env);
+        for (asset_in, asset_out, amount_in, min_amount_out) in ops {
+            v.push_back(VT { asset_in, asset_out, amount_in, min_amount_out, route: VR::Soroswap });
+        }
+        p.operations = v;
+        p
+    }
+
+    fn send(r: &R, p: &VP) -> Result<(), soroban_sdk::Error> {
+        as_keeper(r, p);
+        r.s.env.cost_estimate().budget().reset_unlimited();
+        match r.s.vault.try_rebalance(p) { Ok(_) => Ok(()), Err(e) => Err(e.unwrap()) }
+    }
+
+    fn trade(r: &R, a_in: &Address, a_out: &Address, amount: i128) -> Result<(), soroban_sdk::Error> {
+        let min = got_for(r, a_in, a_out, amount);
+        send(r, &going_to_target(r, std::vec![(a_in.clone(), a_out.clone(), amount, min)]))
+    }
+    fn buy(r: &R, usd: i128) -> Result<(), soroban_sdk::Error> { trade(r, &r.s.usdc_addr.clone(), &r.eurc.clone(), usd * ONE) }
+    fn sell(r: &R, eur: i128) -> Result<(), soroban_sdk::Error> { trade(r, &r.eurc.clone(), &r.s.usdc_addr.clone(), eur * ONE) }
+    fn out() -> soroban_sdk::Error { contract_error(ALLOCATION_OUT_OF_POLICY) }
+    fn euro_share(r: &R) -> i128 { let (c, e) = holdings(r); let e = e * 108 / 100; e * 10_000 / (c + e) }
+
+    /// Half and half, then alice takes out what she can in dollars.
+    fn after_a_big_withdrawal() -> R {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        r.s.env.mock_all_auths();
+        let a = r.depositor.clone();
+        r.s.vault.withdraw(&(4_000 * ONE), &a, &a, &a);
+        assert!(euro_share(&r) > 8_000, "over every limit: {}", euro_share(&r));
+        r
+    }
+
+    #[test]
+    fn a_basket_fills_in_small_steps_with_its_signed_rules_unchanged() {
+        let r = tight();
+        for i in 1..=5 {
+            buy(&r, 1_000).unwrap();
+            assert_eq!(holdings(&r).0, (10_000 - 1_000 * i) * ONE);
+        }
+        let t = r.s.policy.get_sleeve_targets(&r.s.vault_id);
+        assert!(t.iter().all(|t| (t.min_band_bps, t.max_band_bps) == (4500, 5500)), "nobody signed anything new");
+        // At its target now: the ordinary rule is back, and a trade that leaves the range is refused.
+        assert_eq!(buy(&r, 700).unwrap_err(), out());
+    }
+
+    #[test]
+    fn a_basket_empties_in_small_steps_after_a_big_withdrawal() {
+        let r = after_a_big_withdrawal();
+        let mut last = euro_share(&r);
+        let mut steps = 0;
+        while last > 5_500 {
+            sell(&r, 300).unwrap();
+            assert!(euro_share(&r) < last);
+            last = euro_share(&r);
+            steps += 1;
+        }
+        assert!(steps >= 5, "in steps: {steps}");
+    }
+
+    #[test]
+    fn a_step_away_from_the_rules_is_refused_both_ways() {
+        let r = after_a_big_withdrawal();
+        let h = holdings(&r);
+        assert_eq!(buy(&r, 10).unwrap_err(), out());
+        assert_eq!(buy(&r, 900).unwrap_err(), out());
+        assert_eq!(holdings(&r), h);
+        let r = tight(); // all cash: buying euros is the only way, and not past the other side
+        assert_eq!(buy(&r, 6_000).unwrap_err(), out(), "from too few euros straight to too many");
+        assert_eq!(holdings(&r), (10_000 * ONE, 0));
+    }
+
+    #[test]
+    fn trading_there_and_back_without_getting_closer_is_refused() {
+        let r = tight();
+        let (u, e) = (r.s.usdc_addr.clone(), r.eurc.clone());
+        let got = got_for(&r, &u, &e, 1_000 * ONE);
+        let back = got * 108 / 100 * 9951 / 10_000;
+        let p = going_to_target(&r, std::vec![(u.clone(), e.clone(), 1_000 * ONE, got), (e, u, got, back)]);
+        assert_eq!(send(&r, &p).unwrap_err(), out(), "it ends where it started, only poorer");
+        // Hiding it behind a little real progress does not help either.
+        let (u, e) = (r.s.usdc_addr.clone(), r.eurc.clone());
+        let keep = 20 * ONE;
+        let p = going_to_target(&r, std::vec![(u.clone(), e.clone(), 1_000 * ONE, got), (e, u, got - keep, (got - keep) * 108 / 100 * 9951 / 10_000)]);
+        assert_eq!(send(&r, &p).unwrap_err(), out());
+        assert_eq!(holdings(&r), (10_000 * ONE, 0));
+    }
+
+    /// The rule must agree with the signed policy: "no limit broken" here is exactly "accepted" there.
+    #[test]
+    fn the_vault_and_the_policy_agree_on_what_is_inside_the_limits() {
+        let r = tight();
+        let env = &r.s.env;
+        for (c, e) in [(10_000, 0), (5_000, 5_000), (4_500, 5_500), (4_499, 5_501), (5_500, 4_500), (5_501, 4_499), (900, 9_100), (0, 10_000)] {
+            let h = Vec::from_array(env, [(Symbol::new(env, "USDC"), c as i128 * ONE), (Symbol::new(env, "EURC"), e as i128 * ONE)]);
+            let policy = r.s.policy.validate_holdings(&r.s.vault_id, &h).is_valid;
+            let mine = env.as_contract(&r.s.vault_id, || constella_vault_strategy::limits_broken(env, &h));
+            assert_eq!(policy, mine.iter().all(|x| x == 0), "{c}/{e}: {mine:?}");
+        }
+    }
+
+    // ------------------------------------------------------------------ a limit on what trading may cost
+    fn round_trip(r: &R, usd: i128) -> Result<(), soroban_sdk::Error> {
+        let (u, e) = (r.s.usdc_addr.clone(), r.eurc.clone());
+        let got = got_for(r, &u, &e, usd * ONE);
+        let p = going_to_target(r, std::vec![(u.clone(), e.clone(), usd * ONE, got), (e, u, got, got * 108 / 100 * 9951 / 10_000)]);
+        send(r, &p)
+    }
+
+    #[test]
+    fn a_stolen_keeper_key_cannot_wear_a_basket_down() {
+        let r = setup_with(|s| usdc_eurc_policy_cfg(s, (0, 10_000), (0, 10_000), "numeraire", "eur_sovereign", 0, 10_000, 10_000));
+        let start = r.s.vault.total_assets();
+        let mut n = 0;
+        let stopped = loop {
+            match round_trip(&r, 1_000) { Ok(()) => n += 1, Err(e) => break e }
+            assert!(n < 50, "never stopped");
+        };
+        assert_eq!(stopped, contract_error(DAILY_LOSS_LIMIT));
+        assert!(n >= 1, "ordinary trading is not blocked");
+        let lost = start - r.s.vault.total_assets();
+        assert!(lost > 0 && lost <= start * 50 / 10_000, "lost {lost}: over half a percent of the basket");
+        assert_eq!(r.s.vault.trade_loss().lost, lost);
+        // Still stopped later that day, for small trades too; open again the next day.
+        let env = &r.s.env;
+        let t = env.ledger().timestamp();
+        env.ledger().set_timestamp(t + 20 * 3600);
+        refresh(&r);
+        assert_eq!(round_trip(&r, 1_000).unwrap_err(), contract_error(DAILY_LOSS_LIMIT));
+        env.ledger().set_timestamp(t + 24 * 3600);
+        refresh(&r);
+        round_trip(&r, 1_000).unwrap();
+        assert!(r.s.vault.trade_loss().lost < lost, "a new day starts at zero");
+    }
+
+    fn refresh(r: &R) {
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let now = env.ledger().timestamp();
+        for (id, px) in [("USDC_A", ONE), ("USDC_B", ONE), ("EURC_A", ONE * 108 / 100), ("EURC_B", ONE * 108 / 100)] {
+            r.s.oracle.update_price(&Symbol::new(env, id), &px, &200_000, &now);
+        }
+    }
+
+    #[test]
+    fn filling_and_emptying_a_whole_basket_on_one_day_stays_under_the_limit() {
+        let r = tight();
+        for _ in 0..5 { buy(&r, 1_000).unwrap(); }
+        r.s.env.mock_all_auths();
+        let a = r.depositor.clone();
+        r.s.vault.withdraw(&(4_000 * ONE), &a, &a, &a);
+        while euro_share(&r) > 5_500 { sell(&r, 300).unwrap(); }
+    }
+
+    // ------------------------------------------------------------------ taking your share as it is
+    #[test]
+    fn a_holder_takes_an_exact_share_of_everything_whatever_the_market_does() {
+        let r = after_a_big_withdrawal(); // 6,000-odd shares, far over the limits, under any floor for a normal exit
+        let env = &r.s.env;
+        let a = r.depositor.clone();
+        let all = r.s.vault.balance(&a);
+        assert!(r.s.vault.try_redeem(&all, &a, &a, &a).is_err(), "in dollars: not possible");
+        let (cash, euro) = holdings(&r);
+        let (had, eurc) = (r.s.usdc.balance(&a), token::Client::new(env, &r.eurc));
+        // a third first
+        let third = all / 3;
+        let got = r.s.vault.redeem_in_kind(&third, &a, &a, &a);
+        assert_eq!(got.paid, Vec::from_array(env, [(r.s.usdc_addr.clone(), cash * third / all), (r.eurc.clone(), euro * third / all)]));
+        assert_eq!((r.s.usdc.balance(&a) - had, eurc.balance(&a)), (cash * third / all, euro * third / all));
+        // then everything
+        r.s.vault.redeem_in_kind(&(all - third), &a, &a, &a);
+        assert_eq!((r.s.usdc.balance(&a) - had, eurc.balance(&a)), (cash, euro), "to the last unit");
+        assert_eq!((holdings(&r), r.s.vault.total_supply()), ((0, 0), 0));
+    }
+
+    #[test]
+    fn the_others_lose_nothing_when_someone_leaves_in_kind() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let bob = Address::generate(env);
+        r.s.usdc_admin.mint(&bob, &(3_333 * ONE));
+        r.s.vault.deposit(&(3_333 * ONE), &bob, &bob, &bob);
+        let per_share = |r: &R| { let (c, e) = holdings(r); (c * ONE + e * price(r, &r.eurc)) * 1_000 / r.s.vault.total_supply() };
+        next_day(&r);
+        let before = per_share(&r);
+        let a = r.depositor.clone();
+        assert_eq!(r.s.vault.try_redeem_in_kind(&1, &a, &a, &a).unwrap_err().unwrap(), contract_error(5), "worth less than one unit of anything");
+        for n in [7, 12_345_678_901, 3_000 * ONE] { r.s.vault.redeem_in_kind(&n, &a, &a, &a); }
+        let after = per_share(&r);
+        assert!(after >= before && after - before < 1_000, "{before} -> {after}");
+        assert_eq!(r.s.usdc.balance(&r.s.vault_id), holdings(&r).0, "the books match the tokens");
+        assert_eq!(token::Client::new(env, &r.eurc).balance(&r.s.vault_id), holdings(&r).1);
+    }
+
+    #[test]
+    fn in_kind_needs_no_price() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        r.s.env.ledger().set_timestamp(r.now + 3 * 86_400); // every feed is stale
+        r.s.env.mock_all_auths();
+        let a = r.depositor.clone();
+        assert!(r.s.vault.try_redeem(&ONE, &a, &a, &a).is_err());
+        let (cash, euro) = holdings(&r);
+        r.s.vault.redeem_in_kind(&r.s.vault.balance(&a), &a, &a, &a);
+        assert_eq!((r.s.usdc.balance(&a), token::Client::new(&r.s.env, &r.eurc).balance(&a)), (cash, euro));
+    }
+
+    #[test]
+    fn in_kind_follows_the_same_permissions_as_every_other_exit() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        let (a, thief) = (r.depositor.clone(), Address::generate(env));
+        // Only the operator's own signature counts, and an operator needs the owner's allowance.
+        authorize(&r.s, &thief, "redeem_in_kind", (ONE, thief.clone(), a.clone(), thief.clone()).into_val(env));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&ONE, &thief, &a, &thief).unwrap_err().unwrap(), contract_error(7));
+        authorize(&r.s, &thief, "redeem_in_kind", (ONE, thief.clone(), a.clone(), a.clone()).into_val(env));
+        assert!(r.s.vault.try_redeem_in_kind(&ONE, &thief, &a, &a).is_err(), "signed by somebody else");
+        env.mock_all_auths();
+        r.s.vault.approve(&a, &thief, &(5 * ONE), &(env.ledger().sequence() + 100));
+        r.s.vault.redeem_in_kind(&(5 * ONE), &thief, &a, &thief);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&ONE, &thief, &a, &thief).unwrap_err().unwrap(), contract_error(7), "used up");
+        // Amounts.
+        let all = r.s.vault.balance(&a);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&(all + 1), &a, &a, &a).unwrap_err().unwrap(), contract_error(6));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&0, &a, &a, &a).unwrap_err().unwrap(), contract_error(5));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&-1, &a, &a, &a).unwrap_err().unwrap(), contract_error(5));
+        // A pause stops it like every exit (at most 7 days, decision D-T).
+        r.s.vault.pause();
+        assert_eq!(r.s.vault.try_redeem_in_kind(&ONE, &a, &a, &a).unwrap_err().unwrap(), contract_error(4));
+    }
+
+    #[test]
+    fn units_reserved_for_someone_elses_claim_are_not_handed_out() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let (a, bob) = (r.depositor.clone(), Address::generate(env));
+        r.s.vault.transfer(&a, &bob, &(2_000 * ONE));
+        // Euro feeds stop; bob leaves with a claim on his euros.
+        env.ledger().set_timestamp(r.now + 3_601);
+        r.s.vault.redeem_frozen(&(2_000 * ONE), &bob, &bob, &bob);
+        let owed = r.s.vault.get_claim(&bob, &r.eurc);
+        assert!(owed > 0);
+        // Alice takes everything that is hers: exactly bob's euros stay.
+        r.s.vault.redeem_in_kind(&r.s.vault.balance(&a), &a, &a, &a);
+        assert_eq!(token::Client::new(env, &r.eurc).balance(&r.s.vault_id), owed);
+        assert_eq!(r.s.vault.get_claim(&bob, &r.eurc), owed);
+    }
+
+    fn next_day(r: &R) {
+        r.s.env.ledger().set_timestamp(r.s.env.ledger().timestamp() + 86_400);
+        refresh(r);
+    }
+
+    /// Found by the attack review: deposits are priced by the oracle, an exit in kind pays the real assets. With a price that lags
+    /// the market, buying and leaving in one go took the difference from everybody else.
+    #[test]
+    fn nobody_can_jump_in_and_straight_out_with_the_real_assets() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let (a, bob, friend) = (r.depositor.clone(), Address::generate(env), Address::generate(env));
+        let fresh_shares = contract_error(34);
+        r.s.usdc_admin.mint(&bob, &(4_000 * ONE));
+        let got = r.s.vault.deposit(&(4_000 * ONE), &bob, &bob, &bob);
+        assert_eq!(r.s.vault.fresh_shares(&bob).0, got);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&got, &bob, &bob, &bob).unwrap_err().unwrap(), fresh_shares);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&7, &bob, &bob, &bob).unwrap_err().unwrap(), fresh_shares, "not even a little");
+        // Passing them on does not make them older.
+        r.s.vault.transfer(&bob, &friend, &got);
+        assert_eq!((r.s.vault.fresh_shares(&friend).0, r.s.vault.fresh_shares(&bob).0), (got, 0));
+        assert_eq!(r.s.vault.try_redeem_in_kind(&got, &friend, &friend, &friend).unwrap_err().unwrap(), fresh_shares);
+        // Nor does mixing them with settled ones.
+        next_day(&r);
+        r.s.usdc_admin.mint(&bob, &(1_000 * ONE));
+        let more = r.s.vault.deposit(&(1_000 * ONE), &friend, &bob, &bob);
+        assert_eq!(r.s.vault.try_redeem_in_kind(&(got + 1), &friend, &friend, &friend).unwrap_err().unwrap(), fresh_shares);
+        r.s.vault.redeem_in_kind(&got, &friend, &friend, &friend);
+        assert_eq!((r.s.vault.balance(&friend), r.s.vault.fresh_shares(&friend).0), (more, more), "the settled ones left");
+        assert_eq!(r.s.vault.try_redeem_in_kind(&7, &friend, &friend, &friend).unwrap_err().unwrap(), fresh_shares);
+        // Dollars are never held back.
+        r.s.vault.redeem(&(more / 2), &friend, &friend, &friend);
+        let _ = a;
+    }
+
+    #[test]
+    fn a_stranger_cannot_keep_someone_waiting_by_sending_them_fresh_shares() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let (a, bob) = (r.depositor.clone(), Address::generate(env));
+        r.s.usdc_admin.mint(&bob, &(6_000 * ONE));
+        r.s.vault.deposit(&(5_000 * ONE), &bob, &bob, &bob);
+        env.ledger().set_timestamp(env.ledger().timestamp() + 80_000);
+        refresh(&r);
+        let before = r.s.vault.fresh_shares(&a);
+        assert_eq!(before.0, 10_000 * ONE, "alice is still in her first day");
+        for _ in 0..20 { r.s.vault.deposit(&ONE, &a, &bob, &bob); }
+        let after = r.s.vault.fresh_shares(&a);
+        assert!(after.1 - before.1 < 300, "{} s later for 20 dollars of other people's money", after.1 - before.1);
+        env.ledger().set_timestamp(after.1);
+        refresh(&r);
+        r.s.vault.redeem_in_kind(&(10_000 * ONE), &a, &a, &a);
+    }
+
+    #[test]
+    fn a_basket_that_is_only_yours_can_be_taken_whole_at_once() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        r.s.env.mock_all_auths();
+        let (a, friend) = (r.depositor.clone(), Address::generate(&r.s.env));
+        assert_eq!(r.s.vault.fresh_shares(&a).0, 10_000 * ONE);
+        r.s.vault.transfer(&a, &friend, &(100 * ONE)); // 1% is somebody else's (or the fee's): still fine
+        r.s.vault.redeem_in_kind(&(9_900 * ONE), &a, &a, &a);
+        assert_eq!(r.s.vault.balance(&a), 0);
+    }
+
+    #[test]
+    fn a_step_fits_the_network_limits() {
+        let r = tight();
+        let p = going_to_target(&r, std::vec![(r.s.usdc_addr.clone(), r.eurc.clone(), 1_000 * ONE, got_for(&r, &r.s.usdc_addr, &r.eurc, 1_000 * ONE))]);
+        as_keeper(&r, &p);
+        r.s.env.cost_estimate().budget().reset_unlimited();
+        r.s.vault.rebalance(&p);
+        let used = r.s.env.cost_estimate().resources();
+        assert!(used.instructions < 150_000_000 && used.mem_bytes < 40 * 1024 * 1024, "{} instructions (limit 400M), {} bytes", used.instructions, used.mem_bytes);
+    }
+
+    /// An account that may not hold euros (no trustline, or frozen by the issuer) still gets everything else.
+    #[test]
+    fn a_token_that_cannot_be_sent_is_kept_for_the_holder() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let (a, other) = (r.depositor.clone(), Address::generate(env));
+        let eurc = token::Client::new(env, &r.eurc);
+        r.eurc_admin.mint(&a, &1);
+        r.eurc_admin.set_authorized(&a, &false);
+        let (cash, euro) = holdings(&r);
+        let got = r.s.vault.redeem_in_kind(&(4_000 * ONE), &a, &a, &a);
+        let kept = euro * 4_000 / 10_000;
+        assert_eq!(got.owed, Vec::from_array(env, [(r.eurc.clone(), kept)]));
+        assert_eq!(r.s.usdc.balance(&a), cash * 4_000 / 10_000);
+        // It never turns into the others' cash, even though euros have a price.
+        assert_eq!(r.s.vault.try_settle_claim(&a, &r.eurc).unwrap_err().unwrap(), contract_error(30));
+        // The others' value is untouched, and nobody else can walk off with the kept euros.
+        assert_eq!(holdings(&r), (cash - cash * 4_000 / 10_000, euro - kept));
+        // Alice sends them to an account that can hold them.
+        assert_eq!(r.s.vault.collect_in_kind(&a, &r.eurc, &kept, &other), (r.eurc.clone(), kept));
+        assert_eq!((eurc.balance(&other), r.s.vault.get_claim_total(&r.eurc)), (kept, 0));
+        assert_eq!(eurc.balance(&r.s.vault_id), holdings(&r).1);
+    }
+
+    /// The issuer takes tokens back: everyone who is waiting shares the loss, as with `redeem_frozen`.
+    #[test]
+    fn a_clawback_is_shared_by_those_who_wait_and_never_paid_by_the_others() {
+        let r = tight();
+        buy(&r, 5_000).unwrap();
+        let env = &r.s.env;
+        env.mock_all_auths();
+        let (a, other) = (r.depositor.clone(), Address::generate(env));
+        r.eurc_admin.mint(&a, &1);
+        r.eurc_admin.set_authorized(&a, &false);
+        r.s.vault.redeem_in_kind(&(4_000 * ONE), &a, &a, &a);
+        let kept = r.s.vault.get_owed_in_kind(&a, &r.eurc);
+        r.eurc_admin.clawback(&r.s.vault_id, &(kept / 2));
+        let booked = holdings(&r).1;
+        let (_, got) = r.s.vault.collect_in_kind(&a, &r.eurc, &kept, &other);
+        assert!((got - (kept - kept / 2)).abs() <= 1, "{got} of {kept}");
+        assert!(token::Client::new(env, &r.eurc).balance(&r.s.vault_id) >= booked - 1);
     }
 }

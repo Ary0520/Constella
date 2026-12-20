@@ -214,6 +214,18 @@ class Chain:
         return pairs, getattr(resp, "cursor", None)
 
 
+    def in_kind_events(self, vault: str, start_ledger: Optional[int], cursor: Optional[str]):
+        """(receiver, asset) pairs of holdings kept for someone who left in kind (REDEEMED_IN_KIND: data = [owner, receiver, shares,
+        paid, owed]), and the next cursor."""
+        f = EventFilter(type=EventFilterType.CONTRACT, contractIds=[vault], topics=[[scval.to_symbol("REDEEMED_IN_KIND").to_xdr()]])
+        kw = {"cursor": cursor} if cursor else {"start_ledger": start_ledger}
+        resp = self.server.get_events(filters=[f], limit=200, **kw)
+        pairs = []
+        for e in resp.events:
+            _, receiver, _, _, owed = scval.to_native(xdr.SCVal.from_xdr(e.value))
+            pairs += [(addr(receiver), addr(asset)) for asset, _ in owed]
+        return pairs, getattr(resp, "cursor", None)
+
     def account_events(self, factory: str, start_ledger: Optional[int], cursor: Optional[str]):
         """Passkey accounts the factory created (ACCOUNT_CREATED: data = [account, owner key, code]), and the next cursor."""
         f = EventFilter(type=EventFilterType.CONTRACT, contractIds=[factory], topics=[[scval.to_symbol("ACCOUNT_CREATED").to_xdr()]])

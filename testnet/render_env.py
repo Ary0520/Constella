@@ -14,7 +14,7 @@ c = json.loads((ROOT / "testnet/state/config.json").read_text())
 k = json.loads(Path(os.path.expanduser("~/.config/constella/testnet/keys.json")).read_text())
 pub = lambda n: Keypair.from_secret(k[n]).public_key
 ct = c["contracts"]
-vaults = [v for v in (ct.get("vault_blend"), ct.get("vault_eurc")) if v] or [ct["vault"]]
+vaults = [v for v in (ct.get("vault_blend"), ct.get("vault_treasury"), ct.get("vault_eurc")) if v] or [ct["vault"]]
 # Default = the hosted browser apps. (3 Dec 2026: re-rendering without an argument reset CORS to
 # localhost and cut the live app off from the services for ~25 minutes.) Pass a list to override.
 origin = sys.argv[1] if len(sys.argv) > 1 else "https://constella-app-rho.vercel.app,https://constella-sandbox.vercel.app"
@@ -23,11 +23,11 @@ env = {
     "CONSTELLA_NETWORK": "testnet",
     # relayer (+ testnet faucet)
     "RELAYER_SECRETS": f'{k["relayer1"]},{k["relayer2"]}', "SPONSOR_CONTRACT_ID": ct["fee_sponsor"],
-    "SPONSOR_ALLOWED": ";".join(f"{v}:deposit,redeem,withdraw,redeem_frozen" for v in vaults) + f';{ct["device_registry"]}:add_device'
+    "SPONSOR_ALLOWED": ";".join(f"{v}:deposit,redeem,withdraw,redeem_frozen,redeem_in_kind,collect_in_kind" for v in vaults) + f';{ct["device_registry"]}:add_device'
                        + f';{ct["vault_factory"]}:create_vault_with_policy' + f';{ct["recovery_registry"]}:set_guardians'
                        + (f';{ct["borrow_pool"]}:submit' if "borrow_pool" in ct else ""),  # step 18: lock, borrow, repay, unlock
     # Step 3: users' own vaults (proven on chain by the trusted factory).
-    "SPONSOR_VAULT_FUNCTIONS": "deposit,redeem,withdraw,redeem_frozen",
+    "SPONSOR_VAULT_FUNCTIONS": "deposit,redeem,withdraw,redeem_frozen,redeem_in_kind,collect_in_kind",
     # Step 8: recovery calls on users' own accounts (proven by the account factory).
     "SPONSOR_ACCOUNT_FUNCTIONS": "propose_recovery,cancel_recovery",
     "RECOVERY_REGISTRY_ID": ct["recovery_registry"], "RECOVERY_STATE_FILE": "/data/recovery.json",

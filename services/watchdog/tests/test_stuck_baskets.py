@@ -50,6 +50,14 @@ def test_filling_in_steps_is_not_an_alarm_until_it_stops():
     assert not run(st, 5.1 * H, 80, 5, 15).ok
 
 
+def test_a_basket_too_small_to_trade_is_not_an_alarm():
+    """Found by review: a $5 basket 30 cents off its mix would have cried wolf for ever."""
+    small = [("USDC", "CUSDC", 6000, 200, 33 * ONE // 10, ONE), ("USTRY", "CUSTRY", 2500, 200, 95 * ONE * ONE // 100 // PX, PX), ("BLEND", "CBLEND", 1500, 200, 75 * ONE // 100, ONE)]
+    st = {}
+    for h in (0, 2, 9):
+        assert check_mix(Chain(), "CVAULT123", small, st, h * H, 1.0).ok
+
+
 def test_wobbling_is_not_progress():
     st = {}
     for i in range(14):

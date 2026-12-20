@@ -78,6 +78,9 @@ def check_balance(r: Reader, label: str, account: str, min_xlm: float) -> Findin
                    f"account {account}; below the minimum, sponsored / keeper transactions will stop.")
 
 
+KEEPER_SMALLEST_TRADE = 2 * 10 ** 7
+
+
 def check_mix(r: Reader, vault: str, sleeves: List[tuple], state: Dict, now: float, max_hours: float) -> Finding:
     """Is the basket getting to the mix people were promised? `sleeves`: (name, contract, target bps, allowed drift bps, held, price).
     Filling in steps is fine: the clock starts again each time the worst holding gets a full point closer."""
@@ -90,7 +93,8 @@ def check_mix(r: Reader, vault: str, sleeves: List[tuple], state: Dict, now: flo
         worth[name] = held * (price or 0) // 10 ** dec
     total, key, off = sum(worth.values()), f"mix:{vault}", state.setdefault("off_target", {})
     gaps = {n: abs(worth[n] * 10_000 // total - t) if total else 0 for n, _, t, _, _, _ in sleeves}
-    if all(gaps[n] <= band for n, _, _, band, _, _ in sleeves):
+    # The keeper never trades less than $2: a smaller gap can't be closed and isn't worth an alarm.
+    if all(gaps[n] <= band for n, _, _, band, _, _ in sleeves) or max(gaps.values()) * total < KEEPER_SMALLEST_TRADE * 10_000:
         off.pop(vault, None)
         return Finding(key, True, f"vault {vault[:8]}... is at its target mix")
     worst = max(gaps.values())
