@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pool_tender import FEE, HIGH, LOW, correction, edge  # noqa: E402
+from pool_tender import FEE, HIGH, LOW, MAX_USTRY, check_price, correction, edge, proceeds, this_run, worst_discount  # noqa: E402
 
 P = 1.084
 
@@ -24,3 +24,32 @@ def test_the_correction_lands_in_the_window(usdc, ustry, size):
 
 def test_the_keeper_rule_would_accept_the_result():
     assert LOW > -0.005, "must stay inside the 0.5% slippage rule"
+
+
+# ------------------------------------------------ the one-time sale (owner's yes, 20 Dec 2026)
+def test_the_everyday_limit_is_still_three_percent():
+    assert worst_discount(sale=False, owned=1.0) == 0.03
+    assert worst_discount(sale=False, owned=0.2) == 0.03
+
+
+def test_a_sale_goes_to_eight_percent_only_in_a_pool_that_is_all_ours():
+    assert worst_discount(sale=True, owned=1.0) == 0.08
+    with pytest.raises(SystemExit, match="not ours"):
+        worst_discount(sale=True, owned=0.99)
+
+
+def test_a_sale_that_would_be_refused_is_refused_before_anything_is_bought():
+    usdc, ustry, n = 2154.5, 2010.3, 39.7
+    gets = proceeds(usdc, ustry, n) / (n * 1.0842)
+    assert 0.92 < gets < 0.97  # the real case of 20 Dec: 3.35% under fair value
+    with pytest.raises(SystemExit, match="under fair value"):
+        check_price(usdc, ustry, n, 1.0842, 0.03)
+    check_price(usdc, ustry, n, 1.0842, 0.08)
+
+
+def test_a_big_correction_is_done_in_parts_only_when_every_part_sells_above_fair_value():
+    assert this_run("sell", 101.0, 2268.8, 1909.7, 1.0842) == MAX_USTRY          # after the sale: the pool pays over fair value
+    assert this_run("sell", 39.7, 2154.5, 2010.3, 1.0842) == 39.7                # under the limit: all of it
+    for side, usdc, ustry in (("sell", 2154.5, 2010.3), ("buy", 2000.0, 2200.0)):
+        with pytest.raises(SystemExit, match="limit per run"):
+            this_run(side, 101.0, usdc, ustry, 1.0842)                            # would give value away: a person decides
