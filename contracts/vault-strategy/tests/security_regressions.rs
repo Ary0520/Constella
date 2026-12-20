@@ -1646,6 +1646,83 @@ mod w1b {
         assert_eq!(holdings(&r).0, 7_000 * ONE);
     }
 
+    /// 20 Dec 2026: the shared Treasury Reserve sat 97 % in cash because the market could not fill it in one trade and the
+    /// signed minimums refuse every smaller one. An owner can sign "hold less of it, down to none, and up to all in cash":
+    /// less risk, so it applies at once. Then the basket fills in steps, and every UPPER limit still holds.
+    #[test]
+    fn without_minimums_a_basket_fills_in_steps_and_the_upper_limits_still_hold() {
+        let r = setup_with(|s| usdc_eurc_policy_cfg(s, (8500, 9500), (500, 1500), "numeraire", "eur_sovereign", 1000, 10_000, 10_000));
+        let env = &r.s.env;
+        let step = |usdc: u32, eurc: u32, amount: i128| {
+            let p = claim(&r, usdc, eurc, amount);
+            as_keeper(&r, &p);
+            env.cost_estimate().budget().reset_unlimited();
+            r.s.vault.try_rebalance(&p)
+        };
+        // As signed today: a first small step is refused, whatever the keeper claims.
+        assert!(step(9900, 100, 100 * ONE).is_err(), "honest claim: below the signed minimum");
+        assert!(step(9000, 1000, 100 * ONE).is_err(), "false claim: the actual holdings are checked");
+        assert_eq!(holdings(&r), (10_000 * ONE, 0));
+
+        // The owner signs it: same targets, same maximums, same floor, same slippage.
+        let cfg = r.s.policy.get_policy_config(&r.s.vault_id).unwrap();
+        let mut sleeves = Vec::new(env);
+        for mut t in r.s.policy.get_sleeve_targets(&r.s.vault_id).iter() {
+            if t.asset_id == Symbol::new(env, "USDC") { t.max_band_bps = 10_000 } else { t.min_band_bps = 0 }
+            sleeves.push_back(t);
+        }
+        env.mock_all_auths();
+        let hash = soroban_sdk::BytesN::from_array(env, &[0x79; 32]);
+        r.s.policy.update_policy(&r.s.vault_id, &hash, &cfg.min_liquidity_sleeve_bps, &cfg.max_single_asset_bps, &cfg.max_issuer_bps,
+                                 &cfg.max_slippage_bps, &cfg.rebalance_band_bps, &sleeves);
+        assert!(r.s.policy.get_pending_policy_update(&r.s.vault_id).is_none(), "less risk: no 48 h wait");
+        assert_eq!(r.s.policy.get_policy_hash(&r.s.vault_id), hash);
+
+        // Ten small steps reach the target.
+        for i in 1..=10u32 {
+            step(10_000 - i * 100, i * 100, 100 * ONE).unwrap().unwrap();
+            assert_eq!(holdings(&r).0, (10_000 - 100 * i as i128) * ONE);
+        }
+        // Still refused: more than the signed maximum (15 %), even when claimed otherwise.
+        let before = holdings(&r);
+        assert_eq!(step(9000, 1000, 800 * ONE).unwrap_err().unwrap(), contract_error(ALLOCATION_OUT_OF_POLICY));
+        assert_eq!(holdings(&r), before);
+        // Putting the minimums back is more risk: the 48 h notice applies.
+        let old = soroban_sdk::BytesN::from_array(env, &[0x78; 32]);
+        let mut tight = Vec::new(env);
+        for mut t in sleeves.iter() {
+            if t.asset_id != Symbol::new(env, "USDC") { t.min_band_bps = 500 }
+            tight.push_back(t);
+        }
+        env.mock_all_auths();
+        r.s.policy.update_policy(&r.s.vault_id, &old, &cfg.min_liquidity_sleeve_bps, &cfg.max_single_asset_bps, &cfg.max_issuer_bps,
+                                 &cfg.max_slippage_bps, &cfg.rebalance_band_bps, &tight);
+        assert!(r.s.policy.get_pending_policy_update(&r.s.vault_id).is_some());
+        assert_eq!(r.s.policy.get_policy_hash(&r.s.vault_id), hash, "unchanged until the notice has passed");
+    }
+
+    /// Found on 20 Dec 2026 and written down, not fixed: only the END of a rebalance is checked, so one proposal may trade back
+    /// and forth and lose the market fee each time. It takes a stolen keeper key. Needs a loss limit before mainnet.
+    #[test]
+    fn known_gap_a_rogue_keeper_can_trade_back_and_forth() {
+        let r = setup_with(|s| usdc_eurc_policy_with(s, (0, 10_000), (0, 10_000), "cash", 0));
+        let env = &r.s.env;
+        let before = r.s.vault.total_assets();
+        let mut p = claim(&r, 10_000, 0, 1_000 * ONE);
+        let there = p.operations.get_unchecked(0);
+        let got = there.min_amount_out;
+        let route = there.route.clone();
+        let back = constella_vault_strategy::TradeOperation { asset_in: there.asset_out.clone(), asset_out: there.asset_in.clone(), amount_in: got,
+                                    min_amount_out: got * 108 / 100 * 9951 / 10_000, route };
+        p.operations = Vec::from_array(env, [there, back]);
+        env.mock_all_auths();
+        env.cost_estimate().budget().reset_unlimited();
+        r.s.vault.rebalance(&p);
+        let lost = before - r.s.vault.total_assets();
+        assert!(lost > 0, "round trip for nothing");
+        assert!(lost < 1_000 * ONE / 100, "but under 1 % of what was moved: each trade still obeys the 0.5 % rule");
+    }
+
     const LIQUIDITY_FLOOR_BREACHED: u32 = 9;
     const EXCEEDS_REDEMPTION_CAPACITY: u32 = 8;
 
