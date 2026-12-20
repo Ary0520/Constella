@@ -9,7 +9,8 @@ WATCHDOG_ACCOUNTS ("label:G...:min_xlm,..."), RELAYER_HEALTH_URL,
 WATCHDOG_URLS ("label=https://...,..."; pages that must load and say Constella),
 WATCHDOG_INTERVAL_SECONDS (300), WATCHDOG_ONCE, WATCHDOG_STATE_FILE,
 WATCHDOG_STATUS_FILE, WATCHDOG_REMIND_HOURS (6), WATCHDOG_CLAIM_MAX_HOURS (72),
-WATCHDOG_TTL_MIN_DAYS (30: one day above the contracts' own 29-day self-extension); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
+WATCHDOG_OFF_TARGET_HOURS (1: a basket away from its mix, without progress), WATCHDOG_POOLS ("label:pair:asset,..."; our
+markets, with WATCHDOG_USDC, WATCHDOG_ORACLE, WATCHDOG_POOL_MAX_BPS (200)), WATCHDOG_TTL_MIN_DAYS (30: one day above the contracts' own 29-day self-extension); email: ALERT_SMTP_HOST, ALERT_SMTP_PORT (587),
 ALERT_SMTP_TLS (starttls|ssl|none), ALERT_SMTP_USER, ALERT_SMTP_PASSWORD,
 ALERT_FROM, ALERT_TO (comma-separated). Without ALERT_SMTP_HOST notices are
 only logged.
@@ -25,7 +26,7 @@ import time
 from typing import Dict, List
 
 from constella_watchdog.alerts import Finding, Smtp, deliver, transitions
-from constella_watchdog.checks import Reader, addr, check_balance, check_relayer, check_url, check_vault
+from constella_watchdog.checks import Reader, addr, check_balance, check_pool, check_relayer, check_url, check_vault
 
 
 # A read or a page load can fail once for no reason: three in a row (15 minutes at the default pace) is a problem.
@@ -91,11 +92,18 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
     for v in vaults_to_watch(reader.read, static, factories):
         try:
             findings += check_vault(reader, v, state, now, float(env.get("WATCHDOG_CLAIM_MAX_HOURS", "72")),
-                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "30")))
+                                    float(env.get("WATCHDOG_TTL_MIN_DAYS", "30")), float(env.get("WATCHDOG_OFF_TARGET_HOURS", "1")))
             findings.append(Finding(f"vault:{v}", True, f"vault {v[:8]}... is readable"))  # clears an earlier failure
         except Exception as e:
             findings.append(Finding(f"vault:{v}", False, f"vault {v[:8]}... unreadable ({type(e).__name__})", str(e)[:300],
                                     confirm=READ_CONFIRM))
+    for part in filter(None, (p.strip() for p in env.get("WATCHDOG_POOLS", "").split(","))):
+        label, pair, asset = part.split(":")
+        try:
+            findings.append(check_pool(reader, label, pair, asset, env["WATCHDOG_USDC"], env["WATCHDOG_ORACLE"],
+                                       int(env.get("WATCHDOG_POOL_MAX_BPS", "200"))))
+        except Exception as e:
+            findings.append(Finding(f"pool:{label}", False, f"{label} market unreadable ({type(e).__name__})", confirm=READ_CONFIRM))
     if env.get("RELAYER_HEALTH_URL"):
         findings.append(check_relayer(env["RELAYER_HEALTH_URL"]))
     for part in filter(None, (p.strip() for p in env.get("WATCHDOG_URLS", "").split(","))):
