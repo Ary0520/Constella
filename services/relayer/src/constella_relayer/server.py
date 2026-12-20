@@ -71,7 +71,7 @@ def parse_allowed(spec: str) -> dict[str, frozenset[str]]:
 
 # Step 3: the only functions that may be sponsored on users' own factory
 # vaults (new addresses, proven on chain by a trusted factory).
-VAULT_USER_FUNCTIONS = frozenset({"deposit", "redeem", "withdraw", "redeem_frozen"})
+VAULT_USER_FUNCTIONS = frozenset({"deposit", "redeem", "withdraw", "redeem_frozen", "redeem_in_kind", "collect_in_kind"})
 
 
 def parse_vault_functions(spec: str) -> frozenset[str]:

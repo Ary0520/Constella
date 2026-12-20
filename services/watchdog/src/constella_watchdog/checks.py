@@ -78,7 +78,56 @@ def check_balance(r: Reader, label: str, account: str, min_xlm: float) -> Findin
                    f"account {account}; below the minimum, sponsored / keeper transactions will stop.")
 
 
-def check_vault(r: Reader, vault: str, state: Dict, now: float, claim_max_hours: float, ttl_min_days: float) -> List[Finding]:
+def check_token(r: Reader, label: str, account: str, asset: str, minimum: float) -> Finding:
+    """Test money our services hand out or trade with: too little and new people are stuck at the first step."""
+    held = int(r.read(asset, "balance", scval.to_address(account))) / 10 ** 7
+    return Finding(f"token:{label}", held >= minimum, f"{label} holds {held:,.0f} (minimum {minimum:g})", f"Top up {account}.")
+
+
+KEEPER_SMALLEST_TRADE = 2 * 10 ** 7
+
+
+def check_mix(r: Reader, vault: str, sleeves: List[tuple], state: Dict, now: float, max_hours: float) -> Finding:
+    """Is the basket getting to the mix people were promised? `sleeves`: (name, contract, target bps, allowed drift bps, held, price).
+    Filling in steps is fine: the clock starts again each time the worst holding gets a full point closer."""
+    worth = {}
+    for name, c, _, _, held, price in sleeves:
+        try:
+            dec = int(r.read(c, "decimals")) if held else 7
+        except Exception:  # a lending pool is not a token: booked in the vault's own currency
+            dec = 7
+        worth[name] = held * (price or 0) // 10 ** dec
+    total, key, off = sum(worth.values()), f"mix:{vault}", state.setdefault("off_target", {})
+    gaps = {n: abs(worth[n] * 10_000 // total - t) if total else 0 for n, _, t, _, _, _ in sleeves}
+    # The keeper never trades less than $2: a smaller gap can't be closed and isn't worth an alarm.
+    if all(gaps[n] <= band for n, _, _, band, _, _ in sleeves) or max(gaps.values()) * total < KEEPER_SMALLEST_TRADE * 10_000:
+        off.pop(vault, None)
+        return Finding(key, True, f"vault {vault[:8]}... is at its target mix")
+    worst = max(gaps.values())
+    since, best = off.get(vault, (now, worst))
+    if worst <= best - 100:
+        since, best = now, worst
+    off[vault] = [since, best]
+    hours = (now - since) / 3600
+    mix = ", ".join(f"{n} {worth[n] * 100 / total:.0f}% (target {t / 100:g}%)" for n, _, t, _, _, _ in sleeves)
+    return Finding(key, hours <= max_hours, f"vault {vault[:8]}... off its target mix, no progress for {hours:.0f} h: {mix}",
+                   "The keeper can't trade: look at its log for the reason (usually a thin or drained market). Money is safe and can be withdrawn.")
+
+
+def check_pool(r: Reader, label: str, pair: str, asset: str, usdc: str, oracle: str, max_bps: int) -> Finding:
+    """One of our markets against the oracle: too far apart and no basket can buy there."""
+    a, b = (int(x) for x in list(r.read(pair, "get_reserves"))[:2])
+    cash, other = (a, b) if addr(r.read(pair, "token_0")) == usdc else (b, a)
+    fair = r.read(oracle, "asset_price", scval.to_address(asset))
+    if not cash or not other or not fair:
+        return Finding(f"pool:{label}", False, f"{label} market is empty or has no fair price")
+    price = cash * 10 ** 7 // other
+    gap = abs(price - int(fair["price"])) * 10_000 // int(fair["price"])
+    return Finding(f"pool:{label}", gap <= max_bps, f"{label} market is {gap / 100:.1f}% from fair value ({price / 1e7:.4f} against {int(fair['price']) / 1e7:.4f})",
+                   "Baskets can't buy there until it is back within 0.5%.")
+
+
+def check_vault(r: Reader, vault: str, state: Dict, now: float, claim_max_hours: float, ttl_min_days: float, off_target_hours: float = 1.0) -> List[Finding]:
     out: List[Finding] = []
     short = vault[:8] + "..."
     paused = bool(r.read(vault, "is_paused"))
@@ -87,15 +136,18 @@ def check_vault(r: Reader, vault: str, state: Dict, now: float, claim_max_hours:
     cfg = r.read(vault, "get_config")
     oracle = addr(cfg["oracle_contract"])
     claims_seen = state.setdefault("claims_since", {})
+    mix = []
     for s in r.read(vault, "get_sleeves"):
         raw = s["asset_id"]
         a, aid = addr(s["contract_address"]), raw.decode() if isinstance(raw, bytes) else str(raw)
+        price = {"price": STROOPS}
         if int(s["current_balance"]) > 0 and int(s["sleeve_type"]) != 0:
             price = r.read(oracle, "asset_price", scval.to_address(a))
             out.append(Finding(f"price:{vault}:{aid}", price is not None,
                                f"{aid} in vault {short}: {'priced' if price else 'NO VALID PRICE'}",
                                "Deposits and normal redemptions halt while a funded sleeve is unpriced (frozen-sleeve "
                                "redemptions remain available). Check the oracle sources / circuit breaker."))
+        mix.append((aid, a, int(s.get("target_weight_bps", 0)), int(s.get("band_bps", 0)) or 10_000, int(s["current_balance"]), int(price["price"]) if price else None))
         total = int(r.read(vault, "get_claim_total", scval.to_address(a)))
         ck = f"{vault}:{aid}"
         if total > 0:
@@ -106,6 +158,8 @@ def check_vault(r: Reader, vault: str, state: Dict, now: float, claim_max_hours:
         out.append(Finding(f"claims:{ck}", age_h <= claim_max_hours,
                            f"{aid} claims in vault {short} open for {age_h:.0f} h" if total > 0 else f"no open {aid} claims",
                            f"{total} units owed to holders; the keeper settles them once {aid} is priced and cash is available."))
+    if all(m[5] is not None for m in mix):  # an unpriced holding has its own alarm, and its share can't be worked out
+        out.append(check_mix(r, vault, mix, state, now, off_target_hours))
     for label, c in [("vault", vault), ("policy", addr(cfg["policy_contract"])), ("oracle", oracle),
                      ("registry", addr(cfg["registry_contract"]))]:
         days = r.instance_days_left(c)

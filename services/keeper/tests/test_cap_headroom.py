@@ -73,8 +73,11 @@ def test_a_higher_cap_chosen_by_the_user_is_respected():
 
 def test_the_price_rule_is_untouched():
     from constella_keeper.planner import PlanError
+    signed = {"USDC": (5800, 6200), "BLEND_USDC_SUPPLY": (1000, 2000), "USTRY": (2000, 3000)}
     with pytest.raises(PlanError, match="below the oracle minimum"):
-        plan(basket(100 * ONE), ONE, 200, 50, pool(-60), cap_bps=2500)
+        plan(basket(100 * ONE), ONE, 200, 50, pool(-60), cap_bps=2500, bands=signed)
+    # With no bands to break, the lending leg may go ahead; the bad price is still never taken (20 Dec 2026).
+    assert [o.route for o in plan(basket(100 * ONE), ONE, 200, 50, pool(-60), cap_bps=2500).operations] == [ROUTE_BLEND]
 
 
 def test_the_keeper_reads_both_caps_from_the_signed_policy():

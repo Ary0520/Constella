@@ -276,6 +276,37 @@ pub enum VaultError {
     NoClaim = 30,
     /// D-T: a pause is active, or the exit window after the last one has not ended.
     PauseCooldown = 31,
+    /// Step 19: trading already cost this vault MAX_DAILY_TRADE_LOSS_BPS of its value today.
+    DailyLossLimit = 32,
+    /// Step 19: this asset still cannot be delivered (no cash in the lending pool, or the receiver may not hold the token).
+    NotDeliverable = 33,
+    /// Step 19: these shares were bought less than a day ago; in a basket shared with others they cannot leave in kind yet.
+    FreshShares = 34,
+}
+
+/// Step 19: the most that trading may cost a vault per day, in bps of its value at oracle prices. Filling a whole basket at the
+/// worst allowed price (0.5 %) costs 0.5 % of what is bought, so honest trading stays well under it; a stolen keeper key that
+/// trades back and forth does not.
+pub const MAX_DAILY_TRADE_LOSS_BPS: i128 = 50;
+const DAY_SECONDS: u64 = 86_400;
+/// Step 19: a step counts as closer to the limits only if it moves at least this many times what it costs. An honest trade at the
+/// worst allowed price moves 200 times its cost.
+const PROGRESS_PER_LOSS: i128 = 50;
+/// Step 19: shares bought from a basket shared with others wait this long before they can leave in kind. Deposits are priced by
+/// the oracle and an exit in kind pays the real assets, so without it anyone could buy at a price that lags the market and walk
+/// out with the difference in one transaction, at the others' cost. Leaving in dollars is never held back.
+pub const FRESH_SECONDS: u64 = 86_400;
+/// Waiting times end on a multiple of this, so a holder has at most 7 batches. They are never averaged: mixing new shares with old
+/// ones must not let the new ones out early (found by the second attack review).
+const FRESH_BATCH_SECONDS: u64 = 4 * 3600;
+const FRESH_TTL_LEDGERS: u32 = 2 * 17_280;
+
+/// What trading cost since `since` (a day at a time, in the vault's currency). Gains are not counted.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TradeLoss {
+    pub since: u64,
+    pub lost: i128,
 }
 
 /// Timelock between proposing and executing a WASM upgrade (CONTRACTS-SPEC:
@@ -430,6 +461,13 @@ pub enum DataKey {
     PendingRouter(u32),
     /// Audit A3: daily conservative NAV points (persistent, bounded).
     NavHistory,
+    /// Step 19: what trading cost today.
+    TradeLoss,
+    /// Step 19: units of an asset kept for a holder who left in kind while it could not be delivered (holder, asset).
+    /// Counted in `ClaimTotal` with the claims of `redeem_frozen`, but paid only as the asset itself, never in cash.
+    OwedInKind(Address, Address),
+    /// Step 19: shares bought less than a day ago (temporary storage): [(how many, until when), ...], earliest first.
+    Fresh(Address),
 }
 
 // Rebalance proposal types - mirrors of constella-policy (keep in lockstep;
@@ -607,6 +645,7 @@ pub struct RegistryAssetEntryRef {
 #[contractclient(name = "AssetRegistryClient")]
 pub trait AssetRegistryInterface {
     fn is_registered(env: Env, contract_address: Address) -> bool;
+    fn get_asset(env: Env, asset_id: Symbol) -> Option<RegistryAssetEntryRef>;
     fn get_asset_by_address(env: Env, contract_address: Address) -> Option<RegistryAssetEntryRef>;
 }
 
@@ -899,6 +938,32 @@ pub struct FrozenRedemptionExecuted {
     pub cash: i128,
 }
 
+/// Step 19: what leaving in kind gave: `paid` now (token, amount; the vault's currency first), and `owed`: units of holdings
+/// that could not be delivered, kept for the receiver until `collect_in_kind`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InKind {
+    pub paid: Vec<(Address, i128)>,
+    pub owed: Vec<(Address, i128)>,
+}
+
+#[contractevent(topics = ["REDEEMED_IN_KIND"], data_format = "vec")]
+pub struct RedeemedInKind {
+    pub owner: Address,
+    pub receiver: Address,
+    pub shares: i128,
+    pub paid: Vec<(Address, i128)>,
+    pub owed: Vec<(Address, i128)>,
+}
+
+#[contractevent(topics = ["COLLECTED_IN_KIND"], data_format = "vec")]
+pub struct CollectedInKind {
+    pub holder: Address,
+    pub to: Address,
+    pub asset: Address,
+    pub units: i128,
+}
+
 #[contractevent(topics = ["CLAIM_RECORDED"], data_format = "vec")]
 pub struct ClaimRecorded {
     #[topic]
@@ -1004,10 +1069,9 @@ fn signed_targets(env: &Env, config: &VaultConfig, sleeves: &Vec<SleeveState>) -
 
 /// Audit W1b: value every sleeve as actually held (measured balance, capped
 /// by the booked balance, at its asset's median price; cash at face value)
-/// under its registry asset ID, and require the signed policy to accept the
-/// result. A missing price stops with `OracleUnavailable` (Rule 5); a policy
-/// rejection stops with `AllocationOutOfPolicy`. Panics revert the trades.
-fn check_actual_allocation(env: &Env, config: &VaultConfig, sleeves: &Vec<SleeveState>) {
+/// under its registry asset ID. A missing price stops with `OracleUnavailable`
+/// (Rule 5).
+fn valued_holdings(env: &Env, config: &VaultConfig, sleeves: &Vec<SleeveState>) -> Vec<(Symbol, i128)> {
     let oracle = NavOracleClient::new(env, &config.oracle_contract);
     let registry = AssetRegistryClient::new(env, &config.registry_contract);
     let scale = share_scale(env);
@@ -1023,11 +1087,119 @@ fn check_actual_allocation(env: &Env, config: &VaultConfig, sleeves: &Vec<Sleeve
         };
         holdings.push_back((id, value));
     }
+    holdings
+}
+
+fn total_of(env: &Env, holdings: &Vec<(Symbol, i128)>) -> i128 {
+    holdings.iter().fold(0i128, |a, (_, v)| a.checked_add(v).unwrap_or_else(|| panic_with_error!(env, VaultError::MathOverflow)))
+}
+
+/// Audit W1b + step 19: after the trades, the signed policy must accept what
+/// the vault actually holds - or the trades must have brought it closer.
+///
+/// "Closer" (step 19): a thin market cannot take one trade that lands inside
+/// every limit, so a basket far outside them could never get back (97 % cash
+/// for half a day; a holder could not get out). Measured against the same
+/// total, no limit may be broken by more than before, so nothing that was
+/// inside a limit leaves it, and at least one must be broken by less - by at
+/// least PROGRESS_PER_LOSS times what the trades cost. Without that last part
+/// simply losing money counts as progress: it shrinks a cash pile that is too
+/// big (found by test: a trade there and back was accepted).
+fn check_actual_allocation(env: &Env, config: &VaultConfig, before: &Vec<(Symbol, i128)>, after: &Vec<(Symbol, i128)>) {
     let verdict = PolicyClient::new(env, &config.policy_contract)
-        .validate_holdings(&env.current_contract_address(), &holdings);
-    if !verdict.is_valid {
+        .validate_holdings(&env.current_contract_address(), after);
+    if verdict.is_valid {
+        return;
+    }
+    let total = total_of(env, before);
+    let (was, is) = (broken_by(env, config, before, total), broken_by(env, config, after, total));
+    let cost = mul_div(env, (total - total_of(env, after)).max(0), PROGRESS_PER_LOSS * 10_000, 1, false);
+    let mut closer = false;
+    for (a, b) in was.iter().zip(is.iter()) {
+        if b > a {
+            panic_with_error!(env, VaultError::AllocationOutOfPolicy);
+        }
+        closer |= a - b > cost;
+    }
+    if !closer {
         panic_with_error!(env, VaultError::AllocationOutOfPolicy);
     }
+}
+
+/// The policy's own reading of a cash sleeve (constella-policy `is_cash_sleeve`, lockstep).
+fn counts_as_cash(env: &Env, sleeve_type: &Symbol) -> bool {
+    let text = SymbolStr::from_val(env, &sleeve_type.to_symbol_val());
+    let b: &[u8] = text.as_ref();
+    b.eq_ignore_ascii_case(b"cash") || b.eq_ignore_ascii_case(b"cash_stable") || b.eq_ignore_ascii_case(b"cash_sleeve") || b == b"numeraire"
+}
+
+/// By how much each signed limit is broken, in value x 10,000 (0 = respected): per holding its band and the single-asset cap,
+/// per issuer its cap, and the cash floor. The same limits as the policy's `check_holdings`; a holding the policy no longer
+/// declares may only shrink. `holdings` are in sleeve order, so two results compare entry by entry.
+fn broken_by(env: &Env, config: &VaultConfig, holdings: &Vec<(Symbol, i128)>, total: i128) -> Vec<i128> {
+    let policy = PolicyClient::new(env, &config.policy_contract);
+    let me = env.current_contract_address();
+    let terms = match policy.get_policy_config(&me) {
+        Some(t) if t.is_active => t,
+        _ => panic_with_error!(env, VaultError::AllocationOutOfPolicy),
+    };
+    let targets = policy.get_sleeve_targets(&me);
+    let registry = AssetRegistryClient::new(env, &config.registry_contract);
+    let numeraire = Symbol::new(env, "numeraire");
+    let times = |a: i128, b: i128| a.checked_mul(b).unwrap_or_else(|| panic_with_error!(env, VaultError::MathOverflow));
+    let over = |v: i128, bps: u32| (times(v, 10_000) - times(total, bps as i128)).max(0);
+    let mut out = Vec::new(env);
+    let mut issuers: Vec<(Symbol, i128)> = Vec::new(env);
+    let mut cash = 0i128;
+    for (id, v) in holdings.iter() {
+        let target = targets.iter().find(|t| t.asset_id == id);
+        let (lo, hi) = target.as_ref().map(|t| (t.min_band_bps, t.max_band_bps)).unwrap_or((0, 0));
+        out.push_back((times(total, lo as i128) - times(v, 10_000)).max(0));
+        out.push_back(over(v, hi));
+        if target.as_ref().is_some_and(|t| counts_as_cash(env, &t.sleeve_type)) {
+            cash += v;
+        }
+        if target.is_some_and(|t| t.sleeve_type == numeraire) {
+            continue; // decision D-A: the vault's own currency is exempt from both caps
+        }
+        out.push_back(over(v, terms.max_single_asset_bps));
+        let issuer = match registry.get_asset(&id) {
+            Some(e) => e.issuer,
+            None => panic_with_error!(env, VaultError::AssetNotRegistered),
+        };
+        match (0..issuers.len()).find(|k| issuers.get_unchecked(*k).0 == issuer) {
+            Some(k) => {
+                let (name, sum) = issuers.get_unchecked(k);
+                issuers.set(k, (name, sum + v));
+            }
+            None => issuers.push_back((issuer, v)),
+        }
+    }
+    for (_, sum) in issuers.iter() {
+        out.push_back(over(sum, terms.max_issuer_bps));
+    }
+    out.push_back((times(total, terms.min_liquidity_sleeve_bps as i128) - times(cash, 10_000)).max(0));
+    out
+}
+
+/// `broken_by` for holdings measured against their own total (tests compare it with the policy's verdict).
+#[doc(hidden)]
+pub fn limits_broken(env: &Env, holdings: &Vec<(Symbol, i128)>) -> Vec<i128> {
+    broken_by(env, &get_config(env), holdings, total_of(env, holdings))
+}
+
+/// Step 19: count what the trades cost at oracle prices, and stop when a day's trading has cost too much.
+fn record_trade_loss(env: &Env, before: i128, after: i128) {
+    let now = env.ledger().timestamp();
+    let mut day: TradeLoss = env.storage().instance().get(&DataKey::TradeLoss).unwrap_or(TradeLoss { since: now, lost: 0 });
+    if now >= day.since.saturating_add(DAY_SECONDS) {
+        day = TradeLoss { since: now, lost: 0 };
+    }
+    day.lost += (before - after).max(0);
+    if day.lost > mul_div(env, before, MAX_DAILY_TRADE_LOSS_BPS, 10_000, false) {
+        panic_with_error!(env, VaultError::DailyLossLimit);
+    }
+    env.storage().instance().set(&DataKey::TradeLoss, &day);
 }
 
 /// Total value of all sleeves and the latest oracle timestamp involved.
@@ -1145,6 +1317,7 @@ fn shares_for_withdraw(env: &Env, assets: i128, nav: i128) -> i128 {
 /// operator), mints `shares` to `receiver`, books the cash sleeve, emits events.
 fn deposit_shares(env: &Env, receiver: &Address, from: &Address, operator: &Address, assets: i128, shares: i128) {
     OzVault::deposit_internal(env, receiver, assets, shares, from, operator);
+    add_fresh(env, receiver, shares, (env.ledger().timestamp() + FRESH_SECONDS).div_ceil(FRESH_BATCH_SECONDS) * FRESH_BATCH_SECONDS);
     update_cash_sleeve_balance(env, assets, true);
     Mint { to: receiver.clone(), amount: shares }.publish(env);
     Deposit { operator: operator.clone(), from: from.clone(), receiver: receiver.clone(), assets, shares }.publish(env);
@@ -1183,6 +1356,7 @@ fn withdraw_shares(env: &Env, receiver: &Address, owner: &Address, operator: &Ad
     }
     update_cash_sleeve_balance(env, assets, false);
     OzVault::withdraw_internal(env, receiver, owner, assets, shares, operator);
+    drop_fresh(env, owner, shares);
     Burn { from: owner.clone(), amount: shares }.publish(env);
     Withdraw { operator: operator.clone(), receiver: receiver.clone(), owner: owner.clone(), assets, shares }.publish(env);
 }
@@ -1217,6 +1391,27 @@ fn real_holding(env: &Env, sleeve: &SleeveState) -> i128 {
         }
         None => real_balance(env, &sleeve.contract_address),
     }
+}
+
+/// Step 19: send `units` of a holding to `to` as the asset itself: the token, or lending withdrawn from its pool straight to
+/// `to`. Returns (token, amount), or None when it cannot be delivered now - a failed call leaves no trace. Nothing is booked.
+fn deliver(env: &Env, sleeve: &SleeveState, units: i128, to: &Address) -> Option<(Address, i128)> {
+    let me = env.current_contract_address();
+    let Some(pos) = blend_of(env, sleeve) else {
+        let token = token::Client::new(env, &sleeve.contract_address);
+        return matches!(token.try_transfer(&me, to, &units), Ok(Ok(()))).then(|| (sleeve.contract_address.clone(), units));
+    };
+    let pool = BlendPoolClient::new(env, &pos.pool);
+    // Blend burns ceil(amount / b_rate) bTokens: rounding the amount down keeps that <= units.
+    let Ok(Ok(reserve)) = pool.try_get_reserve(&pos.underlying) else { return None };
+    let amount = mul_div(env, units, reserve.data.b_rate, BLEND_RATE_SCALE, false);
+    if amount == 0 {
+        return Some((pos.underlying, 0)); // worth less than one unit of what it lends
+    }
+    let underlying = token::Client::new(env, &pos.underlying);
+    let had = underlying.balance(to);
+    let request = BlendRequestRef { request_type: BLEND_WITHDRAW, address: pos.underlying.clone(), amount };
+    matches!(pool.try_submit(&me, &me, to, &vec![env, request]), Ok(Ok(_))).then(|| (pos.underlying, underlying.balance(to) - had))
 }
 
 /// Decision D-H: one Blend leg. Supply when `asset_out` is a Blend position
@@ -1367,6 +1562,76 @@ fn mint_shares_internal(env: &Env, receiver: &Address, shares: i128) {
     Mint { to: receiver.clone(), amount: shares }.publish(env);
 }
 
+/// Step 19: `who`'s batches of fresh shares, earliest first.
+fn fresh_of(env: &Env, who: &Address) -> Vec<(i128, u64)> {
+    let now = env.ledger().timestamp();
+    let all: Vec<(i128, u64)> = env.storage().temporary().get(&DataKey::Fresh(who.clone())).unwrap_or_else(|| Vec::new(env));
+    let mut out = Vec::new(env);
+    for (n, until) in all.iter() {
+        if until > now {
+            out.push_back((n, until));
+        }
+    }
+    out
+}
+
+fn fresh_total(batches: &Vec<(i128, u64)>) -> i128 {
+    batches.iter().map(|(n, _)| n).sum()
+}
+
+fn set_fresh(env: &Env, who: &Address, batches: &Vec<(i128, u64)>) {
+    let key = DataKey::Fresh(who.clone());
+    if batches.is_empty() {
+        env.storage().temporary().remove(&key);
+        return;
+    }
+    env.storage().temporary().set(&key, batches);
+    env.storage().temporary().extend_ttl(&key, FRESH_TTL_LEDGERS, FRESH_TTL_LEDGERS);
+}
+
+fn add_fresh(env: &Env, who: &Address, n: i128, until: u64) {
+    if n <= 0 {
+        return;
+    }
+    let mut batches = fresh_of(env, who);
+    let mut at = batches.len();
+    for i in 0..batches.len() {
+        let (had, then) = batches.get_unchecked(i);
+        if then == until {
+            batches.set(i, (had + n, until));
+            set_fresh(env, who, &batches);
+            return;
+        }
+        if then > until {
+            at = i;
+            break;
+        }
+    }
+    batches.insert(at, (n, until));
+    set_fresh(env, who, &batches);
+}
+
+/// `n` of `who`'s shares go away (sent or paid out in dollars). The newest fresh ones go first, so passing shares on - also
+/// through a lending pool and back - never makes them older. Returns the fresh batches that left.
+fn drop_fresh(env: &Env, who: &Address, n: i128) -> Vec<(i128, u64)> {
+    let mut batches = fresh_of(env, who);
+    let mut gone = Vec::new(env);
+    let mut left = n;
+    while left > 0 {
+        let Some((had, until)) = batches.pop_back() else { break };
+        let take = had.min(left);
+        left -= take;
+        gone.push_back((take, until));
+        if had > take {
+            batches.push_back((had - take, until));
+        }
+    }
+    if !gone.is_empty() {
+        set_fresh(env, who, &batches);
+    }
+    gone
+}
+
 /// Moves `amount` shares from `from` to `to` (SEP-41 transfer semantics).
 ///
 /// Audit V1: the previous inline implementation read `to`'s balance before
@@ -1382,6 +1647,9 @@ fn move_shares(env: &Env, from: &Address, to: &Address, amount: i128) {
         return;
     }
     Base::update(env, Some(from), Some(to), amount);
+    for (n, until) in drop_fresh(env, from, amount).iter() {
+        add_fresh(env, to, n, until);
+    }
 }
 
 fn burn_shares_internal(env: &Env, owner: &Address, shares: i128) {
@@ -1390,6 +1658,7 @@ fn burn_shares_internal(env: &Env, owner: &Address, shares: i128) {
     }
     Base::update(env, Some(owner), None, shares);
     decrease_total_supply(env, shares);
+    drop_fresh(env, owner, shares);
 
     Burn { from: owner.clone(), amount: shares }.publish(env);
 }
@@ -1676,6 +1945,138 @@ impl StrategyVault {
         withdraw_shares(&env, &receiver, &owner, &operator, cash, shares);
         FrozenRedemptionExecuted { owner, receiver, shares, cash }.publish(&env);
         FrozenRedemption { cash, claims }
+    }
+
+    /// Step 19 (VAULT-DESIGN "redemption in kind"): burn `shares` and take the
+    /// same share of every holding as it is: cash, the other tokens
+    /// themselves, and lending withdrawn from its pool. It needs no market and
+    /// no price, so a holder can always leave with what is theirs. Every
+    /// holding shrinks in proportion (rounded down, in the vault's favour), so
+    /// the mix, the cash floor and the value of every other share stay as they
+    /// were. A holding that cannot be delivered now (the lending pool has no
+    /// cash, the receiver may not hold the token) never blocks the rest: its
+    /// units leave the books and wait for the receiver (`collect_in_kind`).
+    /// Same permissions as `redeem`: operator's signature and allowance,
+    /// pause, fees first. Simulate it for a preview.
+    pub fn redeem_in_kind(env: Env, shares: i128, receiver: Address, owner: Address, operator: Address) -> InKind {
+        operator.require_auth();
+        if is_vault_paused(&env) {
+            panic_with_error!(&env, VaultError::VaultPaused);
+        }
+        if shares <= 0 {
+            panic_with_error!(&env, VaultError::ZeroAmount);
+        }
+        if receiver == env.current_contract_address() {
+            panic_with_error!(&env, VaultError::Unauthorized); // it would burn the shares for nothing
+        }
+        if operator != owner && Base::allowance(&env, &owner, &operator) < shares {
+            panic_with_error!(&env, VaultError::InsufficientAllowance);
+        }
+        if Base::balance(&env, &owner) < shares {
+            panic_with_error!(&env, VaultError::InsufficientBalance);
+        }
+        let config = get_config(&env);
+        accrue_fees_internal(&env, &config);
+        let supply = share_supply(&env);
+        // Fresh shares wait, unless the rest of the basket is only the fee's shares and at most one share of dust: then there is
+        // nobody to take from.
+        let (held, fresh) = (Base::balance(&env, &owner), fresh_of(&env, &owner));
+        let fees = if owner == config.treasury { 0 } else { Base::balance(&env, &config.treasury) };
+        if shares > held - fresh_total(&fresh) && supply - held - fees > share_scale(&env) {
+            panic_with_error!(&env, VaultError::FreshShares);
+        }
+        let mut sleeves: Vec<SleeveState> = env.storage().instance().get(&DataKey::Sleeves).unwrap_or_else(|| Vec::new(&env));
+        let (mut paid, mut owed): (Vec<(Address, i128)>, Vec<(Address, i128)>) = (Vec::new(&env), Vec::new(&env));
+        let (mut cash, mut lent) = (0i128, 0i128);
+        for i in 0..sleeves.len() {
+            let mut sleeve = sleeves.get_unchecked(i);
+            let units = mul_div(&env, sleeve_holdings(&env, &sleeve), shares, supply, false);
+            if units == 0 {
+                continue;
+            }
+            if sleeve.sleeve_type == SleeveType::CashStable {
+                cash = units; // booked and paid by `withdraw_shares` below
+                continue;
+            }
+            let asset = sleeve.contract_address.clone();
+            match deliver(&env, &sleeve, units, &receiver) {
+                Some((token, amount)) if token == config.numeraire => lent += amount,
+                Some((token, amount)) => paid.push_back((token, amount)),
+                None => {
+                    let key = DataKey::OwedInKind(receiver.clone(), asset.clone());
+                    let before: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+                    env.storage().persistent().set(&key, &(before + units));
+                    env.storage().persistent().extend_ttl(&key, CLAIM_TTL_THRESHOLD, CLAIM_TTL_EXTEND_TO);
+                    let total_key = DataKey::ClaimTotal(asset.clone());
+                    let total: i128 = env.storage().instance().get(&total_key).unwrap_or(0);
+                    env.storage().instance().set(&total_key, &(total + units));
+                    owed.push_back((asset, units));
+                }
+            }
+            sleeve.current_balance -= units;
+            sleeves.set(i, sleeve);
+        }
+        env.storage().instance().set(&DataKey::Sleeves, &sleeves);
+        if cash + lent == 0 && paid.is_empty() && owed.is_empty() {
+            panic_with_error!(&env, VaultError::ZeroAmount);
+        }
+        withdraw_shares(&env, &receiver, &owner, &operator, cash, shares);
+        // It was the settled shares that left: put the fresh marks back, for at most what is still held.
+        set_fresh(&env, &owner, &fresh);
+        drop_fresh(&env, &owner, fresh_total(&fresh) - (held - shares));
+        paid.push_front((config.numeraire, cash + lent));
+        RedeemedInKind { owner, receiver, shares, paid: paid.clone(), owed: owed.clone() }.publish(&env);
+        InKind { paid, owed }
+    }
+
+    /// Step 19: take `units` of `asset` that were kept for `holder`, as the
+    /// asset itself, sent to `to`. If tokens were clawed back meanwhile, the
+    /// payment is capped pro rata, exactly like `settle_claim`.
+    pub fn collect_in_kind(env: Env, holder: Address, asset: Address, units: i128, to: Address) -> (Address, i128) {
+        holder.require_auth();
+        if is_vault_paused(&env) {
+            panic_with_error!(&env, VaultError::VaultPaused);
+        }
+        if to == env.current_contract_address() {
+            panic_with_error!(&env, VaultError::Unauthorized);
+        }
+        let key = DataKey::OwedInKind(holder.clone(), asset.clone());
+        let kept: i128 = env.storage().persistent().get(&key).unwrap_or(0);
+        if units <= 0 || units > kept {
+            panic_with_error!(&env, VaultError::NoClaim);
+        }
+        let sleeves: Vec<SleeveState> = env.storage().instance().get(&DataKey::Sleeves).unwrap_or_else(|| Vec::new(&env));
+        let sleeve = sleeves.get_unchecked(sleeve_index(&sleeves, &asset));
+        let total_key = DataKey::ClaimTotal(asset.clone());
+        let total: i128 = env.storage().instance().get(&total_key).unwrap_or(0);
+        let present = (real_holding(&env, &sleeve) - sleeve.current_balance).max(0);
+        let due = if present >= total { units } else { mul_div(&env, units, present, total, false) };
+        let Some(out) = deliver(&env, &sleeve, due, &to) else { panic_with_error!(&env, VaultError::NotDeliverable) };
+        if units == kept {
+            env.storage().persistent().remove(&key);
+        } else {
+            env.storage().persistent().set(&key, &(kept - units));
+            env.storage().persistent().extend_ttl(&key, CLAIM_TTL_THRESHOLD, CLAIM_TTL_EXTEND_TO);
+        }
+        env.storage().instance().set(&total_key, &(total - units));
+        CollectedInKind { holder, to, asset, units }.publish(&env);
+        out
+    }
+
+    /// Step 19: (how many of `owner`'s shares cannot leave in kind yet, when the last of them can). See FRESH_SECONDS.
+    pub fn fresh_shares(env: Env, owner: Address) -> (i128, u64) {
+        let batches = fresh_of(&env, &owner);
+        (fresh_total(&batches), batches.last().map(|(_, until)| until).unwrap_or(0))
+    }
+
+    /// Step 19: units of `asset` kept for `holder` (see `redeem_in_kind`).
+    pub fn get_owed_in_kind(env: Env, holder: Address, asset: Address) -> i128 {
+        env.storage().persistent().get(&DataKey::OwedInKind(holder, asset)).unwrap_or(0)
+    }
+
+    /// Step 19: what trading cost this vault in the current day (see MAX_DAILY_TRADE_LOSS_BPS).
+    pub fn trade_loss(env: Env) -> TradeLoss {
+        env.storage().instance().get(&DataKey::TradeLoss).unwrap_or(TradeLoss { since: 0, lost: 0 })
     }
 
     /// Audit V6: settle `holder`'s claim on `asset` in cash once the asset has
@@ -2594,7 +2995,9 @@ impl StrategyVault {
     /// vault's own balances and must deliver at least `min_amount_out`;
     /// sleeve holdings are booked from those measured deltas only. Finally
     /// (audit W1b) the vault's ACTUAL holdings - not the claimed
-    /// `weights_after` - must satisfy the signed bands, caps and floor.
+    /// `weights_after` - must satisfy the signed bands, caps and floor, or
+    /// (step 19) have come closer to them. A day's trading may cost at most
+    /// MAX_DAILY_TRADE_LOSS_BPS of the vault.
     pub fn rebalance(env: Env, proposal: RebalanceProposal) {
         let keeper: Address = env.storage().instance().get(&DataKey::Keeper)
             .unwrap_or_else(|| panic_with_error!(&env, VaultError::Unauthorized));
@@ -2616,6 +3019,7 @@ impl StrategyVault {
         }
 
         let mut sleeves: Vec<SleeveState> = env.storage().instance().get(&DataKey::Sleeves).unwrap_or_else(|| Vec::new(&env));
+        let before = valued_holdings(&env, &config, &sleeves);
         for op in proposal.operations.iter() {
             let has = |a: &Address| sleeves.iter().any(|s| s.contract_address == *a);
             if !has(&op.asset_in) || !has(&op.asset_out) {
@@ -2650,7 +3054,9 @@ impl StrategyVault {
             sleeves.set(i_out, s_out);
             RebalanceStep { proposer: keeper.clone(), asset_in: op.asset_in.clone(), asset_out: op.asset_out.clone(), spent, received }.publish(&env);
         }
-        check_actual_allocation(&env, &config, &sleeves);
+        let after = valued_holdings(&env, &config, &sleeves);
+        check_actual_allocation(&env, &config, &before, &after);
+        record_trade_loss(&env, total_of(&env, &before), total_of(&env, &after));
         env.storage().instance().set(&DataKey::Sleeves, &sleeves);
         RebalanceComplete { proposer: keeper, steps: proposal.operations.len() }.publish(&env);
     }

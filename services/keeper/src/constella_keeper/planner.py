@@ -10,23 +10,33 @@ Trades go through the vault currency (hub): overweight sleeves are sold for
 it, underweight sleeves are bought with it, sells first. Every leg's
 minimum output is the ORACLE value of what goes in, less the policy's
 maximum slippage - so a pool trading away from the oracle makes the plan
-fail here instead of trading at a bad price. The keeper never decides what
-is allowed: the policy contract validates the proposal and the vault
+fail here instead of trading at a bad price. A trade too big for the pool
+shrinks to what the pool fills at that same minimum, and is sent only if
+every holding then ends inside its signed band, which the policy requires of
+any rebalance, whole or partial. The keeper never decides what is allowed: the policy contract validates the proposal and the vault
 re-checks its actual holdings after the trades.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 ROUTE_SOROSWAP = 1
 ROUTE_BLEND = 4
 # The vault rejects a holding above its signed cap to the last unit (error 27). Aim this far under it, so a price that
 # moves between planning and trading cannot tip it over.
 CAP_MARGIN_BPS = 10
+# The smallest part of a trade worth sending, in whole units of the vault currency ($2). Not a share of what is missing: that
+# kept a large basket from ever starting on a thin pool.
+PART_MIN = 2
+# How far under the live quote a trade may still fill. The oracle minimum always applies on top; this only stops us from offering
+# the whole 0.5% to whoever trades just ahead of us.
+QUOTE_TOLERANCE_BPS = 10
+SEARCH_STEPS = 9                  # each step is one network call; 9 halvings find the size to within 0.2%
 
 
 class PlanError(RuntimeError):
+    short: tuple = ()      # (asset_in, asset_out) of the trades the market could not take
     pass
 
 
@@ -57,6 +67,10 @@ class Plan:
     operations: List[Trade]
     weights_after: List[Tuple[str, int]]
     drift_bps: dict = field(default_factory=dict)
+    trimmed: List[str] = field(default_factory=list)   # trades made smaller or skipped because the pool is too small
+    total: int = 0                                     # the basket's value before, in vault currency
+    short: List[Tuple[str, str]] = field(default_factory=list)  # (asset_in, asset_out) of those trades
+    cost: int = 0                                      # what trading takes away from it at today's quotes
 
 
 def value(s: Sleeve, scale: int) -> int:
@@ -100,6 +114,7 @@ def needs_rebalance(sleeves: List[Sleeve], scale: int, default_band_bps: int) ->
 
 
 Quote = Callable[[str, str, int], int]
+Bands = Dict[str, Tuple[int, int]]  # {asset_id: (min_bps, max_bps)}, from the signed policy
 
 
 def min_out_for(s_in: Sleeve, s_out: Sleeve, amount_in: int, max_slippage_bps: int) -> int:
@@ -120,13 +135,50 @@ def min_out_for(s_in: Sleeve, s_out: Sleeve, amount_in: int, max_slippage_bps: i
     return m
 
 
+def outside_signed_limits(values: Dict[str, int], sleeves: List[Sleeve], cap_bps: Optional[int], bands: Optional[Bands]) -> List[str]:
+    """What the vault would reject after trading (policy `check_holdings`, exact): a holding outside its signed band, or a
+    non-cash holding over the signed limit on any one holding."""
+    total, out = sum(values.values()), []
+    for s in sleeves:
+        v, at = values[s.asset_id] * 10000, f"{s.asset_id} at {values[s.asset_id] * 10000 // total} bps"
+        lo, hi = (bands or {}).get(s.asset_id, (0, 10000))
+        if not total * lo <= v <= total * hi:
+            out.append(f"{at}, outside its signed band {lo}-{hi}")
+        elif not s.is_cash and cap_bps is not None and v > total * cap_bps:
+            out.append(f"{at}, over the signed limit {cap_bps}")
+    return out
+
+
+def closer(before: Dict[str, int], after: Dict[str, int], sleeves: List[Sleeve], cap_bps: Optional[int], bands: Optional[Bands]) -> bool:
+    """The vault's own test for a step (constella-vault-strategy `check_actual_allocation`): measured against the same total, no
+    limit broken by more than before, and at least one by less, by over 50 times what the trades cost."""
+    total = sum(before.values())
+
+    def broken(v: Dict[str, int]) -> List[int]:
+        out = []
+        for s in sleeves:
+            lo, hi = (bands or {}).get(s.asset_id, (0, 10000))
+            out += [max(total * lo - v[s.asset_id] * 10000, 0), max(v[s.asset_id] * 10000 - total * hi, 0)]
+            if not s.is_cash and cap_bps is not None:
+                out.append(max(v[s.asset_id] * 10000 - total * cap_bps, 0))
+        return out
+    was, now = broken(before), broken(after)
+    cost = max(total - sum(after.values()), 0) * 50 * 10000
+    return all(b <= a for a, b in zip(was, now)) and any(a - b > cost for a, b in zip(was, now))
+
+
 def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_bps: int,
-         quote: Quote, min_trade_value: int = 1, cap_bps: Optional[int] = None) -> Optional[Plan]:
+         quote: Quote, min_trade_value: int = 1, cap_bps: Optional[int] = None,
+         bands: Optional[Bands] = None, steps: bool = False) -> Optional[Plan]:
     """A proposal that brings every sleeve to its target, or None when all
     sleeves are within their bands. `quote(asset_in, asset_out, amount_in)`
     returns the AMM's expected output (Soroswap legs only). `cap_bps` is the
     signed limit on any one non-cash holding: the plan never aims above it, and
-    buys less when the pool pays more than the oracle value."""
+    buys less when the pool pays more than the oracle value. `bands` are the
+    signed limits per holding: a plan made smaller by a thin pool is returned
+    only if it still ends inside them (the policy rejects it otherwise).
+    `steps`: the vault has the step-19 code, which also accepts a trade that ends
+    closer to its limits; the proposal then states the signed targets."""
     drift = needs_rebalance(sleeves, scale, default_band_bps)
     if not drift:
         return None
@@ -138,15 +190,46 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
         raise PlanError("invalid slippage limit")
     total = sum(value(s, scale) for s in sleeves)
 
-    def leg(s_in: Sleeve, s_out: Sleeve, amount_in: int, blend: bool) -> Trade:
+    trimmed: List[str] = []
+    short: List[Tuple[str, str]] = []
+
+    def refuse(why: str) -> PlanError:
+        e = PlanError(why)
+        e.short = tuple(short)
+        return e
+    real = {s.asset_id: value(s, scale) for s in sleeves}  # as the vault will measure it: what the pool really pays
+
+    def leg(s_in: Sleeve, s_out: Sleeve, amount_in: int, blend: bool) -> Optional[Trade]:
+        """The trade, made smaller if the pool can't fill it at the oracle minimum; None if no size worth sending fits."""
+        name = f"{s_in.asset_id}->{s_out.asset_id}"
         min_out = min_out_for(s_in, s_out, amount_in, max_slippage_bps)
         if min_out <= 0:
-            raise PlanError(f"{s_in.asset_id}->{s_out.asset_id}: trade too small")
-        if not blend:
-            q = quote(s_in.address, s_out.address, amount_in)
-            if q < min_out:
-                raise PlanError(f"{s_in.asset_id}->{s_out.asset_id}: pool quote {q} is below the oracle minimum {min_out}; "
-                                "not trading against an off-oracle pool")
+            raise PlanError(f"{name}: trade too small")
+        if blend:
+            got_value = amount_in * s_in.price // 10 ** s_in.decimals
+        else:
+            def fill(n: int) -> int:  # what the pool pays for n, or 0 when that is under the oracle minimum for n
+                q = quote(s_in.address, s_out.address, n)
+                return q if q >= min_out_for(s_in, s_out, n, max_slippage_bps) > 0 else 0
+            got = fill(amount_in)
+            if not got:
+                short.append((s_in.address, s_out.address))
+                lo, hi = max(PART_MIN * scale * 10 ** s_in.decimals // s_in.price, 1), amount_in
+                got = fill(lo) if lo < hi else 0
+                if not got:
+                    trimmed.append(f"{name}: pool quote for {amount_in} is below the oracle minimum {min_out}, and no smaller "
+                                   "size fits; not trading against an off-oracle pool")
+                    return None
+                for _ in range(SEARCH_STEPS):
+                    mid = (lo + hi) // 2
+                    q = fill(mid)
+                    lo, hi, got = (mid, hi, q) if q else (lo, mid, got)
+                trimmed.append(f"{name}: the pool fills only {lo} of {amount_in} at the oracle minimum")
+                amount_in, min_out = lo, min_out_for(s_in, s_out, lo, max_slippage_bps)
+            min_out = max(min_out, got * (10_000 - QUOTE_TOLERANCE_BPS) // 10_000)
+            got_value = got * s_out.price // 10 ** s_out.decimals
+        real[s_in.asset_id] -= amount_in * s_in.price // 10 ** s_in.decimals
+        real[s_out.asset_id] += got_value
         return Trade(s_in.address, s_out.address, amount_in, min_out, ROUTE_BLEND if blend else ROUTE_SOROSWAP)
 
     # Flow netting (step 6; EXECUTION.md Steps 1-2, RISKS R04): trade only the
@@ -200,8 +283,10 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
             units = min((-delta) * scale // s.price, s.held)
             if units <= 0:
                 continue
-            out_value = units * s.price // scale
             t = leg(s, hub, units, s.is_blend)
+            if t is None:
+                continue
+            out_value = t.amount_in * s.price // scale
             sells.append(t)
             cash_in += t.min_amount_out
             after[s.asset_id] -= out_value
@@ -230,13 +315,25 @@ def plan(sleeves: List[Sleeve], scale: int, default_band_bps: int, max_slippage_
                 amount = amount * max(room, 0) // got
             if amount < max(min_trade_value, 1):
                 continue
-        ops.append(leg(hub, s, amount, s.is_blend))
-        after[s.asset_id] += amount
-        after[hub.asset_id] -= amount
+        t = leg(hub, s, amount, s.is_blend)
+        if t is None:
+            continue
+        ops.append(t)
+        after[s.asset_id] += t.amount_in
+        after[hub.asset_id] -= t.amount_in
+    ids = [s.asset_id for s in sleeves]
+    if steps and ops and outside_signed_limits(real, sleeves, cap_bps, bands):
+        if not closer({s.asset_id: value(s, scale) for s in sleeves}, real, sleeves, cap_bps, bands):
+            raise refuse("; ".join(trimmed + ["what can be traded now would not bring the basket closer to its limits"]))
+        return Plan(ops, [(s.asset_id, s.target_bps) for s in sleeves], drift, trimmed, total, short, total - sum(real.values()))
+    if trimmed:
+        # A part-way trade: send it only if the vault would accept where it ends.
+        broken = outside_signed_limits(real, sleeves, cap_bps, bands) if ops else []
+        if broken or not ops:
+            raise refuse("; ".join(trimmed + [f"trading only that much would leave {b}" for b in broken]))
     if not ops:
         return None
-    ids = [s.asset_id for s in sleeves]
-    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift)
+    return Plan(ops, list(zip(ids, to_bps([after[i] for i in ids]))), drift, trimmed, total, short, total - sum(real.values()))
 
 
 def plan_raise_cash(sleeves: List[Sleeve], scale: int, max_slippage_bps: int, quote: Quote, need: int,

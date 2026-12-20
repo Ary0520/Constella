@@ -149,3 +149,12 @@ def test_bridge_route_completes_a_transfer_through_the_relayer(tmp_path):
     assert post({"source_domain": 6, "tx_hash": tx})[1]["status"] == "done" and len(minted) == 1
     assert post({"source_domain": 27, "tx_hash": tx})[0] == 400
     srv.shutdown()
+
+
+def test_leaving_in_kind_can_be_sponsored_and_nothing_an_admin_does():
+    """Step 19: a passkey user has no XLM; without this they could not use the exit that always works."""
+    from constella_relayer.server import parse_vault_functions
+    assert parse_vault_functions("redeem_in_kind,collect_in_kind") == frozenset({"redeem_in_kind", "collect_in_kind"})
+    for fn in ("propose_upgrade", "execute_upgrade", "set_keeper", "propose_router", "pause", "transfer", "rebalance"):
+        with pytest.raises(ValueError):
+            parse_vault_functions(fn)

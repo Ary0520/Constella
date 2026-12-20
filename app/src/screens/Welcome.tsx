@@ -72,7 +72,7 @@ export function Welcome() {
         <div className="c-w-copy">
           <h1>Say what your money is for.<br /><span>Stella</span> builds the basket.</h1>
           <p>Constella turns your words into a basket of Stellar's tokenized real-world assets, with rules you sign once
-            and code enforces. One token you hold, redeem any time, and borrow against.</p>
+            and code enforces. One token you hold, cash out of, and borrow against.</p>
         </div>
         <Preview />
       </section>

@@ -44,6 +44,8 @@ def test_a_fresh_deposit_buys_the_targets_with_policy_exact_minimums():
     assert op.amount_in == 1_500 * ONE
     assert policy_accepts(op, s, 50)
     # ...and it is the SMALLEST accepted minimum: one unit less is refused.
+    op.min_amount_out = min_out_for(s[0], s[1], op.amount_in, 50)
+    assert policy_accepts(op, s, 50)
     op.min_amount_out -= 1
     assert not policy_accepts(op, s, 50)
     assert dict(p.weights_after) == {"USDC": 8500, "EURC": 1500}

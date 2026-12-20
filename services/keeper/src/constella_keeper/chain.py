@@ -106,9 +106,14 @@ class Chain:
                 price=int(px["price"]) if px else None, is_cash=is_cash, is_blend=bool(blend),
                 decimals=int(self.read(dec_token, "decimals")),
             ))
+        # The signed band of each holding: any rebalance must end inside them, so a smaller trade may not be allowed.
+        bands = {t["asset_id"].decode() if isinstance(t["asset_id"], bytes) else str(t["asset_id"]): (int(t["min_band_bps"]), int(t["max_band_bps"]))
+                 for t in self.read(policy, "get_sleeve_targets", scalar_addr(vault))}
         h = self.read(vault, "get_policy_hash")
         return {
-            "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
+            # Step 19: only the new vault code has `trade_loss`, and only it accepts a trade that ends closer to its limits.
+            "steps": self.try_read(vault, "trade_loss") is not None,
+            "bands": bands, "sleeves": sleeves, "scale": scale, "policy": policy, "oracle": oracle,
             "band_bps": int(pcfg["rebalance_band_bps"]), "max_slippage_bps": int(pcfg["max_slippage_bps"]),
             # The tighter of the two signed limits on one holding (one asset, one issuer).
             "cap_bps": min(int(pcfg["max_single_asset_bps"]), int(pcfg["max_issuer_bps"])),
@@ -208,6 +213,18 @@ class Chain:
             pairs.append((addr(t[1]), addr(t[2])))
         return pairs, getattr(resp, "cursor", None)
 
+
+    def in_kind_events(self, vault: str, start_ledger: Optional[int], cursor: Optional[str]):
+        """(receiver, asset) pairs of holdings kept for someone who left in kind (REDEEMED_IN_KIND: data = [owner, receiver, shares,
+        paid, owed]), and the next cursor."""
+        f = EventFilter(type=EventFilterType.CONTRACT, contractIds=[vault], topics=[[scval.to_symbol("REDEEMED_IN_KIND").to_xdr()]])
+        kw = {"cursor": cursor} if cursor else {"start_ledger": start_ledger}
+        resp = self.server.get_events(filters=[f], limit=200, **kw)
+        pairs = []
+        for e in resp.events:
+            _, receiver, _, _, owed = scval.to_native(xdr.SCVal.from_xdr(e.value))
+            pairs += [(addr(receiver), addr(asset)) for asset, _ in owed]
+        return pairs, getattr(resp, "cursor", None)
 
     def account_events(self, factory: str, start_ledger: Optional[int], cursor: Optional[str]):
         """Passkey accounts the factory created (ACCOUNT_CREATED: data = [account, owner key, code]), and the next cursor."""

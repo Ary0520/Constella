@@ -7,10 +7,18 @@ it, this one wins. Update the "Status" column and the log at the bottom in the s
 By **25 December**: a person can borrow USDC against a basket on Stellar testnet, inside the app, and pay it back.
 By **30 December**: five people outside the project have tested the app, and the grant form is ready for review.
 
+## Next
+1. **22 December, after 12:50 IST:** switch on the new basket code ([STEP-19](STEP-19-EVERY-DEPOSIT-INVESTED.md), last section). Until then don't
+   promise "withdraw any time" for baskets with Treasuries.
+2. **By 25 December:** the proof for deliverable 1 (3.6: one real loan on video, the links, one page in plain words) and the draft of the
+   grant form (Step 5). Settle first: does deliverable 1 go in the form, or only 2 and 3? Don't write that we earn 10% of
+   borrowers' interest: on Blend it goes to the backstop, not to us.
+3. **The owner reads everything** before anything is sent. The recorded freelancer call (P2) is the owner's.
+
 ## Hard dates
 | Date | What |
 |---|---|
-| 21 Dec | Lending market live on testnet, first loan made by a script |
+| 21 Dec | Lending market live on testnet, first loan made by a script. **Done 19 Dec** |
 | 25 Dec | Deliverable 1 finished, with a video and transaction links. The grant form is drafted |
 | 29 Dec, 20:00 UTC | DoraHacks "Stellar Hacks: Full Orbit" closes. A secondary source says only work done 14 to 29 Dec counts |
 | 30 Dec | Cohort ends (the exact end date was not confirmed on the mentor call) |
@@ -60,7 +68,7 @@ Nobody outside the project should test the app before this is done.
 
 **Known facts (16 and 18 Dec 2026):**
 - In a contract test on Blend's real mainnet code, a pool became active with 1,000,000 of our own test BLND and 25 USDC.
-  Not yet done on testnet itself.
+  **Done on testnet itself on 19 Dec.**
 - On Blend, interest does not go to the pool's owner. It goes to the backstop, who carry the first losses.
 - Once a Blend pool leaves setup, adding a collateral token takes a week. So every basket must be listed first.
 - Each user's basket is its own token, so a pool can only hold a few shared baskets. Private baskets are deliverable 2.
@@ -125,4 +133,7 @@ Nobody outside the project should test the app before this is done.
 - **19 Dec, late night:** borrowing released (PR #11, services `4692a3bd`, app bundle `index-B9RVZn32.js`). Checked on the live site
   as a new user: sign up, deposit $100, borrow $25, pay $10, pay the rest, everything unlocked; on chain the position is empty
   (`0ed0d214…` borrow, `c367d2c9…` close). One fault found: for about 4.5 seconds after closing, the old loan stayed on screen under
-  "Paid in full". Display only. Fixed on `fix/loan-screen-after-paying`, waiting for the owner's yes.
+  "Paid in full". Display only. Fixed and live the same night (PR #12, bundle `index-D56zW_4w.js`); the whole loan passes on the
+  live site, and the test now fails if it comes back (`b06e509c…` borrow, `c74563bc…` close).
+- **20 Dec:** found that baskets jam on a thin market, both going in and coming out. Cause proven, basket filled, contract, bot, alarm
+  and app changed, attacked twice, proven live on fresh baskets. The 48-hour notice ends 22 Dec, 12:50 IST. Details in STEP-19.
