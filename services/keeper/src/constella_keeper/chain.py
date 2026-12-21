@@ -17,6 +17,14 @@ class ChainError(RuntimeError):
     pass
 
 
+class TooCostly(ChainError):
+    """A footprint operation priced above what one transaction may spend; nothing was sent."""
+
+
+# A transaction's fee is a u32 of stroops (at most about 429 XLM); keep a margin and a sane spending cap per renewal.
+MAX_FOOTPRINT_FEE = 250 * 10_000_000
+
+
 def struct(fields: Dict[str, xdr.SCVal]) -> xdr.SCVal:
     """A #[contracttype] struct: a map with symbol keys in sorted order."""
     return scval.to_map({scval.to_symbol(k): fields[k] for k in sorted(fields)})
@@ -171,21 +179,24 @@ class Chain:
         return bytes(data.contract_data.val.instance.executable.wasm_hash.hash)
 
     def extend(self, keys: List[xdr.LedgerKey], extend_to: int) -> Dict[str, Any]:
-        """ExtendFootprintTTL (permissionless; the keeper pays) for `keys`."""
+        """ExtendFootprintTTL (permissionless; the keeper pays) for `keys`. Refuses (TooCostly) above MAX_FOOTPRINT_FEE."""
         return self._footprint("extend", lambda b: b.append_extend_footprint_ttl_op(extend_to),
-                               SorobanDataBuilder().set_read_only(keys).build())
+                               SorobanDataBuilder().set_read_only(keys).build(), MAX_FOOTPRINT_FEE)
 
     def restore(self, keys: List[xdr.LedgerKey]) -> Dict[str, Any]:
         """RestoreFootprint: bring expired entries back (permissionless; the keeper pays)."""
         return self._footprint("restore", lambda b: b.append_restore_footprint_op(), SorobanDataBuilder().set_read_write(keys).build())
 
-    def _footprint(self, what: str, op, data) -> Dict[str, Any]:
+    def _footprint(self, what: str, op, data, max_fee: Optional[int] = None) -> Dict[str, Any]:
         acct = self.server.load_account(self.keeper)
         tx = op(TransactionBuilder(acct, self.passphrase, base_fee=100)).set_soroban_data(data).set_timeout(60).build()
         sim = self.server.simulate_transaction(tx)
         if sim.error:
             raise ChainError(f"{what} simulation failed: {sim.error[:300]}")
         tx = self.server.prepare_transaction(tx, sim)
+        # 21 Dec 2026: a renewal priced above the largest fee a transaction can carry crashed while signing. Price it first.
+        if max_fee is not None and tx.transaction.fee > max_fee:
+            raise TooCostly(f"{what} would cost {tx.transaction.fee / 1e7:.1f} XLM, over {max_fee / 1e7:.0f}")
         tx.sign(self.kp)
         sent = self.server.send_transaction(tx)
         if sent.status not in (SendTransactionStatus.PENDING, SendTransactionStatus.DUPLICATE):

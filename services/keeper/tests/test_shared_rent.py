@@ -107,3 +107,54 @@ def test_blend_entries_well_above_the_threshold_are_left_alone():
     led = Ledger({k.to_xdr(): 125 for k in blend()})
     K.renew_storage(led, [V], {}, K.TTL_MIN_DAYS, K.TTL_EXTEND_DAYS, False)
     assert not any(x in {k.to_xdr() for k in blend()} for xs, _ in led.extended for x in xs)
+
+
+# Live 21 Dec 2026, after stack 2's release: renewal failed for every entry ("ConversionError: 'L' format ...") because one
+# transaction extending three new code entries (the 89.7 KB basket code from 6.9 to 60 days alone: 427 XLM) priced above
+# the largest fee a transaction can carry (about 429 XLM). Code entries now go one per transaction, and an extension that
+# would cost too much is cut down to what fits, the rest left for the next round.
+from constella_keeper.chain import ChainError, TooCostly, code_key
+
+
+class Pricey:
+    """extend() costs 0.1 XLM per key per day extended past day 0; refuses above `cap` XLM like Chain does."""
+    def __init__(self, cap=250.0, per_day=None):
+        self.cap, self.per_day, self.sent = cap, per_day or {}, []
+
+    def extend(self, keys, to):
+        cost = sum(self.per_day.get(k.to_xdr(), 0.1) * to / K.DAY_LEDGERS for k in keys)
+        if cost > self.cap:
+            raise TooCostly(f"would cost {cost:.0f} XLM")
+        self.sent.append(([k.to_xdr() for k in keys], to))
+        return {"hash": "h"}
+
+    def restore(self, keys):
+        return {"hash": "r"}
+
+
+def test_code_entries_are_renewed_one_per_transaction():
+    codes = [code_key(bytes([i]) * 32) for i in (1, 2, 3)]
+    data = [data_key(V, enum_key("TotalSupply")), data_key(V, enum_key("NavHistory"))]
+    found = {k.to_xdr(): (1000 + 10 * K.DAY_LEDGERS, None) for k in codes + data}
+    chain = Pricey()
+    out = K.renew_keys(chain, found, 1000, 35, 60)
+    batches = [xs for xs, _ in chain.sent]
+    assert all(len([x for x in xs if x in {k.to_xdr() for k in codes}]) <= 1 for xs in batches), "never two code entries in one"
+    assert out["failed"] == 0 and sum(len(xs) for xs in batches) == 5
+
+
+def test_an_extension_too_costly_for_one_transaction_is_cut_down_not_dropped():
+    big = code_key(b"\x09" * 32)
+    chain = Pricey(cap=250.0, per_day={big.to_xdr(): 7.0})   # 60 days would cost 420 XLM
+    out = K.renew_keys(chain, {big.to_xdr(): (1000 + 7 * K.DAY_LEDGERS, None)}, 1000, 35, 60)
+    # each step that fits is a real extension (the next one only pays the difference), so the last one is where it ends
+    assert all(xs == [big.to_xdr()] for xs, _ in chain.sent)
+    to = chain.sent[-1][1]
+    assert 35 * K.DAY_LEDGERS < to < 60 * K.DAY_LEDGERS, "extended as far as one transaction allows"
+    assert 7.0 * to / K.DAY_LEDGERS <= 250, "and never past what one transaction may spend"
+    assert out["failed"] == 0 and out.get("shortened") == 1
+
+
+def test_a_fee_above_what_a_transaction_can_carry_is_a_refusal_not_a_crash():
+    assert issubclass(TooCostly, ChainError)
+    assert K.MAX_RENEW_FEE_XLM < 429, "below the largest fee a Stellar transaction can carry"
