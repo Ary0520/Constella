@@ -188,6 +188,13 @@ HEADROOM = Decimal("1.02")                 # the lp account must hold the total 
 SECRET_RE = re.compile(r"\bS[A-Z2-7]{55}\b")
 
 
+def stellar_secret(v) -> bool:
+    """True only for a valid Stellar secret seed. keys.json also holds other tokens (21 Dec 2026: parsing one as a seed put its
+    value in an error message), so nothing else is parsed, and a value is never part of an error."""
+    from stellar_sdk import StrKey
+    return isinstance(v, str) and v.startswith("S") and StrKey.is_valid_ed25519_secret_seed(v)
+
+
 def scrub(text: object) -> str:
     """Remove anything shaped like a Stellar secret key from text before it is printed."""
     return SECRET_RE.sub("[secret removed]", str(text))
@@ -991,7 +998,7 @@ def main(argv=None) -> int:
         raise Refuse("no contracts.oracle in the state file: stack 2 reuses it")
     kpath = Path(args.keys)
     raw = load_json(kpath) if kpath.exists() else {}
-    keys = {k: Keypair.from_secret(v) for k, v in raw.items()}
+    keys = {k: Keypair.from_secret(v) for k, v in raw.items() if stellar_secret(v)}  # other entries (API tokens) are not ours to parse
     del raw
     net = Net(rpc, FRIENDBOT, TESTNET, allowed=(TESTNET,))
     ctx = Ctx(state, lambda: atomic_write(sf, json.dumps(state, indent=2)), net, keys, horizon_get, run_feeder_subprocess(kpath), cfg,

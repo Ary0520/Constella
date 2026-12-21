@@ -645,3 +645,10 @@ def test_the_lp_account_trusts_the_bonds_before_the_cetes_swap_needs_to_receive_
     plan = [a.id for a in S.build_plan(base_state())]
     assert plan.index("assets:trust:CETES") < plan.index("cetes_fix:swap")
     assert "assets:trust:TESOURO" in plan and plan.index("assets:trust:TESOURO") < plan.index("market:TESOURO:buy")
+
+
+def test_keys_json_entries_that_are_not_stellar_seeds_are_ignored_and_never_echoed():
+    # 21 Dec 2026: an API token in keys.json was parsed as a seed and its value appeared in the error.
+    assert S.stellar_secret(Keypair.random().secret)
+    for v in ("KW6AQ-not-a-seed", "", None, 42, "SNOTVALID"):
+        assert not S.stellar_secret(v)
