@@ -129,7 +129,8 @@ pub struct SleeveStateRef {
 }
 
 /// Mirror of `constella_registry::AssetEntry` (sleeve type as u32; the
-/// registry and vault sleeve-type numbering is identical: 0 cash ... 6 XLM).
+/// registry and vault sleeve-type numbering is identical: 0 cash ... 6 XLM, and
+/// step 20's 7 gold, 8 bitcoin, 9 foreign government bonds, 10 corporate credit).
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryAssetRef {

@@ -573,3 +573,83 @@ mod basket_on_chain {
         assert_eq!(e.target_weight_bps, 3300);
     }
 }
+
+// -------------------------------------------------------------------------
+// Step 20 (21 Dec 2026): a basket of the world's assets, created in one call, holds each asset as its registry kind.
+// -------------------------------------------------------------------------
+mod step20 {
+    use super::*;
+
+    fn add(f: &F, id: &str, issuer: &str, kind: SleeveType) -> Address {
+        let a = f.env.register_stellar_asset_contract_v2(Address::generate(&f.env)).address();
+        AssetRegistryClient::new(&f.env, &f.registry).add_asset(&AssetEntry {
+            contract_address: a.clone(),
+            asset_id: Symbol::new(&f.env, id),
+            issuer: Symbol::new(&f.env, issuer),
+            sleeve_type: kind,
+            liquidity_tier: 1,
+            permissionless: true,
+            oracle_sources: vec![&f.env, Symbol::new(&f.env, "TWO_SOURCES")],
+            eligible_jurisdictions: vec![&f.env],
+            blocked_jurisdictions: vec![&f.env],
+            investor_classes_required: vec![&f.env],
+            is_active: true,
+            added_at: 0,
+        });
+        a
+    }
+
+    fn target(f: &F, id: &str, w: u32, kind: &str) -> PolicySleeveTarget {
+        PolicySleeveTarget { asset_id: Symbol::new(&f.env, id), target_weight_bps: w, min_band_bps: w.saturating_sub(500),
+                             max_band_bps: w + 500, sleeve_type: Symbol::new(&f.env, kind) }
+    }
+
+    #[test]
+    fn gold_bitcoin_foreign_bonds_and_euros_each_keep_their_own_kind() {
+        let f = setup();
+        let gold = add(&f, "TEST_GOLD", "TEST_GOLD_ISSUER", SleeveType::Gold);
+        let btc = add(&f, "TEST_BTC", "TEST_BTC_ISSUER", SleeveType::Bitcoin);
+        let cetes = add(&f, "CETES", "ETHERFUSE", SleeveType::ForeignSovereign);
+        let eurc = add(&f, "EURC", "CIRCLE_EU", SleeveType::Cash);
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 40);
+        p.performance_fee_bps = DEFAULT_FEE;
+        let t = PolicyTerms {
+            policy_hash: BytesN::from_array(&f.env, &[20; 32]),
+            min_liquidity_sleeve_bps: 1000,
+            max_single_asset_bps: 3000,
+            max_issuer_bps: 3000,
+            max_slippage_bps: 50,
+            rebalance_band_bps: 200,
+            sleeves: vec![&f.env, target(&f, "USDC", 5500, "numeraire"), target(&f, "TEST_GOLD", 1500, "gold"),
+                          target(&f, "TEST_BTC", 1000, "bitcoin"), target(&f, "CETES", 1000, "foreign_sovereign"),
+                          target(&f, "EURC", 1000, "cash")],
+        };
+        let vault = f.factory.create_vault_with_policy(&c, &p, &t);
+        let v = StrategyVaultClient::new(&f.env, &vault);
+        let kind = |a: &Address| v.get_sleeves().iter().find(|s| s.contract_address == *a).unwrap().sleeve_type as u32;
+        assert_eq!((kind(&f.usdc), kind(&gold), kind(&btc), kind(&cetes), kind(&eurc)), (0, 7, 8, 9, 2),
+                   "registry kinds, and euros held as a euro government bond");
+        // 55% x 10% + 10% x 15% + 35% x 100% (no borrowing power for the new kinds until the owner sets it)
+        assert_eq!(v.get_risk_sheet().recommended_haircut_bps, 4200);
+    }
+
+    #[test]
+    fn bitcoin_signed_as_cash_cannot_make_a_basket() {
+        let f = setup();
+        add(&f, "TEST_BTC", "TEST_BTC_ISSUER", SleeveType::Bitcoin);
+        let c = Address::generate(&f.env);
+        let mut p = params(&f, &c, 41);
+        p.performance_fee_bps = DEFAULT_FEE;
+        let t = PolicyTerms {
+            policy_hash: BytesN::from_array(&f.env, &[21; 32]),
+            min_liquidity_sleeve_bps: 2000,
+            max_single_asset_bps: 10_000,
+            max_issuer_bps: 10_000,
+            max_slippage_bps: 50,
+            rebalance_band_bps: 200,
+            sleeves: vec![&f.env, target(&f, "USDC", 7000, "numeraire"), target(&f, "TEST_BTC", 3000, "cash")],
+        };
+        assert!(f.factory.try_create_vault_with_policy(&c, &p, &t).is_err());
+    }
+}
