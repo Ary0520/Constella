@@ -268,3 +268,59 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
   (`reflector_fx`) is not built yet; (2) pools of $150 a side serve swaps of about $1 inside a 100 bps slippage limit, so baskets cannot trade
   in them; (3) the liquidity account needs a trustline for CETES and TESOURO before the old pair's fix swap or any order-book buy (found by
   simulating the swap: Soroswap's swap itself is fine).
+
+- **21 Dec, evening: phase 1 released** (owner: "proceed with … releasing into main and everything").
+  - **The World Reserve** (CBGYOPIQ…, `testnet/stack2_world.py`), stack 2's first shared basket:
+
+    | Holding | Target | Band |
+    |---|---|---|
+    | USDC | 45% | 40-55% |
+    | USTRY | 10% | 5-15% |
+    | CETES | 5% | 0-10% |
+    | TESOURO | 5% | 0-10% |
+    | Test gold | 20% | 15-25% |
+    | Test bitcoin | 15% | 10-20% |
+
+    - Constella's default limits are unchanged: 25% per asset, 30% per issuer (Etherfuse is 20% here), a 10% cash floor and 0.5% slippage.
+    - The first draft put Etherfuse exactly at its 30% cap (the target-equals-cap trap). A separate agent's review made it more cautious.
+    - The signed policy is `testnet/baskets/world_reserve_policy.json`. It was seeded with $50 and whitelisted on the fee sponsor.
+  - **PR #15 merged** (services and app). The services env was pushed: 81 variables, including `EXTRA_FEEDERS` and the five relay keys.
+    - CORS answers the app's origin.
+    - The five new relays all ran in their first minute: four posted, and the RedStone gold relay found its price already on chain.
+    - The app was deployed from `main`, and its live `/config.json` lists the stack-2 contracts.
+    - GitGuardian flagged the three Etherfuse test files: the "secrets" are public Solana mint addresses (USDC, CETES, TESOURO, USTRY).
+      This is a false positive; marking it on the GitGuardian dashboard is the owner's call.
+  - **The keeper filled the World Reserve in about 6 minutes.**
+    1. 13:03 UTC: the first fill was refused, SLIPPAGE_EXCEEDED. The test-bitcoin market sat 0.24% off fair, and with the 0.3% pool fee that is
+       over the basket's 0.5% limit. The rule held.
+    2. 13:06: the keeper bought four holdings.
+    3. 13:07: the market helper moved gold and bitcoin back to fair.
+    4. 13:09: the keeper bought the bitcoin.
+    5. On chain afterwards: $22.54 USDC, 4.64 USTRY, 41.6 CETES, 10.9 TESOURO, 0.00271 test gold and 0.000166 test bitcoin, about
+       45/10/5/5/20/15.
+  - **Found after release, fixed and released the same hour:**
+    1. **PR #16, keeper.** Every storage renewal failed ("'L' format requires 0 <= number <= 4294967295").
+       - Cause: one transaction extended three new code entries at once. The 89.7 KB basket code alone cost 427 XLM on testnet to go from
+         6.9 to 60 days, and together they priced above the largest fee a transaction can carry (about 429 XLM). The transaction crashed
+         while being signed.
+       - Fix: every renewal is now priced before it is signed (refused above 250 XLM), code is renewed one entry per transaction, and an
+         over-priced extension is cut down to what fits.
+       - Live: 15 due, 0 failed. The basket code now has 59.9 days left.
+    2. **PR #17, watchdog.** The deposit-fee alarm read 0.174 XLM for the Euro basket and 0.189 for the World Reserve. A real deposit,
+       signed for 60 ledgers as the app does, costs 0.080 and 0.095.
+       - Cause: the watchdog's simulation was sent by another account, so the depositor's signature had an open expiry, and its nonce was
+         priced as if it lived a month (+0.095 XLM).
+       - Fix: the deposit is now priced with the depositor sending it. The threshold is unchanged.
+       - Live: Cash 0.017, Treasury 0.017, Euro 0.080, World 0.094 XLM. The watchdog shows 344 checks with 0 failing.
+  - **Live as a new user on the deployed app** (`VAULT_KEY=s2_vault_world HOLD_SECONDS=420 node e2e/vault.cjs`): PASS.
+    1. A passkey sign-up, then 100 test USDC from the faucet.
+    2. The basket page showed who can freeze each holding:
+       - USDC: "Its issuer can freeze it".
+       - USTRY, CETES and TESOURO: "can freeze it and take it back".
+       - Test gold and test bitcoin: "can't freeze it, take it back, pause it or change it".
+    3. A $10 deposit. The keeper put it to work at 14:18 UTC (5 trades).
+    4. After 7 minutes, the whole position was withdrawn in dollars. Zero XLM was paid by the user.
+  - **Mainnet note:** rent on large code entries is a real running cost (about 0.09 XLM per KB-day on testnet today). Price it per contract
+    before launch.
+  - **Still to do:** C6 (the fee sponsor trusts factory 2, so people can create their own stack-2 baskets), Stella and `/api2` for the new
+    assets (phase 2), and borrowing (phase 3).

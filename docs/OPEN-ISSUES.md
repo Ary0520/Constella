@@ -119,3 +119,17 @@ person on sponsored actions, and one key did too many jobs on the public server 
 - **People's own older baskets keep the old code (medium):** only their owner can upgrade, and the app has no button for it yet.
 - **Leaving "as it is" when all price feeds lag (low):** new shares wait a day, so it can't be done in one go, but a patient person could
   still gain a little. Before mainnet, price deposits at the higher of the two feeds.
+
+## Found 21 Dec 2026 (step 20 phase 1 release)
+Two bugs found in the first hour were fixed and released the same hour (PR #16 keeper renewals, PR #17 watchdog fee reading). Still open:
+- **A large dollar exit can push a World Reserve holding over its cap (medium):** a dollar exit is paid from the basket's USDC, so the
+  other holdings grow as a share. An exit of more than a fifth of the basket lifts gold (20%) past its 25% cap, sooner if gold has drifted
+  up within its band. An exit of about a third lifts the Etherfuse bonds (20%) past 30%. The contract allows the exit, because it checks only
+  the USDC on hand and the 10% cash floor (`check_redemption_liquidity`); exits over about 39% of the basket are refused by that floor.
+  The keeper sells back down afterwards. A separate review on 21 Dec found that no mix of these assets avoids it. Leaving "as it is"
+  (in kind) is not affected.
+- **Rent on large code is a real running cost (medium, mainnet):** on testnet today the 89.7 KB basket code costs about 0.09 XLM per
+  KB-day (427 XLM to extend it from 7 to 60 days). The keeper now renews it in steps it can afford. Before mainnet, price each contract's
+  code rent and decide who pays.
+- **The waitlist admin token should be rotated (owner):** the stack-2 deploy script once read it as a seed and printed its value into a
+  local session log (fixed; nothing left the machine).

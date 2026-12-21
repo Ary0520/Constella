@@ -171,6 +171,8 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 21 Dec | The button for people to upgrade their own older baskets moves to stack 2 (all 20 older baskets hold test money only) | Claude (reported) |
 | 21 Dec | Railway on the Hobby plan ($5 a month, $5 of usage included). The 30-day trial ended about 13:30 IST and stopped every service until the owner paid; back at 15:04 IST, all checks passing | Owner |
 | 21 Dec | Released PR #14: deposits never pay the rent of shared storage. A $5 Cash Reserve deposit was refused (FEE_TOO_HIGH, 0.32 > 0.30 XLM; 0.174 of it rent): the keeper now renews each basket's shared entries and keeps its Blend entries above Blend's 100-day rule. Same deposit now 0.016 XLM (0.002 returning). Services redeployed (CORS checked), app deployed, live deposit-and-withdraw walkthrough passed. Two failed test runs left about $200 of test money and one $25 test loan in the Treasury Reserve under accounts whose keys are gone (harmless; the walkthrough now keeps its key) | Owner approved |
+| 21 Dec | The World Reserve is stack 2's first shared basket: USDC 45, USTRY 10, CETES 5, TESOURO 5, test gold 20, test bitcoin 15 (Constella's default limits; the mix was made more cautious after a separate review) | Owner approved |
+| 21 Dec | Released step 20 phase 1 (PR #15: services and app for stack 2) and two fixes found within the hour (PR #16 keeper renewals priced before signing; PR #17 the watchdog prices deposits as users send them). Services env pushed, CORS checked, app deployed. Details: STEP-20 log | Owner approved |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
@@ -201,4 +203,11 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 - **21 Dec:** research (seven agents) showed no safe 6-7% on dollars and little evidence for a payday split; the owner rejected both
   and chose a broader product: baskets of the world's assets with their best and worst year (STEP-20, approved). Every material
   is to be updated (checklist above).
+- **21 Dec, evening:** STEP-20 phase 1 is live on testnet.
+  - Stack 2 (bonds of three countries, labelled test gold and bitcoin, and who can freeze each) and the World Reserve, its first
+    shared basket. The keeper filled it in 6 minutes.
+  - Released as PRs #15, #16 and #17. Two bugs were found in the first hour and fixed the same hour: keeper renewals were priced
+    above what one transaction can carry, and the watchdog over-read deposit fees by 0.095 XLM.
+  - Next: C6 (people create their own stack-2 baskets); at 12:50 IST on 22 Dec, the STEP-19 basket code is activated; then
+    phase 2 (Stella and `/api2`). Details are in the STEP-20 log.
 
