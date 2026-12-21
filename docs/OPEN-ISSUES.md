@@ -133,3 +133,7 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   code rent and decide who pays.
 - **The waitlist admin token should be rotated (owner):** the stack-2 deploy script once read it as a seed and printed its value into a
   local session log (fixed; nothing left the machine).
+- **The Euro basket is not covered by the fee sponsor (low):** it was made by no factory we trust and was never whitelisted, so the relayer
+  would refuse a passkey deposit into it (read 21 Dec). The app does not offer it (its shared list is the Cash Reserve, the Treasury
+  Reserve and the World Reserve), and euro baskets wait until that market works (STEP-20 "Not building now"). Whitelist it before
+  offering it.

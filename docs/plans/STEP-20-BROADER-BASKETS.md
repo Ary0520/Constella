@@ -320,6 +320,14 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
        - Test gold and test bitcoin: "can't freeze it, take it back, pause it or change it".
     3. A $10 deposit. The keeper put it to work at 14:18 UTC (5 trades).
     4. After 7 minutes, the whole position was withdrawn in dollars. Zero XLM was paid by the user.
+  - **C6 done on chain** (`testnet/sponsor_room.py`; 8 tests, 6 of 6 mutation checks caught).
+    - The plan said "untrust v1 and v2". Checked first: neither can list its baskets (no `vault_count`), and **v1 made the Cash Reserve**,
+      the app's main shared basket. Retiring v1 would have stopped sponsorship for it.
+    - So v3 was retired instead: it lists all five of its baskets, and each was whitelisted on its own first.
+    - Stack 2's factory was whitelisted itself (so creating a basket on it can be sponsored) and then trusted.
+    - The sponsor now trusts today's factory, v1, v2 and stack 2's factory. After every call the script checked that the Cash Reserve,
+      the Treasury Reserve, Blend's basket, the World Reserve and the five v3 baskets were still covered.
+    - Found while checking: the Euro basket was never covered (OPEN-ISSUES; the app does not offer it).
   - **Mainnet note:** rent on large code entries is a real running cost (about 0.09 XLM per KB-day on testnet today). Price it per contract
     before launch.
   - **Still to do:** C6 (the fee sponsor trusts factory 2, so people can create their own stack-2 baskets), Stella and `/api2` for the new
