@@ -77,7 +77,7 @@ export async function listBaskets(chain: Chain, user: string | null): Promise<Ba
   const c = chain.cfg.contracts;
   const own: string[] = user && c.vault_factory
     ? (await chain.view(c.vault_factory, "vaults_of", [sv.addr(user)]).catch(() => [])).map(String) : [];
-  const shared = [c.vault, c.vault_treasury, c.vault_world].filter(Boolean);  // step 20: the World Reserve on stack 2
+  const shared = [c.vault, c.vault_treasury, c.s2_vault_world].filter(Boolean);  // step 20: the World Reserve on stack 2
   return [...shared.map((address) => ({ address, shared: true })), ...own.filter((v) => !shared.includes(v)).map((address) => ({ address, shared: false }))];
 }
 

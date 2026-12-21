@@ -18,7 +18,7 @@ export const CONTRACT_ROLES: Record<string, Role> = {
   registry: { name: "Asset registry", role: "The closed list of assets a basket may hold, with issuer, type and how fast each can be cashed out." },
   oracle: { name: "Price oracle", role: "Publishes prices on chain from independent sources; freezes a price when sources go stale or disagree." },
   collateral_oracle: { name: "Collateral Passport price feed", role: "Serves one conservative price per basket token to lenders in the standard SEP-40 format; no price, no lending." },
-  vault_world: { name: "World Reserve basket (shared, stack 2)", role: "Dollars, US, Mexican and Brazilian government bonds, test gold and test bitcoin, in one basket anyone can join." },
+  s2_vault_world: { name: "World Reserve basket (shared, stack 2)", role: "Dollars, US, Mexican and Brazilian government bonds, test gold and test bitcoin, in one basket anyone can join." },
   s2_registry: { name: "Asset registry (stack 2)", role: "The approved assets with gold, bitcoin and foreign government bonds, and who can freeze each one." },
   s2_policy: { name: "Rules contract (stack 2)", role: "Checks every trade of a stack-2 basket against its signed limits." },
   s2_vault_factory: { name: "Basket factory (stack 2)", role: "Creates stack-2 baskets with the newest basket code." },
