@@ -15,7 +15,9 @@ export interface Config {
   contracts: Record<string, string>;
   accounts: Record<string, string>;
   LOCAL_ONLY_secrets?: Record<string, string>; // absent on the hosted testnet console
-  services: { relayer: string; thesis_api: string };
+  services: { relayer: string; thesis_api: string; thesis_api2?: string };
+  /** Step 20: the contract stack new baskets are made on (1 by default; see core/stack.ts). */
+  new_basket_stack?: number;
 }
 
 export const sv = {

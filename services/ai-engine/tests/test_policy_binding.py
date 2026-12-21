@@ -44,7 +44,8 @@ def test_owner_is_required_and_has_no_placeholder_default():
         assemble_canonical_policy(draft, opt, cands)  # no owner -> refuse, never a placeholder
 
 
-@pytest.mark.parametrize("bad", ["GBADMIN1234567890", "", "not-an-address", OWNER_G[:-1] + "A"])
+# The last character always changes (21 Dec 2026: a random key ending in "A" made this "bad" address valid, about 1 run in 32).
+@pytest.mark.parametrize("bad", ["GBADMIN1234567890", "", "not-an-address", OWNER_G[:-1] + ("B" if OWNER_G.endswith("A") else "A")])
 def test_invalid_owner_addresses_are_refused(bad):
     draft, opt, cands = _inputs()
     with pytest.raises(ValueError):
@@ -104,12 +105,12 @@ def test_canonical_json_is_jcs_safe_and_refuses_floats():
 def _engine(monkeypatch):
     draft, opt, cands = _inputs()
     import src.api as api
-    monkeypatch.setattr(api, "parse_thesis", lambda text, jurisdiction, investor_class: draft)
+    monkeypatch.setattr(api, "parse_thesis", lambda text, jurisdiction, investor_class, known_exposures=None: draft)
     monkeypatch.setattr(api, "retrieve_candidates", lambda d, reg: cands)
     monkeypatch.setattr(api, "optimize_portfolio", lambda d, c, numeraire=None: opt)
     monkeypatch.setattr(api, "simulate_portfolio", lambda w, c, d: type("S", (), {"model_dump": lambda self: {}})())
     monkeypatch.setattr(api, "generate_explanation", lambda t, d, o, c: type("E", (), {"model_dump": lambda self: {}})())
-    reg = type("R", (), {"eligibility": lambda self, j, c: []})()
+    reg = type("R", (), {"eligibility": lambda self, j, c: [], "list_assets": lambda self: cands})()
     return Engine(lambda: reg)
 
 

@@ -3,6 +3,7 @@
  * online, reads which assets the user's country can hold, loads the rules every
  * basket carries), then Stella greets them by name. Kept on this device. */
 import { useEffect, useState } from "react";
+import { engineUrl } from "../core/stack";
 import { COUNTRIES, saveProfile, type Profile } from "../core/profile";
 import { navigate } from "../router";
 import { useSession } from "../session";
@@ -42,7 +43,7 @@ function Prepare({ p, onReady }: { p: Profile; onReady: () => void }) {
       set(0, { state: "ok", detail: p.experience === "expert" ? "Precise, with the details" : p.experience === "some" ? "Plain, with details on request" : "Plain words, no jargon" });
       set(1, { state: "run" });
       try {
-        const r = await (await fetch(`${cfg.services.thesis_api}/registry?jurisdiction=${p.country}&investor_class=retail`)).json();
+        const r = await (await fetch(`${engineUrl(cfg)}/registry?jurisdiction=${p.country}&investor_class=retail`)).json();
         const active = (r.assets as any[]).filter((a) => a.is_active);
         const blocked = Object.keys(r.ineligible ?? {}).length;
         set(1, { state: "ok", detail: `${active.length - blocked} of ${active.length} live assets are open to you` });
@@ -52,7 +53,7 @@ function Prepare({ p, onReady }: { p: Profile; onReady: () => void }) {
       set(2, { state: "ok", detail: "Instant cash floor, per-asset and per-company limits, fair prices" });
       set(3, { state: "run" });
       try {
-        const h = await (await fetch(`${cfg.services.thesis_api}/health`)).json();
+        const h = await (await fetch(`${engineUrl(cfg)}/health`)).json();
         set(3, { state: h.llm ? "ok" : "warn", detail: h.llm ? "Ready to chat" : "Chat is resting; she'll read your words directly" });
       } catch { set(3, { state: "warn", detail: "Offline right now; try again in a moment" }); }
       if (live) { await wait(500); setDone(true); }

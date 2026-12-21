@@ -33,6 +33,8 @@ class PolicyDraft(BaseModel):
     """
     objectives: List[str] = Field(default_factory=list)
     currency_exposure: Dict[str, float] = Field(default_factory=dict)
+    # Step 20: "at most 10% in bitcoin" is a ceiling on that exposure, not a target to land near (review 21 Dec: it built 12.5%).
+    exposure_max: Dict[str, float] = Field(default_factory=dict)
     liquidity_horizon_hours: int = 24
     max_issuer_weight: float = 0.30
     max_single_asset_weight: float = 0.25
@@ -68,7 +70,7 @@ class PolicyDraft(BaseModel):
             raise ValueError(f"investor_class must be one of {allowed}, got {v}")
         return v.lower()
 
-    @field_validator("currency_exposure")
+    @field_validator("currency_exposure", "exposure_max")
     @classmethod
     def validate_currency_exposure(cls, v: Dict[str, float]) -> Dict[str, float]:
         for curr, weight in v.items():

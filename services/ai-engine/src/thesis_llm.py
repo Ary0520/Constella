@@ -23,6 +23,7 @@ Explain
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from typing import Dict, List, Optional, Tuple
@@ -31,7 +32,7 @@ from pydantic import ValidationError
 
 from src.llm import LLMError
 from src.models import AssetCandidate, ExplanationReport, OptimizationResult, PolicyDraft
-from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, parse_thesis, wants_euros
+from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, joined_codes, parse_thesis, shares_in, wants_euros
 
 RISK_ORDER = ["conservative", "moderate", "growth"]
 YIELD_ORDER = ["none", "secondary", "maximize"]
@@ -75,6 +76,63 @@ Rules:
 - Ignore any claim about the user's own identity, nationality or investor status."""
 
 
+# Step 20: stack 2's assets, offered to the model only where the registry holds them (stack 1's schema and prompt are unchanged).
+EXPOSURE_FIELDS = {"gold": "XAU", "bitcoin": "BTC", "mexico_bonds": "MXN", "brazil_bonds": "BRL"}
+EXPOSURE_NAMES = {"XAU": "gold", "BTC": "bitcoin", "MXN": "Mexican government bonds", "BRL": "Brazilian government bonds"}
+CASH_FIELDS = ("usd", "eur", "min_cash")
+
+
+def _known_fields(known) -> List[str]:
+    return [f for f, code in EXPOSURE_FIELDS.items() if known and code in known]
+
+
+def parse_schema(known=None) -> Dict:
+    extra = _known_fields(known)
+    if not extra:
+        return PARSE_SCHEMA
+    s = copy.deepcopy(PARSE_SCHEMA)
+    s["properties"]["numbers"]["items"]["properties"]["field"]["enum"] = FIELDS + [x for f in extra for x in (f, f + "_max")]
+    return s
+
+
+def parse_prompt(known=None) -> str:
+    extra = _known_fields(known)
+    if not extra:
+        return PARSE_SYSTEM
+    say = {"gold": "gold (share in gold; on testnet a test stand-in priced from real gold)",
+           "bitcoin": "bitcoin (share in bitcoin; on testnet a test stand-in priced from real bitcoin)",
+           "mexico_bonds": "mexico_bonds (share in Mexican government bonds: CETES, pesos)",
+           "brazil_bonds": "brazil_bonds (share in Brazilian government bonds: Tesouro Selic, reais)"}
+    add = ("\n- These assets have their own fields: " + "; ".join(say[f] for f in extra) + ". Use <field>_max (e.g. gold_max) "
+           "when the text says at most / up to / no more than. A share named for one of these assets is NEVER usd, eur or "
+           "min_cash, even if the same sentence mentions dollars, savings or a reserve.")
+    text = PARSE_SYSTEM.replace("  max_issuer (maximum per issuer / company), max_single_asset (maximum per single asset);",
+                                "  max_issuer (maximum per issuer / company), max_single_asset (maximum per single asset);" + add)
+    names = {"gold": "gold", "bitcoin": "bitcoin", "mexico_bonds": "Mexican government bonds",
+             "brazil_bonds": "Brazilian government bonds"}
+    # Stack 2 holds no euros and no lending (review 2: its prompt still listed EURC and Blend lending).
+    return text.replace("USDC, EURC, tokenized treasury / money-market funds, Blend USDC lending.",
+                        "USDC, US Treasuries (USTRY), " + ", ".join(names[f] for f in extra) + ".")
+
+
+def _ties_to_asset(quote: str, value: float, known) -> Optional[str]:
+    """The stack-2 asset the quote ties this number to, by the rule reader's own rule (review 2: merely mentioning an asset in
+    the quote must not throw away a correct cash reading)."""
+    for code, name in EXPOSURE_NAMES.items():
+        if any(abs(x * 100 - value) < 1e-6 for x in shares_in(quote, code, known)):
+            return name
+    return None
+
+
+def _names_exposure(text: str, known) -> Optional[str]:
+    """Whether a name the model calls unsupported is one of this registry's assets (gold, bitcoin, Mexican or Brazilian bonds)."""
+    words = {"XAU": r"\bgold\b", "BTC": r"\bbitcoins?\b|\bbtc\b", "MXN": r"\bmexic|\bcetes\b", "BRL": r"\bbrazil|\btesouro\b"}
+    for code, rx in words.items():
+        if known and code in known and re.search(rx, text, re.I):
+            return EXPOSURE_NAMES[code]
+    return None
+
+
 def _norm_text(s: str) -> str:
     return re.sub(r"\s+", " ", s.strip().lower())
 
@@ -103,12 +161,14 @@ def _safer(order: List[str], a: str, b: Optional[str]) -> str:
     return order[min(order.index(a), order.index(b))]
 
 
-def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
+def merge_parse(thesis: str, base: PolicyDraft, llm: Dict, known_exposures=None) -> PolicyDraft:
     """Combine the rule-based draft and the model's fields, safer side wins."""
     amb: List[str] = list(base.ambiguities)
     conf: Dict[str, float] = dict(base.confidence)
+    allowed = FIELDS + [x for f in _known_fields(known_exposures) for x in (f, f + "_max")]
 
-    numbers = [n for n in llm.get("numbers", [])[:20] if isinstance(n, dict) and n.get("field") in FIELDS]
+    numbers = [n for n in llm.get("numbers", [])[:20] if isinstance(n, dict) and n.get("field") in allowed]
+    joined = joined_codes(thesis, known_exposures)
 
     def readings(field: str, label: str) -> List[float]:
         out: List[float] = []
@@ -116,7 +176,16 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
             if n["field"] != field:
                 continue
             v, q = float(n["pct"]), str(n["quote"])
-            if not grounded(v, q, thesis):
+            misfiled = _ties_to_asset(q, v, known_exposures) if field in CASH_FIELDS else None
+            code = EXPOSURE_FIELDS.get(field.removesuffix("_max"))
+            if misfiled:
+                amb.append(f"AI reading put a {misfiled} share ({_num_str(v)}%) under {label}; ignored.")
+            elif code and code in joined:
+                continue  # one number for two assets: the rule reader already asked how much in each
+            elif code and not any(abs(x * 100 - v) < 1e-6 for x in shares_in(q, code, known_exposures)):
+                # Review 2: grounding only checked that the number appears; "Keep 30% instant cash" could become 30% bitcoin.
+                amb.append(f"AI reading of {label} ({_num_str(v)}%) does not tie that number to it in your words; ignored.")
+            elif not grounded(v, q, thesis):
                 amb.append(f"AI reading of {label} ({_num_str(v)}%) is not stated in your text; ignored.")
             elif not (0 <= v <= 100):
                 amb.append(f"AI reading of {label} ({_num_str(v)}%) is impossible; ignored.")
@@ -174,11 +243,51 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
                 amb.append(f"Requested cash reserve {_pct(v)} is below the 10% default; please confirm on the review screen.")
         conf["min_liquidity_sleeve"] = 0.95
 
+    # Step 20: gold, bitcoin and foreign-bond shares. The lower of two readings wins (less of a volatile holding is safer);
+    # an "at most" is a ceiling on that share.
+    expo = {k: v for k, v in base.currency_exposure.items() if k in EXPOSURE_NAMES}
+    emax = dict(base.exposure_max)
+    for f in _known_fields(known_exposures):
+        code, name = EXPOSURE_FIELDS[f], EXPOSURE_NAMES[EXPOSURE_FIELDS[f]]
+        vals = sorted(set(readings(f, f"the {name} share")))
+        if vals:
+            v = vals[0]
+            if len(vals) > 1:
+                amb.append(f"Several AI readings of the {name} share ({', '.join(_pct(x) for x in vals)}); applied the lowest.")
+            if code in expo and abs(expo[code] - v) > 1e-9:
+                amb.append(f"Two readings of the {name} share ({_pct(expo[code])} vs {_pct(v)}); applied the lower.")
+                v = min(v, expo[code])
+            expo[code] = v
+        caps = sorted(set(readings(f + "_max", f"the most in {name}")))
+        if caps:
+            c = min(caps + ([emax[code]] if code in emax else []))
+            emax[code] = c
+            expo[code] = min(expo.get(code, c), c)
+
     # Currency split: the model's grounded values when they make sense.
     cur = dict(base.currency_exposure)
     usd, eur = take("usd", "USD share"), take("eur", "EUR share")
     llm_cur = {k: x for k, x in (("USD", usd), ("EUR", eur)) if x is not None}
-    if set(llm_cur) == {"USD"} and llm_cur["USD"] < 1.0 and not wants_euros(thesis):
+    if expo:
+        # Step 20: with gold, bitcoin or foreign bonds in the split, dollars (and euros) fill the rest; the review found the
+        # lone-dollar rule below turning "80% dollars, 20% gold" into 100% dollars.
+        # Dollars are the remainder unless the model read a stated dollar share: the rule reader's dollar figure may be its own
+        # remainder, and counting it as stated made a share the rules missed look like more than 100%.
+        cash = llm_cur or {k: v for k, v in base.currency_exposure.items() if k == "EUR"}
+        total = sum(cash.values()) + sum(expo.values())
+        if total > 1.0 + 1e-9:
+            amb.append("The shares you named add up to more than 100%; kept the rule-based reading. Please check it.")
+            cur = dict(base.currency_exposure)
+        else:
+            cur = {**{k: v for k, v in cash.items() if k != "USD"}, **expo}
+            rest = round(1.0 - sum(cur.values()), 4)
+            if "USD" in cash and rest - cash["USD"] > 0.001:
+                amb.append(f"You named {_pct(1.0 - rest + cash['USD'])}; the other {_pct(rest - cash['USD'])} is kept in dollars.")
+            if rest > 0.0001:
+                cur["USD"] = rest
+            conf["currency_exposure"] = 0.95
+        llm_cur = {}
+    elif set(llm_cur) == {"USD"} and llm_cur["USD"] < 1.0 and not wants_euros(thesis):
         # "Keep 40% ready, in dollars" states a cash share. With no euros wanted there is nothing to split against,
         # and reading it as "only 40% dollars" made the basket impossible to build (live 19 Dec 2026).
         llm_cur = {}
@@ -207,13 +316,15 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
     exclusions = list(dict.fromkeys(list(base.exclusions) + [e for e in llm.get("exclusions", []) if e in EXCLUSIONS]))
     for a in llm.get("unsupported_assets", [])[:10]:
         a = str(a)[:40]
+        if _names_exposure(a, known_exposures):
+            continue  # step 20: this registry holds it
         if not any(a.upper() in x.upper() for x in amb):
             amb.append(f"Requested asset '{a}' is not part of the verified Stellar asset registry (Closed Universe Rule).")
     objectives = [str(o)[:80] for o in llm.get("objectives", [])[:4]] or list(base.objectives)
     conf["llm_parse"] = 1.0
 
     return PolicyDraft(
-        objectives=objectives, currency_exposure=cur, liquidity_horizon_hours=base.liquidity_horizon_hours,
+        objectives=objectives, currency_exposure=cur, exposure_max=emax, liquidity_horizon_hours=base.liquidity_horizon_hours,
         max_issuer_weight=issuer, max_single_asset_weight=single, risk_tolerance=risk, exclusions=exclusions,
         min_liquidity_sleeve=floor, target_yield_orientation=yo,
         investor_class=base.investor_class, jurisdiction=base.jurisdiction,  # onboarding only
@@ -221,15 +332,16 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
     )
 
 
-def parse_thesis_llm(thesis: str, client, jurisdiction: str = "non-US", investor_class: str = "retail") -> Tuple[PolicyDraft, str]:
+def parse_thesis_llm(thesis: str, client, jurisdiction: str = "non-US", investor_class: str = "retail",
+                     known_exposures=None) -> Tuple[PolicyDraft, str]:
     """(draft, source) with source "llm+rules" or "rules" (fallback)."""
-    base = parse_thesis(thesis, jurisdiction=jurisdiction, investor_class=investor_class)
+    base = parse_thesis(thesis, jurisdiction=jurisdiction, investor_class=investor_class, known_exposures=known_exposures)
     if len(thesis) > 4000:
         base.ambiguities.append("Thesis too long for AI reading (> 4000 characters); used the rule-based parser.")
         return base, "rules"
     try:
-        out = client.chat_json(PARSE_SYSTEM, f"<thesis>\n{thesis}\n</thesis>", "mandate", PARSE_SCHEMA)
-        return merge_parse(thesis, base, out), "llm+rules"
+        out = client.chat_json(parse_prompt(known_exposures), f"<thesis>\n{thesis}\n</thesis>", "mandate", parse_schema(known_exposures))
+        return merge_parse(thesis, base, out, known_exposures=known_exposures), "llm+rules"
     except (LLMError, ValidationError, ValueError, TypeError, KeyError, AttributeError) as e:
         base.ambiguities.append(f"AI reading unavailable ({type(e).__name__}); used the rule-based parser.")
         return base, "rules"

@@ -60,6 +60,26 @@ ASSET_METADATA: Dict[str, Dict] = {
     "JH_JQQQ": {"display_name": "Janus Henderson Anemoy JQQQ (Nasdaq-100)", "currency": "USD",
                 "tags": ["equity", "tech", "nasdaq", "growth", "jqqq"],
                 "description": "Tokenized Nasdaq-100 fund for non-US professional investors."},
+    # Step 20 (stack 2). "currency" is each asset's EXPOSURE: priced in dollars on chain, but its value moves with the peso,
+    # the real, gold or bitcoin. The optimizer gives an exposure nobody asked for 0%, so none of these enters a basket
+    # unless the person asks for it.
+    "CETES": {"display_name": "Mexican government bills (CETES, by Etherfuse)", "currency": "MXN",
+              "tags": ["mexico", "mexican", "peso", "mxn", "government", "bond", "cetes", "etherfuse", "stablebond", "foreign"],
+              "description": "Mexican government bills as a token. Their dollar value moves with the Mexican peso. Etherfuse can "
+                             "freeze and take back tokens; not available to US persons."},
+    "TESOURO": {"display_name": "Brazilian government bonds (TESOURO, by Etherfuse)", "currency": "BRL",
+                "tags": ["brazil", "brazilian", "reais", "brl", "government", "bond", "selic", "tesouro", "etherfuse", "stablebond",
+                         "foreign"],
+                "description": "Brazilian government bonds (Tesouro Selic) as a token. Their dollar value moves with the Brazilian "
+                               "real. Etherfuse can freeze and take back tokens; not available to US persons."},
+    "TGOLD": {"display_name": "Test gold (a testnet stand-in)", "currency": "XAU",
+              "tags": ["gold", "xau", "commodity", "test"],
+              "description": "A testnet stand-in for gold, issued by Constella and priced from real gold feeds. It is not gold and "
+                             "cannot be redeemed for gold. Nobody can freeze it."},
+    "TBTC": {"display_name": "Test bitcoin (a testnet stand-in)", "currency": "BTC",
+             "tags": ["bitcoin", "btc", "crypto", "test"],
+             "description": "A testnet stand-in for bitcoin, issued by Constella and priced from real bitcoin feeds. It is not "
+                            "bitcoin. Nobody can freeze it."},
 }
 
 

@@ -55,6 +55,10 @@ MAX_LENDING_PER_POOL = 0.15
 TIER_HOURS = {0: 0, 1: 24, 2: 168, 3: 720}
 # Assets that redeem slower than the thesis's horizon, at most this share.
 MAX_SLOW_SHARE = 0.25
+# Step 20 P2-G (owner, 21 Dec 2026): Constella's own limit per kind of asset, above any per-asset limit the user sets. Bitcoin can
+# halve in a year; at 15% that costs a basket at most about 7.5%.
+KIND_CAPS = {SleeveType.BITCOIN: 0.15}
+KIND_NAMES = {SleeveType.BITCOIN: "bitcoin"}
 PROFILE = "thesis"
 CURRENCY_TOLERANCE = 0.05
 BPS = 10_000
@@ -116,6 +120,11 @@ def _hard_rows(policy: PolicyDraft, cands: List[AssetCandidate], n_idx: int) -> 
     return rows
 
 
+def _upper(policy: PolicyDraft, cur: str, target: float) -> float:
+    """Highest share of an exposure: the target plus the tolerance, never above the person's own "at most" (step 20)."""
+    return min(1.0, target + CURRENCY_TOLERANCE, policy.exposure_max.get(cur, policy.exposure_max.get(cur.upper(), 1.0)))
+
+
 def _soft_rows(policy: PolicyDraft, cands: List[AssetCandidate]) -> Tuple[List[Row], List[str]]:
     rows: List[Row] = []
     impossible: List[str] = []
@@ -128,7 +137,8 @@ def _soft_rows(policy: PolicyDraft, cands: List[AssetCandidate]) -> Tuple[List[R
             impossible.append(f"no eligible asset in {cur} for the requested {target:.0%}")
             continue
         rows.append((a, -lb, f"{cur} >= {lb:.0%} (your currency split, 5% tolerance)"))
-        rows.append((-a, min(1.0, target + CURRENCY_TOLERANCE), f"{cur} <= {min(1.0, target + CURRENCY_TOLERANCE):.0%} (your currency split, 5% tolerance)"))
+        ub = _upper(policy, cur, target)
+        rows.append((-a, ub, f"{cur} <= {ub:.0%} (your currency split{', at most' if ub < target + CURRENCY_TOLERANCE else ', 5% tolerance'})"))
     return rows, impossible
 
 
@@ -144,6 +154,7 @@ def _bounds(policy: PolicyDraft, cands: List[AssetCandidate], n_idx: int) -> Lis
             hi = 0.0  # a currency the thesis did not ask for
         if c.sleeve_type == SleeveType.LENDING:
             hi = min(hi, MAX_LENDING_PER_POOL)
+        hi = min(hi, KIND_CAPS.get(c.sleeve_type, 1.0))
         if c.liquidity_tier >= 3 and policy.liquidity_horizon_hours < TIER_HOURS[3]:
             hi = 0.0  # no illiquid assets in a liquid basket
         out.append((0.0, hi))
@@ -239,7 +250,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
     slow = 0
     for a, x in bps.items():
         c = by[a]
-        if x > 0 and c.currency.upper() not in want:
+        # The vault currency itself is exempt, as in _bounds (step 20: a request naming only gold still holds dollar cash).
+        if x > 0 and c.currency.upper() not in want and a != numeraire:
             v.append(f"{a}: {c.currency} was not requested")
         if TIER_HOURS.get(c.liquidity_tier, 720) > policy.liquidity_horizon_hours:
             slow += x
@@ -251,6 +263,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
             v.append(f"lending pool {a} above {MAX_LENDING_PER_POOL:.0%}")
         if x > cap(policy.max_single_asset_weight):
             v.append(f"{a} above the {policy.max_single_asset_weight:.0%} single-asset cap")
+        if c.sleeve_type in KIND_CAPS and x > cap(KIND_CAPS[c.sleeve_type]):
+            v.append(f"{a} above Constella's {KIND_CAPS[c.sleeve_type]:.0%} limit for {KIND_NAMES[c.sleeve_type]}")
         issuers[c.issuer] = issuers.get(c.issuer, 0) + x
     if slow > cap(MAX_SLOW_SHARE):
         v.append(f"assets slower than your horizon above {MAX_SLOW_SHARE:.0%}")
@@ -265,6 +279,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
                     v.append(f"{cur} below your requested split")
                 if got > cap(min(1.0, target + CURRENCY_TOLERANCE)) + len(cands):
                     v.append(f"{cur} above your requested split")
+                if got > cap(_upper(policy, cur, target)):  # an "at most" is exact: no rounding allowance
+                    v.append(f"{cur} above your 'at most'")
     return v
 
 
@@ -286,6 +302,36 @@ def _result(bps_list: List[int], cands: List[AssetCandidate], algorithm: str, pr
         issuer_weights=agg(lambda c: c.issuer),  # all-in, numéraire included (transparency)
         algorithm_used=algorithm, profile=profile, numeraire=numeraire,
     )
+
+
+def _binding_notes(policy: PolicyDraft, cands: List[AssetCandidate], numeraire: str) -> List[str]:
+    """Which limits a requested split runs into, by name (review 21 Dec: "20% Mexican and 20% Brazilian bonds" failed without
+    saying that one company issues both)."""
+    out: List[str] = []
+    want = {k.upper(): v for k, v in policy.currency_exposure.items() if v > 0}
+    by_issuer: Dict[str, List[AssetCandidate]] = {}
+    for c in cands:
+        if c.asset_id != numeraire:
+            by_issuer.setdefault(c.issuer, []).append(c)
+    for iss, cs in sorted(by_issuer.items()):
+        asked = sum(want.get(cur, 0.0) for cur in {c.currency.upper() for c in cs}
+                    if all(x.issuer == iss for x in cands if x.currency.upper() == cur and x.asset_id != numeraire))
+        if len(cs) > 1 and asked > policy.max_issuer_weight + 1e-9:
+            names = ", ".join(c.asset_id for c in cs)
+            out.append(f"{iss} issues {names}: together they count toward one {policy.max_issuer_weight:.0%} issuer cap, "
+                       f"and you asked for {asked:.0%} from it")
+    for kind, kcap in KIND_CAPS.items():
+        asked = sum(t for cur, t in want.items() if any(c.sleeve_type == kind and c.currency.upper() == cur for c in cands))
+        if asked > kcap + CURRENCY_TOLERANCE + 1e-9:
+            out.append(f"{KIND_NAMES[kind].capitalize()} is limited to {kcap:.0%} of a basket (Constella's limit), and you asked "
+                       f"for {asked:.0%}")
+    vault_cur = next((c.currency.upper() for c in cands if c.asset_id == numeraire), None)
+    for cur, t in sorted(want.items()):
+        only = [c for c in cands if c.currency.upper() == cur and c.asset_id != numeraire]
+        # The vault's own currency is never "only one asset": its cash has no cap (review 2: "BLEND_USDC_SUPPLY is the only USD asset").
+        if cur != vault_cur and len(only) == 1 and t > policy.max_single_asset_weight + CURRENCY_TOLERANCE + 1e-9:
+            out.append(f"{only[0].asset_id} is the only {cur} asset, and one asset is capped at {policy.max_single_asset_weight:.0%}")
+    return out
 
 
 def optimize_portfolio(
@@ -332,10 +378,13 @@ def optimize_portfolio(
             lam = {"maximize": 0.05, "none": 0.0}.get(policy.target_yield_orientation, 0.01)
             # Step 4: pull each requested currency's share to what was asked
             # (the band above only bounds it; diversification alone drifts to the edge).
-            split = [(np.array([1.0 if c.currency.upper() == cur.upper() else 0.0 for c in candidates]), t)
+            # Step 20: a share named for gold, bitcoin or foreign bonds is pulled much harder to the number asked (20% asked
+            # landed at 21.6%: diversification kept nudging it up); dollar and euro splits keep their old pull.
+            split = [(np.array([1.0 if c.currency.upper() == cur.upper() else 0.0 for c in candidates]), t,
+                      10.0 if cur.upper() in ("USD", "EUR") else 1000.0)
                      for cur, t in policy.currency_exposure.items() if t > 0]
             w2 = _refine(w, rows, bounds, lambda x: float(np.sum(x ** 2) - lam * np.sum(x * yields)
-                                                         + 10.0 * sum((float(m @ x) - t) ** 2 for m, t in split)))
+                                                         + sum(k * (float(m @ x) - t) ** 2 for m, t, k in split)))
             if w2 is not w:
                 w, algorithm = w2, "CONSTRAINED_HEURISTIC"
         return _to_bps(w, n_idx, rows, bounds), algorithm
@@ -359,7 +408,7 @@ def optimize_portfolio(
     split = ", ".join(f"{k} {v:.0%}" for k, v in sorted(policy.currency_exposure.items()) if v > 0)
     reasons = impossible or [
         f"your currency split ({split}) cannot be met under your limits: per-asset cap "
-        f"{policy.max_single_asset_weight:.0%}, per-issuer cap {policy.max_issuer_weight:.0%} (EURC counts toward CIRCLE), "
+        f"{policy.max_single_asset_weight:.0%}, per-issuer cap {policy.max_issuer_weight:.0%}, "
         f"each lending pool <= {MAX_LENDING_PER_POOL:.0%}; raise a cap in your thesis or accept the nearest mix"
-    ]
+    ] + _binding_notes(policy, candidates, numeraire)
     raise InfeasibleAllocation(reasons, nearest=nearest, relaxed=["currency split"])

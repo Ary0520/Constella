@@ -29,10 +29,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
+from src import eligibility
 from src.differences import asked_from_text, clean_asked, plain_differences
 from src.explainer import generate_explanation
 from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
-from src.parser import parse_thesis
+from src.parser import parse_thesis, wants_euros
 from src.retriever import AssetRegistry, retrieve_candidates
 from src.signer import assemble_canonical_policy, basket_name_for, compute_policy_hash, onchain_terms, validate_owner
 from src.simulator import simulate_portfolio
@@ -62,13 +63,20 @@ class DailyGuard:
 OFF_NAMES = {"EURC": "digital euros (EURC)", "USTRY": "US Treasuries (USTRY)"}
 NO_EUROS = {"what": "euro", "asked": "euros", "got": "0%",
             "why": "Euros can't be bought at a fair price on this network right now, so that part stays in dollars."}
+# Step 20 (review 2): stack 2's baskets hold no euros at all.
+NO_EUROS_HERE = dict(NO_EUROS, why="These baskets don't hold euros, so that part is in dollars.")
 
 
 class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
                  vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None,
-                 assets_off: tuple = ()):
+                 assets_off: tuple = (), stack: int = 1):
+        if stack not in (1, 2):
+            raise ValueError(f"unknown contract stack {stack!r}")
+        # Step 20: which contract stack this engine serves (its registry); every draft carries it, so the app creates the
+        # basket on that stack's factory.
+        self.stack = stack
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
         self.chat_factory = chat_factory
         # Step 19: assets that can't be bought right now (a drained market). Nothing new is built with them, and people are told.
@@ -103,7 +111,7 @@ class Engine:
         for attempt in (1, 2):  # one retry for a hiccup (live 2 Dec: a single LLMError broke a conversation)
             try:
                 return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory(),
-                                      unavailable=[OFF_NAMES.get(a, a) for a in self.assets_off])
+                                      unavailable=[OFF_NAMES.get(a, a) for a in self.assets_off], stack=self.stack)
             except ChatInputError as e:
                 return 400, {"error": "INVALID_CHAT", "detail": str(e)}
             except LLMError as e:  # messages never carry the key (llm._request)
@@ -128,17 +136,27 @@ class Engine:
         if not jur:
             return 400, {"error": "JURISDICTION_REQUIRED", "detail": "from onboarding, never from the text"}
         source, ai_note = "rules", None
+        reg = self.registry()
+        # Step 20: the exposures this registry holds (stack 2: gold, bitcoin, pesos, reais); the readers use only these.
+        known = {c.currency.upper() for c in reg.list_assets()}
         if body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import parse_thesis_llm
-            draft, source = parse_thesis_llm(text, self.llm_factory(), jurisdiction=jur, investor_class=cls)
+            draft, source = parse_thesis_llm(text, self.llm_factory(), jurisdiction=jur, investor_class=cls, known_exposures=known)
         else:
-            draft = parse_thesis(text, jurisdiction=jur, investor_class=cls)
+            draft = parse_thesis(text, jurisdiction=jur, investor_class=cls, known_exposures=known)
             if body.get("use_llm"):
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
-        reg = self.registry()
         no_euros = "EURC" in self.assets_off and draft.currency_exposure.get("EUR", 0) > 0
+        # Step 20: a registry with no euros (stack 2) - a euro share, or euros wanted without a number, goes to dollars and is said.
+        euros_absent = "EUR" not in known and (draft.currency_exposure.get("EUR", 0) > 0 or wants_euros(text))
+        no_euros = no_euros or euros_absent
         if no_euros:
-            draft = draft.model_copy(update={"currency_exposure": {"USD": 1.0}})
+            # Only the euro share moves to dollars (review 21 Dec: resetting to all dollars wiped the gold share too).
+            # Dollars fill everything that isn't gold, bitcoin or a foreign bond: on stack 1 that is all dollars, as before
+            # (review 2, 21 Dec: adding only the euro share left "70% dollars, 20% euros" at 90% and the basket failed).
+            cur = {k: v for k, v in draft.currency_exposure.items() if k not in ("EUR", "USD")}
+            cur["USD"] = round(1.0 - sum(cur.values()), 4)
+            draft = draft.model_copy(update={"currency_exposure": cur})
         cands = retrieve_candidates(draft, reg)
         ids = [c.asset_id for c in cands]
         wanted = choose_numeraire(draft, cands)
@@ -168,12 +186,14 @@ class Engine:
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),
             "simulation": sim.model_dump(), "explanation": exp.model_dump(), "ai_summary": summary,
-            "differences": ([dict(NO_EUROS, asked=f"{asked['euro']:g}% in euros" if "euro" in asked else "euros")] if no_euros else [])
-            + plain_differences({k: v for k, v in asked.items() if not (no_euros and k == "euro")}, draft, opt, cands),
+            "differences": ([dict(NO_EUROS_HERE if euros_absent else NO_EUROS,
+                                  asked=f"{asked['euro']:g}% in euros" if "euro" in asked else "euros")] if no_euros else [])
+            + plain_differences({k: v for k, v in asked.items() if not (no_euros and k == "euro")}, draft, opt, cands,
+                                {c.currency.upper() for c in eligibility.eligible_assets(reg.list_assets(), jur, cls)}),
             "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
-            "ineligible": reg.eligibility(jur, cls),
+            "ineligible": reg.eligibility(jur, cls), "stack": self.stack,
         }
 
 
@@ -224,7 +244,7 @@ def make_handler(engine: Engine, cors_origin: str):
             url = urlparse(self.path)
             try:
                 if url.path == "/health":
-                    return self._reply(200, {"ok": True, "llm": engine.llm_factory is not None})
+                    return self._reply(200, {"ok": True, "llm": engine.llm_factory is not None, "stack": engine.stack})
                 if url.path == "/registry":
                     q = parse_qs(url.query)
                     reg = engine.registry()
@@ -277,9 +297,9 @@ def cli() -> None:
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
     llm, chat = llm_factories(env)
     off = tuple(a.strip() for a in env.get("ASSETS_OFF", "").split(",") if a.strip())
-    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off)
+    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off, stack=int(env.get("STELLA_STACK", "1")))
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
-    sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
+    sys.stderr.write(f"constella thesis API on {host}:{port} (stack {engine.stack}, LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()
 
 

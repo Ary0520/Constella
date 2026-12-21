@@ -92,6 +92,10 @@ def retrieve_candidates(policy: PolicyDraft, registry: AssetRegistry) -> List[As
         # Keep assets matching target currencies; if none match, keep all eligible
         matching = [a for a in eligible if a.currency.upper() in target_currencies]
         if matching:
+            # Step 20: a basket's vault currency is dollar cash. A request naming only gold, bitcoin or foreign bonds still
+            # needs it (review 21 Dec: "100% gold" failed with no answer and no nearest mix).
+            if not any(a.sleeve_type == SleeveType.CASH_STABLE for a in matching):
+                matching += [a for a in eligible if a.sleeve_type == SleeveType.CASH_STABLE and a.currency.upper() == "USD"]
             eligible = matching
 
     return eligible

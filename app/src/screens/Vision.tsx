@@ -3,6 +3,7 @@
  * against a basket token). Live parts read the chain / registry; everything
  * else is visible but disabled with the reason (feature availability list). */
 import { formatUnits, listBaskets, readVault } from "../core/vaults";
+import { engineUrl } from "../core/stack";
 import { capacityRows, ltvText, readPassport } from "../core/passport";
 import { navigate } from "../router";
 import { useSession } from "../session";
@@ -25,7 +26,7 @@ const GATED = [
 
 export function Assets() {
   const { cfg } = useSession();
-  const q = useAsync(async () => (await (await fetch(cfg.services.thesis_api + "/registry")).json()).assets as any[], []);
+  const q = useAsync(async () => (await (await fetch(engineUrl(cfg) + "/registry")).json()).assets as any[], []);
   return (
     <Page title="Assets" sub="The closed universe every basket is built from. The engine never picks anything outside this list.">
       <section className="c-card">

@@ -168,6 +168,61 @@ $2,600) and TESOURO (about $10,000) are for sale on the testnet order book (offe
 3. Every proposal shows: its mix, best and worst 12 months (past, not a forecast), who can freeze each part, what it costs.
 4. App: the basket page shows each asset's issuer and freeze powers; "take everything as it is" works for every asset.
 
+Phase 2 pieces, from the code (21 Dec, evening; checked by a separate agent before building):
+
+| Piece | What | Why, from the code |
+|---|---|---|
+| P2-A | Engine facts for CETES, TESOURO, test gold and test bitcoin. Each gets its own exposure "currency": MXN, BRL, XAU, BTC. Test gold and bitcoin are named as test stand-ins | `registry_sync.candidates_from_entries` skips any asset without metadata, so a stack-2 engine sees only USDC and USTRY today. The optimizer's hard rule "a currency the thesis did not ask for gets 0%" then keeps each new asset out unless the person asks for it |
+| P2-B | The parser reads "20% gold", "15% bitcoin", "10% Mexican bonds", "Brazilian bonds" as that exposure's share, as it reads "a third in euros" today. "No gold" or "no crypto" keeps the asset out. Bitcoin leaves the unsupported-ticker list on stack 2 only | `parser.py` maps percentages near "dollar" or "euro" to `currency_exposure`; the optimizer honours that split within 5% or fails closed (INFEASIBLE, with the nearest mix) |
+| P2-C | `/api2`: a second thesis API on stack 2's registry (port 8791). The proxy routes it, `/health` reports it, and `render_env` writes its settings | One container, `supervisor.py` plus `proxy.py`. The engine is configured by `REGISTRY_ID`, so a second process needs no engine fork |
+| P2-D | Stella on stack 2: her prompt lists stack 2's assets (who issues them, who can freeze them, that gold and bitcoin are test stand-ins, that the bonds move with the peso and the real) instead of "gold and bitcoin are not available" | `chat.py`'s prompt is fixed text written for stack 1 |
+| P2-E | App: new baskets are made on stack 2 (`/api2`, factory 2). "My baskets" lists both factories. The relayer may sponsor `create_vault_with_policy` on factory 2, with its fee measured against the cap | `basket.ts` creates on `vault_factory`; `vaults.ts` lists `vaults_of` on factory 1 only; `SPONSOR_ALLOWED` names factory 1 only |
+| P2-F | Best and worst 12 months for any mix, as a real-history replay (the simulator already has this slot and shows nothing until there is history) | Blocked on data that may be published: an open month-end gold source, and the bitcoin licence (research running) |
+| P2-G | For the owner: limits per asset kind (e.g. a bitcoin cap below 25%), a risk choice and templates. Until decided, the defaults stay: 25% per asset, 30% per issuer, 10% cash floor | Safety settings for volatile holdings are the owner's (rule 6) |
+
+**Attack review of this table (separate agent, 21 Dec; it ran the engine with stack-2 assets):**
+- The contract side, the currency idea, P2-C and the app's stack guard hold.
+- P2-B was far too narrow. It must be fixed in five places, not one, before new baskets move to stack 2:
+  1. **Stella's model reading** (`thesis_llm.merge_parse`). The app always asks for it, and its schema knows only dollars and euros:
+     "80% in dollars, 20% in gold" becomes 100% dollars, and its prompt calls gold unsupported.
+  2. **The parser:**
+     - asset words must be read before the dollar, euro and cash words ("keep 20% in gold as a reserve" became a cash floor);
+     - "eur" must match whole words only ("Europe" counted as euros);
+     - "at most 10% in bitcoin" is a cap, not a target (it built 12.5%);
+     - "20% of my dollars into gold" must not become all dollars;
+     - "half in gold and bitcoin" must keep both;
+     - the rest goes to dollars whenever the named shares add up to less than 100%.
+  3. **The engine's "no euros" reset** (`api.py`): it turned every split into 100% dollars. Engine 2 also copied stack 1's
+     `ASSETS_OFF=EURC`; fixed: it has its own `S2_ASSETS_OFF`.
+  4. **The differences list** (`differences.py`, Stella's `asked`): blind to gold, bitcoin and foreign bonds, and "Mexican government
+     bonds" read as US Treasuries.
+  5. **"100% gold" or "half gold, half bitcoin"** fails with no nearest mix (no dollar cash to be the vault's currency); it needs a
+     clear answer.
+- What people are shown:
+  - The simulator has no price-fall case for gold or bitcoin, so a stress case is needed even before P2-F.
+  - Stella promises "no single asset will ever be more than 25%", but the keeper acts only outside a band, so a holding at its cap
+    can drift above it.
+  - USTRY, CETES and TESOURO share Etherfuse's 30% issuer cap, so "20% Mexican and 20% Brazilian bonds" fails. The message must
+    name Etherfuse.
+- Missing step: moving Stella's model to engine 2 (`LLM_STACK=2` on Railway) is part of the switch. Until then `/api2` has no model.
+
+**Price history that may be published (research agent, 21 Dec; notes in `research_notes/Step 20 build/open_price_sources.md`):**
+- **Gold:** the National Bank of Ukraine (NBU) publishes a daily gold price as open data. Its terms: "Any person may freely copy, publish,
+  distribute, and use open data, including for commercial purposes … provided there is a mandatory reference to the source."
+  - Its hryvnia price divided by its own dollar rate, at month end, is within 0.27% of the Swiss National Bank's figure (median),
+    1.28% at most.
+  - Risk: the NBU builds its price from Bloomberg's BFIX rate (LBMA as a fallback), and Bloomberg's terms for this were not found.
+  - Not usable: the Swiss National Bank (non-commercial only), the IMF (averages, and permission needed), the Bundesbank (Deutsche
+    Marks, to 1998), the ECB (no gold).
+- **Bitcoin:** nothing publishable was found. Coinbase, Kraken, Gemini, CoinGecko and Blockchain.com allow personal or internal use
+  only; Coin Metrics and Binance files are non-commercial. So the bitcoin column of `price_history.csv` must not be published.
+- **Correction:** gold's best 12 months to Jan 2026 is +84.3% from month-end prices, not +97.6% (`price_feeds.md`). Recompute before use.
+- **Owner decision needed before P2-F and the switch to stack 2:** whether to use the NBU gold series, and how to get bitcoin history (a
+  written redistribution licence or a paid API; or show only a stress figure from public, citable facts).
+
+Claude's call (reported; the owner can reverse it): new baskets are made on stack 2, as phase 0 item 3 says. Stack 2's registry has
+no Blend lending and no euros, so for now those stay in stack 1's shared baskets. Stella on stack 2 says so if asked.
+
 **Phase 3: borrowing against them (about 3 days)**
 1. A new test lending market listing gold and bitcoin baskets (the current one needs a week's notice to add anything).
 2. Borrow limits from each basket's worst year (owner decision); warnings in dollars; the app's borrow screens for them.
@@ -194,9 +249,22 @@ grant sprint; stack 2 keeps today's price checker (option (a) above); gold and b
 price sources on testnet (today's 2% would have paused bitcoin once this week, at 2.09%).
 Still open (needed before the phase named):
 1. Borrow haircuts and limits for gold, bitcoin and foreign bonds (phase 3; a safety rule). Until then they carry none (100%).
-2. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2).
+2. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2). **Decided 21 Dec, night: bitcoin at most 15%
+   of a basket** ("at MOST 15%"), whatever per-asset limit the user sets; other kinds keep the 25% default. Built in the engine
+   (`KIND_CAPS`); the on-chain policy has one per-asset cap and can't be upgraded, so it is enforced when baskets are built, not on
+   chain. Like the World Reserve, price moves can carry it past 15% until rebalanced.
 3. The templates and whose name is on them (phase 2).
 4. The fee: keep 10% of what a basket earns?
+
+Decided 21 Dec, night (price history for best and worst years, P2-F):
+- **Testnet:** gold from the National Bank of Ukraine's open data, with attribution. Bitcoin from a free public endpoint (owner:
+  "we will pay when we launch mainnet"): fetched by the engine at run time and shown only as computed figures with the source
+  named; the raw prices are never committed to the public repo.
+- **Mainnet:** one paid market-data licence covering gold, bitcoin and exchange rates, with permission to show figures to end
+  users (a mainnet gate, with the other price items below).
+- **Stella (owner, same night):** she must present options, keep the conversation going until the basket is settled, show exact
+  facts (yield now, best and worst year, risk, who can freeze what) in a factual tone, and render cards in the chat where they
+  help, not text only. To be planned and researched before building (the next piece after P2-F).
 
 ### Mainnet price design (owner, 21 Dec: "log it, we do that later for mainnet")
 A fixed gap between two sources is the simplest rule, not the best. What real products do (to verify against their own
@@ -332,3 +400,24 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
     before launch.
   - **Still to do:** C6 (the fee sponsor trusts factory 2, so people can create their own stack-2 baskets), Stella and `/api2` for the new
     assets (phase 2), and borrowing (phase 3).
+- **21 Dec, night: phase 2, everything that does not wait on the owner** (branch `feat/step20-phase2`, 7 commits). Every piece was
+  written test first and mutation-checked; the plan was attacked by a separate agent before building (findings above).
+  - **P2-C, `/api2`:** a second engine reads stack 2's registry. Only one engine may use the paid model (`LLM_STACK`, default 1),
+    so the model's spend caps never double. Engine 2 has its own switched-off assets.
+  - **P2-E, the app:** it can make new baskets on stack 2 once its config says `new_basket_stack: 2`.
+    - Every draft carries its stack and is created only on that stack's factory.
+    - My baskets reads both factories.
+    - The relayer may sponsor creating a basket on factory 2: a six-holding basket costs 1.26 XLM to create, under the 12 XLM cap.
+  - **P2-A, the engine facts:** each new asset carries its own exposure (MXN, BRL, XAU, BTC), so none enters a basket unless asked
+    for.
+    - "100% gold" now answers with the nearest mix.
+    - An unmet split names the limit it runs into.
+  - **P2-B, the reading** (the rules, Stella's model reading, the engine's no-euros switch and the differences list). Every
+    misreading the review found is now a test.
+    - Named shares land within 0.05 points of the number asked.
+  - **P2-D, Stella on stack 2:** she knows what exists, who can freeze it, what isn't offered, and what can go wrong. Every example
+    sentence in her prompt is built by the engine in a test. Stack 1's Stella is unchanged.
+  - **The app's rule text** no longer promises that a holding can never pass its cap.
+  - **Tests:** engine 335, app 149, supervisor 13, testnet scripts 80, keeper 134, relayer 87, watchdog 33, feeder 50.
+  - **Not switched on:** new baskets stay on stack 1 until the owner decides the price-history question (P2-F: a price-fall case for
+    gold and bitcoin is needed before people make baskets with them) and P2-G (limits per asset kind).

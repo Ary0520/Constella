@@ -28,8 +28,9 @@ describe("draft -> rules to confirm", () => {
     expect(rules.map((r) => r.key)).toEqual(["floor", "asset", "issuer", "band", "slippage"]);
     expect(rules[0].text).toBe("At least 10% of the basket can always be taken out instantly.");
     // The basket's own currency (USDC) is exempt from these two caps (policy D-A): say so.
-    expect(rules[1].text).toBe("Apart from your dollar cash, no single asset will ever be more than 40% of it.");
-    expect(rules[2].text).toBe("Apart from your dollar cash, no single company behind your assets will hold more than 40%.");
+    // Step 20 review: "will ever be more than" was not true; price moves can carry a holding past its cap until it is rebalanced.
+    expect(rules[1].text).toBe("Apart from your dollar cash, no single asset is set above 40% of it. Price moves can carry one past that until the basket is rebalanced.");
+    expect(rules[2].text).toBe("Apart from your dollar cash, no single company behind your assets is set above 40%.");
     expect(rules[3].text).toBe("If a holding drifts more than 2 points from its target, it gets rebalanced.");
     expect(rules[4].text).toBe("No trade is ever made more than 0.5% below the fair price.");
   });

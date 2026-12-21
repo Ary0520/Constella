@@ -13,8 +13,31 @@ SERVICES = {
     "relayer": (["constella-relayer"], "/app"),
     "keeper": (["constella-keeper"], "/data"),
     "watchdog": (["constella-watchdog"], "/data"),
-    "thesis-api": (["python", "-m", "src.api"], "/app/services/ai-engine"),
 }
+THESIS_CMD, THESIS_CWD = ["python", "-m", "src.api"], "/app/services/ai-engine"
+
+
+def thesis_apis(base):
+    """The thesis API for stack 1 (/api, port 8790) and, when S2_REGISTRY_ID is set, a second one on stack 2's registry
+    (/api2, port 8791; step 20 P2-C). Stella's paid model runs in ONE of them (LLM_STACK, default 1): the other gets
+    LLM_ENABLED=0, so the model's spend caps never double."""
+    llm = base.get("LLM_STACK", "1")
+    if llm == "2" and not base.get("S2_REGISTRY_ID"):
+        sys.stdout.write("[supervisor] LLM_STACK=2 but S2_REGISTRY_ID is not set; the model stays on stack 1\n")
+        llm = "1"
+    one = dict(base)
+    one["STELLA_STACK"] = "1"  # never inherited: a stack-1 draft must say stack 1
+    if llm != "1":
+        one["LLM_ENABLED"] = "0"
+    out = [("thesis-api", THESIS_CMD, THESIS_CWD, one)]
+    if base.get("S2_REGISTRY_ID"):
+        two = dict(base)
+        # Its own switched-off assets (S2_ASSETS_OFF): stack 1's ASSETS_OFF=EURC made its "no euros" reset wipe other shares.
+        two.update(REGISTRY_ID=base["S2_REGISTRY_ID"], API_PORT="8791", STELLA_STACK="2", ASSETS_OFF=base.get("S2_ASSETS_OFF", ""))
+        if llm != "2":
+            two["LLM_ENABLED"] = "0"
+        out.append(("thesis-api-2", THESIS_CMD, THESIS_CWD, two))
+    return out
 
 
 def pump(name, stream):
@@ -23,11 +46,11 @@ def pump(name, stream):
     stream.close()
 
 
-def run_forever(name, cmd, cwd):
+def run_forever(name, cmd, cwd, env=None):
     delay = 2
     while True:
         started = time.time()
-        p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         pump(name, p.stdout)
         code = p.wait()
         if time.time() - started > 60:
@@ -86,10 +109,13 @@ def extra_feeders(base):
 
 
 if __name__ == "__main__":
-    enabled = os.environ.get("SERVICES", ",".join(SERVICES)).split(",")
+    enabled = os.environ.get("SERVICES", ",".join(list(SERVICES) + ["thesis-api"])).split(",")
     for name, (cmd, cwd) in SERVICES.items():
         if name in enabled:
             threading.Thread(target=run_forever, args=(name, cmd, cwd), daemon=True).start()
+    if "thesis-api" in enabled:
+        for name, cmd, cwd, env in thesis_apis(dict(os.environ)):
+            threading.Thread(target=run_forever, args=(name, cmd, cwd, env), daemon=True).start()
     if "feeder" in os.environ.get("SERVICES", "feeder"):
         for tag, interval, env in feeders():
             threading.Thread(target=feeder_loop, args=(tag, interval, env), daemon=True).start()

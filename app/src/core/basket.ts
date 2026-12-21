@@ -8,11 +8,12 @@
 import { Chain, Config, sv } from "./chain";
 import { createVaultArgs, type OwnVaultInput } from "./ownvault";
 import type { Actor } from "./accounts";
+import { engineUrl, factoryForDraft } from "./stack";
 
 export const CAP_UNITS = 25_000n * 10_000_000n; // testnet private-vault cap (TVL = per-user)
 
 export async function draftThesis(cfg: Config, text: string, owner: string | null, opts: { jurisdiction?: string; investor_class?: string; asked?: Record<string, number> } = {}) {
-  const r = await fetch(cfg.services.thesis_api + "/thesis", {
+  const r = await fetch(engineUrl(cfg) + "/thesis", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, jurisdiction: opts.jurisdiction ?? "DE", investor_class: opts.investor_class ?? "retail", use_llm: true,
                            ...(owner ? { owner } : {}),
@@ -43,7 +44,7 @@ export function draftToVaultInput(d: any, owner: string, feeBps: number, salt: U
 
 /** One signature; returns the new vault's address. */
 export async function createBasket(chain: Chain, actor: Actor, draft: any): Promise<string> {
-  const f = chain.cfg.contracts.vault_factory;
+  const f = factoryForDraft(chain.cfg, draft);  // step 20: the draft's own stack, never the other
   const settings = await chain.view(f, "get_settings");
   const input = draftToVaultInput(draft, actor.address, Number(settings.default_fee_bps), crypto.getRandomValues(new Uint8Array(32)));
   if (!input.numeraire) input.numeraire = chain.cfg.assets.USDC;
