@@ -8,12 +8,29 @@ By **25 December**: a person can borrow USDC against a basket on Stellar testnet
 By **30 December**: five people outside the project have tested the app, and the grant form is ready for review.
 
 ## Next
-1. **22 December, after 12:50 IST:** switch on the new basket code ([STEP-19](STEP-19-EVERY-DEPOSIT-INVESTED.md), last section). Until then don't
-   promise "withdraw any time" for baskets with Treasuries.
-2. **By 25 December:** the proof for deliverable 1 (3.6: one real loan on video, the links, one page in plain words) and the draft of the
-   grant form (Step 5). Settle first: does deliverable 1 go in the form, or only 2 and 3? Don't write that we earn 10% of
-   borrowers' interest: on Blend it goes to the backstop, not to us.
-3. **The owner reads everything** before anything is sent. The recorded freelancer call (P2) is the owner's.
+1. **22 December, after 12:50 IST:** switch on the new basket code ([STEP-19](STEP-19-EVERY-DEPOSIT-INVESTED.md), last section).
+2. **By 25 December:** deliverable 1 proof (borrowing, video, links, one page) and the grant form, with deliverables 2 and 3 as
+   approved on 21 Dec: **baskets of the world's assets** and **borrow against them** ([STEP-20](STEP-20-BROADER-BASKETS.md)).
+3. **Every material says the same thing** (owner, 21 Dec: "nothing will be left behind"): the checklist below.
+4. After the 25th: build STEP-20 part A on testnet.
+
+## Materials checklist (the new story everywhere)
+The story: own a piece of the world from your wallet; see the best and worst year before signing; borrow instead of selling. Never
+"keep your money safe", "invest in US bonds", "interest", "safe" or a promised return. Say what is live and what is coming.
+| Material | Where | Due | Status |
+|---|---|---|---|
+| Pitch (canonical text) | `docs/PITCH.md` | 23 Dec | To do |
+| README, docs index, architecture summary | `README.md`, `docs/README.md`, `docs/ARCHITECTURE.md` | 23 Dec | To do |
+| Website | `prototypes/landing/index.html` (deploy with the app) | 24 Dec | To do |
+| App words: Welcome, Onboarding, Vision, Facts, Stella | `app/src/screens/*`, `app/src/core/stella.ts` | with STEP-20 A | To do |
+| Stella: prompt, assets, best/worst year | `services/ai-engine` | with STEP-20 A | To do |
+| Deliverable 1 proof: video, links, one page | new, `docs/deliverables/` | 25 Dec | To do |
+| Grant form (Statement of Work) | blank in Downloads ("Document from Aryan.pdf") | draft 24 Dec | To do |
+| One-page business model (says "10% of borrow interest", wrong) | Downloads PDF | 24 Dec | To do |
+| DoraHacks description | Downloads txt, then the DoraHacks page (owner posts) | 28 Dec | To do |
+| Demo video | old v4 tells the dollar story | owner decides: re-record or a short new cut | Ask |
+| Launchpad build plan (already sent 16 Dec) | Downloads txt | only if the mentor asks again | Note |
+| Customer development plan | Downloads PDF | later months | Collect evidence |
 
 ## The open question: who is this for? (raised by the owner, 20 December)
 The owner is right that as a yield app it doesn't hold up. Checked the same day:
@@ -153,4 +170,7 @@ Nobody outside the project should test the app before this is done.
   and app changed, attacked twice, proven live on fresh baskets. The 48-hour notice ends 22 Dec, 12:50 IST. Details in STEP-19.
 - **20 Dec, afternoon:** released (PR #13). Checked live as a new user: money in and out, and the whole loan. The faucet had run dry because
   of our own tests; refilled, and it is now an alarm.
+- **21 Dec:** research (seven agents) showed no safe 6-7% on dollars and little evidence for a payday split; the owner rejected both
+  and chose a broader product: baskets of the world's assets with their best and worst year (STEP-20, approved). Every material
+  is to be updated (checklist above).
 

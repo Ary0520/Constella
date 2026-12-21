@@ -1,6 +1,7 @@
 # Step 20: baskets of the world's assets, not a dollar savings app (plan, 21 December 2026)
 
-**Status: plan, waiting for the owner. Being attacked by a separate agent. Nothing built.**
+**Status: approved by the owner on 21 December (direction, labelled test stand-ins for gold and bitcoin, and grant deliverables
+2 and 3). Being attacked by a separate agent. Nothing built.**
 Research behind it: `research_notes/Safer higher yield for Constella/`, `research_notes/Broader asset universe/` (local, not in git),
 and `reports/Safer higher yield for Constella.md`.
 
