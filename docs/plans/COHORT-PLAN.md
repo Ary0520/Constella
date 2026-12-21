@@ -163,6 +163,12 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 21 Dec | STEP-20: baskets of the world's assets with their best and worst year; labelled test gold and bitcoin on testnet | Owner |
 | 21 Dec | Grant deliverables 2 and 3 become "baskets of the world's assets" and "borrow against them" | Owner |
 | 21 Dec | Every material is updated to the new story; nothing left behind (checklist above) | Owner |
+| 21 Dec | Start STEP-20 now, not with the grant sprint | Owner |
+| 21 Dec | Stack 2 keeps today's price checker (the NAV oracle) on testnet. The hourly price-move cap and reading Chainlink directly are built into mainnet's fresh contracts | Owner |
+| 21 Dec | Gold and bitcoin pause when their two price sources differ by more than 3% (testnet). Mainnet: a better method, researched first (STEP-20, "Mainnet price design") | Owner |
+| 21 Dec | Who can freeze each asset is recorded on chain, in the registry | Claude (design choice, reported) |
+| 21 Dec | The registry also gets the kind CorporateCredit (10), so a later credit asset needs no new registry | Claude (reported) |
+| 21 Dec | The button for people to upgrade their own older baskets moves to stack 2 (all 20 older baskets hold test money only) | Claude (reported) |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |

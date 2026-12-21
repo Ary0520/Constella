@@ -113,7 +113,7 @@ by a second agent on 21 Dec):
 | C2 | Policy: read the kind as a number (a new kind never forces a new policy); the cash floor counts only registry Cash | 2-3 |
 | C3 | Basket code: the new kinds at a 100% haircut until the owner sets numbers; a holding's kind must match the registry (EURC is the known exception: registry Cash, stored as euro sovereign) | 4-6 |
 | C4 | Factory and end-to-end contract tests on the real Soroswap and Blend code | 6-10 |
-| C5 | Price feed: a cap on how far a price may move in an hour (design session first; recommendation: cap rises only) | 6-12 |
+| C5 | Price feed: a cap on how far a price may move in an hour. **Mainnet** (owner, 21 Dec): built into mainnet's fresh price contract, with direct Chainlink reading; see "Mainnet price design" | 6-12 |
 | C6 | Fee sponsor room: whitelist the known baskets of factories v1 and v2, untrust v1 and v2, trust factory 2 (admin settings) | 1 |
 | S1 | Price relays: per-feed limits (today every relay refuses prices outside 0.90-1.50, built for USTRY), pesos and reais converted to dollars | 8-14 |
 | S2 | Test-market helper for several markets, sized in dollars | 4-6 |
@@ -151,7 +151,7 @@ Price sources (read live 21 Dec; notes in `research_notes/Step 20 build/price_fe
   averages, -15.4% from month-end prices. Show the cautious figure or find an openly licensed month-end series before phase 2.
   TESOURO's source (BCB) is ODbL, so a published derived table must stay ODbL.
 
-**Owner decision before D1: which price contract stack 2 uses.** Recommendation: (a).
+**Decided 21 Dec by the owner: (a).** Which price contract stack 2 uses:
 - (a) Reuse today's price contract on testnet. Bitcoin gets two sources it already reads directly (RedStone and Reflector, both
   on testnet); gold gets Reflector plus a relayed issuer rate (a test stand-in either way). Today's borrowing market can then list
   stack-2 baskets after its one-week notice. Saves about 20-25 hours (no second price contract, collateral feed, lending market or
@@ -189,14 +189,30 @@ admin keys split (multisig); watchdog alerts that reach a person; a lawyer (KYC-
 the fee, the first users' countries); a working lending market on mainnet (Blend's is frozen).
 
 ## Owner decisions
-Decided 21 Dec: this direction; labelled test gold and bitcoin on testnet; grant deliverables 2 and 3.
+Decided 21 Dec: this direction; labelled test gold and bitcoin on testnet; grant deliverables 2 and 3; start now, not with the
+grant sprint; stack 2 keeps today's price checker (option (a) above); gold and bitcoin pause at a 3% gap between their two
+price sources on testnet (today's 2% would have paused bitcoin once this week, at 2.09%).
 Still open (needed before the phase named):
-1. Borrow haircuts and limits for gold, bitcoin and foreign bonds (phase 1 and 3; a safety rule).
-2. How far apart two price sources may be before an asset pauses, per asset (phase 1).
-3. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2).
-4. The templates and whose name is on them (phase 2).
-5. Whether to start phase 1 before the grant sprint (4 Jan) or with it.
-6. The fee: keep 10% of what a basket earns?
+1. Borrow haircuts and limits for gold, bitcoin and foreign bonds (phase 3; a safety rule). Until then they carry none (100%).
+2. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2).
+3. The templates and whose name is on them (phase 2).
+4. The fee: keep 10% of what a basket earns?
+
+### Mainnet price design (owner, 21 Dec: "log it, we do that later for mainnet")
+A fixed gap between two sources is the simplest rule, not the best. What real products do (to verify against their own
+documentation before designing):
+- **A median of three or more sources:** one bad source is outvoted, and a pause happens only when too few agree (MakerDAO's
+  medianizer; Chainlink's own aggregation). With two sources any disagreement must pause, because neither can be trusted alone.
+- **Gaps from each asset's own volatility:** the allowed gap follows how much the asset moves in the time between updates, so
+  bitcoin gets a wider band than Treasuries and the band widens on volatile days, instead of one hand-set number.
+- **A primary source checked against a backup:** Liquity reads Chainlink and falls back to a second source when Chainlink freezes
+  or the two differ too much; Compound checked Chainlink against an exchange's time-weighted price and refused prices outside a band.
+- **The cautious price instead of a pause:** on a small disagreement, value collateral and withdrawals at the lower price and
+  deposits and debt at the higher one (our basket already prices withdrawals cautiously); pause only on a large one.
+- **Confidence ranges:** Pyth publishes each price with a plus-or-minus range; products refuse a price whose range is too wide.
+Likely design for mainnet: three or more independent sources read directly (RedStone, Chainlink, Reflector), a median, gaps
+scaled to each asset's volatility, cautious pricing inside the gap, a pause only when fewer than two agree, the hourly move cap
+(C5), and Chainlink read directly. Gold and the bonds need a second independent provider first.
 
 ## Log
 - **21 Dec:** plan written from seven research agents; approved by the owner the same day. A separate agent is attacking it; its
@@ -211,6 +227,14 @@ Still open (needed before the phase named):
   S1 feeder profiles and dollar bond prices (45, 11 of 11), S2 several dollar-sized test markets (123, 7 of 7), S4 AI engine
   kinds (291, 5 of 5). C3 basket code written; its full suite and mutation check running. Price and Chainlink research recorded
   above; gold has one real source. An attack review of all of it is running. Nothing is deployed; nothing merged.
+- **21 Dec, attack review of the code** (separate agent): nothing changes the live stack or live services on merge (live baskets'
+  stored kinds, the USTRY relays, the keeper's state, stack 1's AI engine all checked). Fixed the same evening: (1) the basket
+  checked "no safer haircut" instead of "the registry's kind", so bitcoin could be stored as gold and get gold's numbers once
+  they differ; now the kind must match exactly, with one exception (a cash asset held as a euro government bond, as in the live
+  euro basket); (2) the test-market helper could lose its day record when a second market failed; (3) a stale exchange-rate source
+  could date a bond price back and stop the feed. Noted for later: bond prices can move 3% per 30-minute run with no second
+  source to check them (C5 or a second provider); no bitcoin relay profile (testnet reads bitcoin directly); freeze records live in
+  the registry's instance storage, so every registry read loads them (fine at testnet size; revisit for mainnet).
 - **21 Dec, attack review** (separate agent, verdict "fix"): seven claims corrected above (the backtest used mixes part A can't
   build; the vault can't reach the deeper market; issuers' freeze powers; access demand is for assets Stellar lacks; the legal
   posture; the estimate). Added: interviews before part A; safety settings for volatile holdings need the owner (rule 6).
