@@ -16,6 +16,7 @@ export function friendlyChainError(m: string): string {
   if (/RATE_LIMITED.*actions|capacity for actions/i.test(m)) return "That's a lot of activity from this connection today. Try again tomorrow, or connect a Stellar wallet, which pays its own small fees.";
   if (/RATE_LIMITED|once a day/i.test(m)) return "The test-USDC faucet gives each account one top-up a day. Try again tomorrow.";
   if (/FAUCET_EMPTY/.test(m)) return "The test-money faucet is empty right now. Please try again later.";
+  if (/FEE_TOO_HIGH/.test(m)) return "The network asked a higher fee for this step than Constella pays right now, so nothing was sent and no money moved. Try again in a few minutes, or connect a Stellar wallet, which pays its own small fee.";
   if (/faucet_refused|trustline/i.test(m)) return "This wallet needs to accept USDC first (button above).";
   if (/NotAllowedError|timed out/i.test(m)) return "The signature prompt was closed. Nothing was sent.";
   return m;
