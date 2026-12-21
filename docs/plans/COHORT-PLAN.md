@@ -176,6 +176,9 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 21 Dec | Bitcoin at most 15% of any basket, whatever other limits the user sets | Owner |
 | 21 Dec | Price history: testnet uses the National Bank of Ukraine's open gold data and a free bitcoin endpoint (computed figures only, raw prices never published); mainnet pays for one licence covering gold, bitcoin and exchange rates | Owner |
 | 21 Dec | Stella must present options, converse until the basket is settled, show exact facts in a factual tone, and render cards where they help; planned and researched before building | Owner |
+| 22 Dec | Stella's option cards (built, tested, on branch feat/stella-v2-s1) are held unreleased for the grant, with the other deliverable-1 candidates | Owner |
+| 22 Dec | Until the grant starts (4 Jan): non-grant work only (step-19 switch-on, fixes, open issues, polish, user conversations). Grant deliverables 2 and 3 are not built before then | Owner |
+| 22 Dec | The grant budget needs a full rework around a mainnet product: every service and launch cost audited and calculated (service names stay out of the form, per the mentor), before the SOW is final | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
