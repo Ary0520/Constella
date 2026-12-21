@@ -111,3 +111,29 @@ def test_every_profile_is_sane():
     for name, p in PROFILES.items():
         assert Decimal(0) < p.low < p.high, name
         assert 0 < p.max_jump_bps <= 1000, name
+
+
+def test_a_stale_exchange_rate_source_is_ignored_not_counted():
+    """Attack review, 21 Dec: one source a year old used to date the price a year back, so every later run was refused."""
+    def one_old(doc):
+        k = next(iter(doc["sources"]))
+        doc["sources"][k]["updated_at"] -= 365 * 86400
+    p = etherfuse.parse_token_cost(edited("CETES", one_old), "CETES")
+    fresh = sorted(v["updated_at"] for v in json.loads(body("CETES"))["sources"].values())[1:]
+    assert p.as_of_unix >= min(fresh) and p.as_of_unix > 1797842867 - 3600
+
+    def three_old(doc):
+        for k in list(doc["sources"])[:3]:
+            doc["sources"][k]["updated_at"] -= 2 * 3600
+    with pytest.raises(etherfuse.EtherfuseError, match="sources"):
+        etherfuse.parse_token_cost(edited("CETES", three_old), "CETES")
+
+
+def test_a_broken_number_is_a_refusal_not_a_crash():
+    def nan(doc):
+        k = next(iter(doc["sources"]))
+        doc["sources"][k]["token_cost_in_usd"] = "NaN"
+    with pytest.raises(etherfuse.EtherfuseError):
+        etherfuse.parse_token_cost(edited("CETES", nan), "CETES")
+    with pytest.raises(etherfuse.EtherfuseError):
+        etherfuse.parse_token_cost(edited("CETES", lambda d: d.update(token_cost_in_usd="NaN")), "CETES")
