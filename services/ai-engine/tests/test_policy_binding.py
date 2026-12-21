@@ -44,7 +44,8 @@ def test_owner_is_required_and_has_no_placeholder_default():
         assemble_canonical_policy(draft, opt, cands)  # no owner -> refuse, never a placeholder
 
 
-@pytest.mark.parametrize("bad", ["GBADMIN1234567890", "", "not-an-address", OWNER_G[:-1] + "A"])
+# The last character always changes (21 Dec 2026: a random key ending in "A" made this "bad" address valid, about 1 run in 32).
+@pytest.mark.parametrize("bad", ["GBADMIN1234567890", "", "not-an-address", OWNER_G[:-1] + ("B" if OWNER_G.endswith("A") else "A")])
 def test_invalid_owner_addresses_are_refused(bad):
     draft, opt, cands = _inputs()
     with pytest.raises(ValueError):

@@ -174,9 +174,13 @@ def parse_thesis(
                 if not (0.0 < pct <= 1.0):
                     ambiguities.append(f"Ignored an impossible share {_fmt(pct)}.")
                     continue
+                if code in currency_exposure and abs(currency_exposure[code] - pct) > 1e-9:
+                    name = next(nm for c2, nm, _, _ in EXPOSURES if c2 == code)
+                    ambiguities.append(f"Two shares for {name} ({_fmt(currency_exposure[code])}, {_fmt(pct)}); applied the lower.")
+                    pct = min(pct, currency_exposure[code])
                 currency_exposure[code] = pct
                 if is_max and not is_min:
-                    exposure_max[code] = pct
+                    exposure_max[code] = min(pct, exposure_max.get(code, pct))
                 continue
             # Check for liquidity sleeve
             # Everyday words count too (live 2 Dec 2026: "25% instant" was read as the 10% default).
