@@ -30,9 +30,13 @@ class Reader:
         return scval.to_native(xdr.SCVal.from_xdr(sim.results[0].xdr))
 
     def deposit_fee(self, vault: str, depositor: str, amount: int = STROOPS) -> int:
-        """Stroops a $1 deposit by a first-time depositor would cost right now (a simulation; nothing is sent)."""
+        """Stroops a $1 deposit by a first-time depositor would cost right now (a simulation; nothing is sent).
+
+        The depositor sends it. 21 Dec 2026: sent by another account, the depositor's signature had an open expiry and the
+        network priced its nonce as if it lived a month (+0.095 XLM: 0.189 XLM for the World Reserve where a real deposit,
+        signed for 60 ledgers as the app does, cost 0.095)."""
         newcomer = Keypair.random().public_key
-        tx = (TransactionBuilder(self.server.load_account(self.source), self.passphrase, base_fee=100)
+        tx = (TransactionBuilder(self.server.load_account(depositor), self.passphrase, base_fee=100)
               .append_invoke_contract_function_op(vault, "deposit", [scval.to_int128(amount), scval.to_address(newcomer),
                                                                      scval.to_address(depositor), scval.to_address(depositor)])
               .set_timeout(30).build())
