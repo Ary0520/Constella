@@ -71,7 +71,7 @@ class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
                  vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None,
-                 assets_off: tuple = (), stack: int = 1, history: Optional[Callable] = None):
+                 assets_off: tuple = (), stack: int = 1, history: Optional[Callable] = None, rates: Optional[Callable] = None):
         if stack not in (1, 2):
             raise ValueError(f"unknown contract stack {stack!r}")
         # Step 20: which contract stack this engine serves (its registry); every draft carries it, so the app creates the
@@ -79,6 +79,8 @@ class Engine:
         self.stack = stack
         # Step 20 P2-F: the past (best and worst 12 months, each holding's worst year); None = not configured.
         self.history = history
+        # Stella v2 S2V-1: today's rates, display only (never the optimizer); None = not configured.
+        self.rates = rates
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
         self.chat_factory = chat_factory
         # Step 19: assets that can't be bought right now (a drained market). Nothing new is built with them, and people are told.
@@ -197,7 +199,14 @@ class Engine:
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
             "ineligible": reg.eligibility(jur, cls), "stack": self.stack,
             "history": self._history(opt.weights),
+            "rates_now": self._rates(opt.weights),
         }
+
+    def _rates(self, weights: Dict[str, float]) -> Optional[Dict]:
+        if not self.rates:
+            return None
+        from src.rates import rates_for
+        return rates_for(weights, self.rates())
 
     def _history(self, weights: Dict[str, float]) -> Optional[Dict]:
         h = self.history() if self.history else None
@@ -298,6 +307,13 @@ def make_handler(engine: Engine, cors_origin: str):
     return Handler
 
 
+def _rates_provider(env) -> Optional[Callable]:
+    if env.get("RATES_NOW", "1") != "1":
+        return None
+    from src.rates import rate_provider
+    return rate_provider()
+
+
 def history_provider(env) -> Callable:
     """The past for P2-F: the committed open series at once; bitcoin fetched in the background (free endpoint, testnet only;
     owner decision 21 Dec 2026), added when it arrives. Until then a basket holding bitcoin shows no figure and says why."""
@@ -338,7 +354,7 @@ def cli() -> None:
     llm, chat = llm_factories(env)
     off = tuple(a.strip() for a in env.get("ASSETS_OFF", "").split(",") if a.strip())
     engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off, stack=int(env.get("STELLA_STACK", "1")),
-                    history=history_provider(env))
+                    history=history_provider(env), rates=_rates_provider(env))
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (stack {engine.stack}, LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()
