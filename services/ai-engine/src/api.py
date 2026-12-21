@@ -71,12 +71,14 @@ class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
                  vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None,
-                 assets_off: tuple = (), stack: int = 1):
+                 assets_off: tuple = (), stack: int = 1, history: Optional[Callable] = None):
         if stack not in (1, 2):
             raise ValueError(f"unknown contract stack {stack!r}")
         # Step 20: which contract stack this engine serves (its registry); every draft carries it, so the app creates the
         # basket on that stack's factory.
         self.stack = stack
+        # Step 20 P2-F: the past (best and worst 12 months, each holding's worst year); None = not configured.
+        self.history = history
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
         self.chat_factory = chat_factory
         # Step 19: assets that can't be bought right now (a drained market). Nothing new is built with them, and people are told.
@@ -194,7 +196,16 @@ class Engine:
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
             "ineligible": reg.eligibility(jur, cls), "stack": self.stack,
+            "history": self._history(opt.weights),
         }
+
+    def _history(self, weights: Dict[str, float]) -> Optional[Dict]:
+        h = self.history() if self.history else None
+        if h is None:
+            return None
+        out = h.best_worst(weights)
+        out["stress"] = h.stress(weights)
+        return out
 
 
 # Room for hidden reasoning (OpenRouter reserves at least 1,024 tokens for it on Claude) plus the answer itself.
@@ -287,6 +298,35 @@ def make_handler(engine: Engine, cors_origin: str):
     return Handler
 
 
+def history_provider(env) -> Callable:
+    """The past for P2-F: the committed open series at once; bitcoin fetched in the background (free endpoint, testnet only;
+    owner decision 21 Dec 2026), added when it arrives. Until then a basket holding bitcoin shows no figure and says why."""
+    import threading
+    from pathlib import Path
+    from src.btc_history import SOURCE as BTC_SOURCE, load_or_fetch
+    from src.history import History, load_open
+    try:
+        frame = load_open()
+    except Exception as e:  # a missing or broken data file must never stop the engine: no history, said plainly
+        sys.stderr.write(f"history unavailable: {type(e).__name__}: {str(e)[:200]}\n")
+        return lambda: None
+    sources = ["US Treasury (public domain)", "Banco de Mexico (banxico.org.mx)", "Banco Central do Brasil (ODbL)",
+               "National Bank of Ukraine open data (bank.gov.ua/en/open-data)"]
+    state = {"h": History(frame, sources)}
+
+    def fetch():
+        cache = Path(env.get("HISTORY_CACHE", "/data/btc_month_ends.json" if Path("/data").is_dir() else "/tmp/btc_month_ends.json"))
+        btc = load_or_fetch(cache, str(frame.index[0]), str(frame.index[-1]))
+        if btc:
+            f = frame.copy()
+            f["btc_usd"] = [btc.get(str(m)) for m in f.index]
+            if f["btc_usd"].notna().all():
+                state["h"] = History(f, sources + [BTC_SOURCE])
+    if env.get("HISTORY_BTC", "1") == "1":
+        threading.Thread(target=fetch, daemon=True).start()
+    return lambda: state["h"]
+
+
 def cli() -> None:
     env = os.environ
     rpc, pas, src = env["CONSTELLA_RPC_URL"], env["CONSTELLA_NETWORK_PASSPHRASE"], env["READ_SOURCE"]
@@ -297,7 +337,8 @@ def cli() -> None:
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
     llm, chat = llm_factories(env)
     off = tuple(a.strip() for a in env.get("ASSETS_OFF", "").split(",") if a.strip())
-    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off, stack=int(env.get("STELLA_STACK", "1")))
+    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off, stack=int(env.get("STELLA_STACK", "1")),
+                    history=history_provider(env))
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
     sys.stderr.write(f"constella thesis API on {host}:{port} (stack {engine.stack}, LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()
