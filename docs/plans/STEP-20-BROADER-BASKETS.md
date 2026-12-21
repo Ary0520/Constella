@@ -227,6 +227,12 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
   S1 feeder profiles and dollar bond prices (45, 11 of 11), S2 several dollar-sized test markets (123, 7 of 7), S4 AI engine
   kinds (291, 5 of 5). C3 basket code written; its full suite and mutation check running. Price and Chainlink research recorded
   above; gold has one real source. An attack review of all of it is running. Nothing is deployed; nothing merged.
+- **21 Dec, late:** C3 basket code done (exact registry kind, euro exception; 53 + 108 tests); C4 factory tests done (26 pass: a
+  basket of dollars, gold, bitcoin, Mexican bonds and euros holds kinds 0, 7, 8, 9, 2). A deposit failure on the live app traced
+  to storage rent (shared entries and Blend's 100-day rule) was fixed and released (PR #14), and the watchdog now prices a $1
+  deposit into each shared basket every round (alarm at half the relayer's cap; not yet released). Running: end-to-end contract
+  tests for each new kind on real Soroswap (C4b, a builder agent) and the stack-2 deploy script in plan mode (D1, a builder
+  agent; nothing is sent until each step is reviewed).
 - **21 Dec, attack review of the code** (separate agent): nothing changes the live stack or live services on merge (live baskets'
   stored kinds, the USTRY relays, the keeper's state, stack 1's AI engine all checked). Fixed the same evening: (1) the basket
   checked "no safer haircut" instead of "the registry's kind", so bitcoin could be stored as gold and get gold's numbers once
