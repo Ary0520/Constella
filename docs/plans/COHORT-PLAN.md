@@ -206,6 +206,9 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 - **21 Dec:** research (seven agents) showed no safe 6-7% on dollars and little evidence for a payday split; the owner rejected both
   and chose a broader product: baskets of the world's assets with their best and worst year (STEP-20, approved). Every material
   is to be updated (checklist above).
+- **21-22 Dec, night:** STEP-20 phase 2 released (PRs #19-#22). **New baskets are made on stack 2:** Stella knows gold, bitcoin
+  and Mexican and Brazilian bonds, and shows each basket's past range before signing. A new user built and funded a world basket live
+  (STEP-20 log). Next: Stella v2's options and cards (`docs/plans/STELLA-V2.md`).
 - **21 Dec, evening:** STEP-20 phase 1 is live on testnet.
   - Stack 2 (bonds of three countries, labelled test gold and bitcoin, and who can freeze each) and the World Reserve, its first
     shared basket. The keeper filled it in 6 minutes.

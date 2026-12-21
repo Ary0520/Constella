@@ -421,3 +421,17 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
   - **Tests:** engine 335, app 149, supervisor 13, testnet scripts 80, keeper 134, relayer 87, watchdog 33, feeder 50.
   - **Not switched on:** new baskets stay on stack 1 until the owner decides the price-history question (P2-F: a price-fall case for
     gold and bitcoin is needed before people make baskets with them) and P2-G (limits per asset kind).
+- **21-22 Dec, night: phase 2 released, and new baskets are made on stack 2.**
+  - **Releases:**
+    - PR #20: the engine and `/api2`.
+    - PR #21: the past range (P2-F).
+    - PR #22: today's Stella made ready for stack 2.
+  - **The switch:** `LLM_STACK=2` on Railway and the app's `new_basket_stack: 2`, flipped together. Rollback is both, together.
+  - **Live proof, as a new user on the deployed app** (`e2e/world.cjs`):
+    1. The new user asked Stella for "mostly dollars, 20% in gold and 10% in bitcoin, at least 20% instantly available".
+    2. The engine built USDC 44.9%, US Treasuries 25%, test gold 20% and test bitcoin 10%.
+    3. Before signing, Stella showed the past: best 12 months +20.1% (Sep 2023 to Sep 2024), worst -7.5% (2022), and every holding at
+       its own worst year -9.0%. It was labelled hypothetical, never a forecast.
+    4. One passkey signature created the basket CD6YCKQ7… on stack 2's factory. It is sponsored through the factory trust (C6),
+       so the user paid no network fee.
+    5. The user deposited $10, and the keeper bought the 20% test gold.
