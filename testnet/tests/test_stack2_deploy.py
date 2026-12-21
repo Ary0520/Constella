@@ -114,7 +114,7 @@ def make_ctx(tmp_path, state=None, net=None, cfg=None, price_for=None, feeder=No
     def horizon(path):
         pub = path.split("/")[2]
         if pub == keys["lp"].public_key:
-            return {"balances": [{"asset_code": "USDC", "balance": "1583.25", "asset_type": "x"}, {"balance": "1994", "asset_type": "native"}]}
+            return {"balances": [{"asset_code": "USDC", "asset_issuer": S.USDC_ISSUER, "balance": "1583.25", "asset_type": "x"}, {"balance": "1994", "asset_type": "native"}]}
         return {"flags": horizon_flags, "balances": []}
 
     def price_view(contract, fn, args=(), source=None):
@@ -580,7 +580,7 @@ def test_markets_skip_what_has_no_oracle_price_yet_and_stop_for_no_one_else(tmp_
     for step in ("code", "keys", "test_assets"):
         S.run_step(ctx, step)
     ctx.state["s2_done"]["cetes_fix:swap"] = True
-    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "balance": "1583", "asset_type": "x"}, {"asset_code": "TBTC", "balance": "1", "asset_type": "x"}]}
+    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "asset_issuer": S.USDC_ISSUER, "balance": "1583", "asset_type": "x"}, {"asset_code": "TBTC", "asset_issuer": ctx.kp("test_assets_issuer").public_key, "balance": "1", "asset_type": "x"}]}
     left = S.run_step(ctx, "markets")
     done = ctx.state["s2_done"]
     assert done.get("market:TBTC:mint") and done.get("market:TBTC:liquidity")
@@ -597,7 +597,7 @@ def test_an_existing_pair_far_from_the_oracle_price_blocks_seeding_it(tmp_path):
     ctx.net.pairs = {S.CETES_SAC: OLD_PAIR}
     real = ctx.net.view
     ctx.net.view = lambda c, fn, a=(), s=None: OLD_PAIR if fn == "get_pair" else real(c, fn, a, s)
-    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "balance": "1583", "asset_type": "x"}, {"asset_code": "CETES", "balance": "9999", "asset_type": "x"}]}
+    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "asset_issuer": S.USDC_ISSUER, "balance": "1583", "asset_type": "x"}, {"asset_code": "CETES", "asset_issuer": S.ETHERFUSE_ISSUER, "balance": "9999", "asset_type": "x"}]}
     try:
         with pytest.raises(SystemExit) as e:
             S.op_liquidity(ctx, S.Action("market:CETES:liquidity", "markets", "", "liquidity", {"code": "CETES"}))
@@ -609,7 +609,7 @@ def test_an_existing_pair_far_from_the_oracle_price_blocks_seeding_it(tmp_path):
 
 def test_spending_steps_refuse_when_the_lp_account_cannot_cover_them(tmp_path):
     ctx = make_ctx(tmp_path)
-    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "balance": "100", "asset_type": "x"}]}
+    ctx.horizon = lambda path: {"balances": [{"asset_code": "USDC", "asset_issuer": S.USDC_ISSUER, "balance": "100", "asset_type": "x"}]}
     with pytest.raises(SystemExit) as e:
         S.need_usdc(ctx, Decimal("150"))
     assert "holds 100.00 USDC" in str(e.value)
@@ -652,3 +652,15 @@ def test_keys_json_entries_that_are_not_stellar_seeds_are_ignored_and_never_echo
     assert S.stellar_secret(Keypair.random().secret)
     for v in ("KW6AQ-not-a-seed", "", None, 42, "SNOTVALID"):
         assert not S.stellar_secret(v)
+
+
+def test_balances_are_read_by_code_and_issuer(tmp_path):
+    # 21 Dec 2026: lp holds Circle's USDC and Blend's test USDC; matching the code alone read the empty one.
+    ctx = make_ctx(tmp_path)
+    ctx.horizon = lambda path: {"balances": [
+        {"asset_code": "USDC", "asset_issuer": "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56", "balance": "0", "asset_type": "x"},
+        {"asset_code": "USDC", "asset_issuer": S.USDC_ISSUER, "balance": "23583.2588487", "asset_type": "x"},
+        {"asset_type": "native", "balance": "141901"}]}
+    assert ctx.balance("GLP", "USDC") == Decimal("23583.2588487")
+    assert ctx.balance("GLP", "XLM") == Decimal("141901")
+    assert ctx.balance("GLP", "CETES") == 0

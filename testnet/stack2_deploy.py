@@ -554,10 +554,20 @@ class Ctx:
         return Decimal(int(p["price"])) / ONE
 
     def balance(self, pub: str, code: str) -> Decimal:
+        """By code AND issuer: lp holds two assets named USDC (Circle's and Blend's test one, 21 Dec 2026), and reading the first
+        made a funded account look empty."""
+        issuer = self.issuer_of(code)
         for b in self.horizon(f"/accounts/{pub}")["balances"]:
-            if (b.get("asset_code") or "XLM") == code:
+            if (b.get("asset_code") or "XLM") == code and b.get("asset_issuer") == issuer:
                 return Decimal(b["balance"])
         return Decimal(0)
+
+    def issuer_of(self, code: str):
+        if code == "XLM":
+            return None
+        if code in ("TGOLD", "TBTC"):
+            return self.kp("test_assets_issuer").public_key
+        return {"USDC": USDC_ISSUER}.get(code, ETHERFUSE_ISSUER)
 
 
 def classic_asset(ctx: Ctx, code: str) -> Asset:
