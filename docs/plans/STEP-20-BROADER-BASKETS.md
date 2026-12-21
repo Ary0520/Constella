@@ -87,10 +87,14 @@ current one, which keeps running for everyone on it.
 **Phase 0, now to 25 Dec: finish what is in flight**
 1. 22 Dec after 12:50 IST: switch on STEP-19 (`testnet/vault_wasm.py activate`), check both shared baskets, the keeper, and run the
    money-in-and-out and borrowing browser tests on the live site.
-2. A "switch on the new code" button for people's own older baskets (their owner signs; 48 hours later it applies).
-3. Deliverable 1 proof: a recorded loan, the transaction links, one page in plain words (`docs/deliverables/`).
+2. Deliverable 1 proof: one page in plain words with the transaction links (done 21 Dec,
+   `docs/deliverables/DELIVERABLE-1-BORROW.md`); the video is recorded by the owner.
+3. Moved to the second stack: the "switch on the new code" button for people's own baskets. All 20 older baskets on testnet are
+   test baskets with test money (10 on code `167775e9`, 10 on `b890b263`, read 21 Dec), and new baskets will live on stack 2.
+   When it is built, it needs an upgrade test from each old code version, and the relayer may pay only for an upgrade to the
+   factory's current code.
 
-**Phase 1: the second stack (about 4-5 days)**
+**Phase 1: the second stack (about 56-112 hours of work, so one to two weeks; corrected 21 Dec from "4-5 days")**
 1. New asset kinds: gold, bitcoin, foreign government bonds, each with its own borrow haircut (owner decision, rule 6).
 2. Deploy a new registry, policy, price feeds (with a cap on how far a price may move in an hour), factory and basket code.
 3. Price relays: gold (three mainnet feeds), bitcoin (two), Mexican and Brazilian bonds (Etherfuse's own value and RedStone).
@@ -99,6 +103,31 @@ current one, which keeps running for everyone on it.
    market our basket can trade and the test-market helper looking after all of them.
 5. Registry entries with who can freeze each asset; new shared baskets on the new stack.
 6. Tests that try to break each price, each limit and each exit; the keeper trading several markets at once.
+
+Pieces, from the code (full plan with file:line in the local research notes, `research_notes/Step 20 build/code_plan.md`, checked
+by a second agent on 21 Dec):
+
+| Piece | What | Hours |
+|---|---|---|
+| C1 | Registry: kinds Gold 7, Bitcoin 8, ForeignSovereign 9, CorporateCredit 10 (appended; 0-6 never move); who can freeze what in its own store | 3-5 |
+| C2 | Policy: read the kind as a number (a new kind never forces a new policy); the cash floor counts only registry Cash | 2-3 |
+| C3 | Basket code: the new kinds at a 100% haircut until the owner sets numbers; a holding's kind must match the registry (EURC is the known exception: registry Cash, stored as euro sovereign) | 4-6 |
+| C4 | Factory and end-to-end contract tests on the real Soroswap and Blend code | 6-10 |
+| C5 | Price feed: a cap on how far a price may move in an hour (design session first; recommendation: cap rises only) | 6-12 |
+| C6 | Fee sponsor room: whitelist the known baskets of factories v1 and v2, untrust v1 and v2, trust factory 2 (admin settings) | 1 |
+| S1 | Price relays: per-feed limits (today every relay refuses prices outside 0.90-1.50, built for USTRY), pesos and reais converted to dollars | 8-14 |
+| S2 | Test-market helper for several markets, sized in dollars | 4-6 |
+| S3 | Watchdog for the new markets and feeds | 2-4 |
+| S4 | AI engine knows the kinds; "no crypto" excludes bitcoin | 3-5 |
+| D1 | Deploy script for stack 2 (register every price source at price 0 before the first price; feeder key names final first, because changing a source later waits 48 hours) | 10-16 |
+| D2 | Services wired to both stacks; measure and set fee caps for six-holding baskets | 3-5 |
+| A1 | App: stack-2 baskets, each holding's issuer and freeze powers | 8-12 |
+| E1 | Live proof as a new user, on a shared stack-2 basket (Stella learns the new assets in phase 2) | 4-8 |
+
+Open choice for phase 3 (decide before D1): give stack 2 its own price feed and borrowing market (needed if C5 is built), or reuse
+today's price feed so today's market can list stack-2 baskets after its one-week notice (saves a market; stack-1 fees rise a
+little). Test USDC is limited: the liquidity account holds 1,584, so new markets are sized to fit. Fair-priced test CETES (about
+$2,600) and TESOURO (about $10,000) are for sale on the testnet order book (offers since 23 Nov).
 
 **Phase 2: Stella and the app (about 3-4 days)**
 1. A price history file (monthly prices in dollars for Treasuries, gold, bitcoin, the Mexican and Brazilian bonds; sources
@@ -141,6 +170,12 @@ Still open (needed before the phase named):
 ## Log
 - **21 Dec:** plan written from seven research agents; approved by the owner the same day. A separate agent is attacking it; its
   findings will be recorded here before any code. Grant draft: https://claude.ai/artifact/TXFccYT7aLUN837NPZAigE
+- **21 Dec, build start:** three research agents (price feeds; every code change; Etherfuse on testnet) and a fourth that attacked
+  the code plan. Corrections: the fee sponsor is admin work, not a blocker; a second price source waits 48 hours only once two
+  agree (or when an existing source changes); phase 1 is 56-112 hours; the live proof uses a shared basket. None of the four safety
+  gaps found (kind labels, the cash floor, "no crypto", feed limits) can lose money on today's contracts; each is fixed in stack 2.
+  Etherfuse's business ramp can't take a contract as a customer today (phase 4 needs their answer; email draft in the notes).
+  Started C1 on branch `feat/step20-stack2`.
 - **21 Dec, attack review** (separate agent, verdict "fix"): seven claims corrected above (the backtest used mixes part A can't
   build; the vault can't reach the deeper market; issuers' freeze powers; access demand is for assets Stellar lacks; the legal
   posture; the estimate). Added: interviews before part A; safety settings for volatile holdings need the owner (rule 6).
