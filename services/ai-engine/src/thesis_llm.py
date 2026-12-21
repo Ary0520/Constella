@@ -221,9 +221,10 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict) -> PolicyDraft:
     )
 
 
-def parse_thesis_llm(thesis: str, client, jurisdiction: str = "non-US", investor_class: str = "retail") -> Tuple[PolicyDraft, str]:
+def parse_thesis_llm(thesis: str, client, jurisdiction: str = "non-US", investor_class: str = "retail",
+                     known_exposures=None) -> Tuple[PolicyDraft, str]:
     """(draft, source) with source "llm+rules" or "rules" (fallback)."""
-    base = parse_thesis(thesis, jurisdiction=jurisdiction, investor_class=investor_class)
+    base = parse_thesis(thesis, jurisdiction=jurisdiction, investor_class=investor_class, known_exposures=known_exposures)
     if len(thesis) > 4000:
         base.ambiguities.append("Thesis too long for AI reading (> 4000 characters); used the rule-based parser.")
         return base, "rules"

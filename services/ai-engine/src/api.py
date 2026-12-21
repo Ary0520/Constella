@@ -133,17 +133,22 @@ class Engine:
         if not jur:
             return 400, {"error": "JURISDICTION_REQUIRED", "detail": "from onboarding, never from the text"}
         source, ai_note = "rules", None
+        reg = self.registry()
+        # Step 20: the exposures this registry holds (stack 2: gold, bitcoin, pesos, reais); the readers use only these.
+        known = {c.currency.upper() for c in reg.list_assets()}
         if body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import parse_thesis_llm
-            draft, source = parse_thesis_llm(text, self.llm_factory(), jurisdiction=jur, investor_class=cls)
+            draft, source = parse_thesis_llm(text, self.llm_factory(), jurisdiction=jur, investor_class=cls, known_exposures=known)
         else:
-            draft = parse_thesis(text, jurisdiction=jur, investor_class=cls)
+            draft = parse_thesis(text, jurisdiction=jur, investor_class=cls, known_exposures=known)
             if body.get("use_llm"):
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
-        reg = self.registry()
         no_euros = "EURC" in self.assets_off and draft.currency_exposure.get("EUR", 0) > 0
         if no_euros:
-            draft = draft.model_copy(update={"currency_exposure": {"USD": 1.0}})
+            # Only the euro share moves to dollars (review 21 Dec: resetting to all dollars wiped the gold share too).
+            cur = {k: v for k, v in draft.currency_exposure.items() if k != "EUR"}
+            cur["USD"] = round(cur.get("USD", 0.0) + draft.currency_exposure["EUR"], 4)
+            draft = draft.model_copy(update={"currency_exposure": cur})
         cands = retrieve_candidates(draft, reg)
         ids = [c.asset_id for c in cands]
         wanted = choose_numeraire(draft, cands)

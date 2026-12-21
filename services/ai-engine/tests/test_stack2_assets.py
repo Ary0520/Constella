@@ -81,9 +81,31 @@ def test_the_three_etherfuse_assets_share_one_issuer_cap():
     assert any("ETHERFUSE" in r for r in e.value.reasons)
 
 
-@pytest.mark.xfail(strict=True, reason="P2-B: the parser does not read gold yet")
 def test_engine_on_stack_2_builds_a_gold_basket_end_to_end():
     eng = Engine(stack2_registry, stack=2)
     status, out = eng.thesis({"text": "80% in dollars and 20% in gold.", "jurisdiction": "DE", "investor_class": "retail"})
     assert status == 200, out
     assert out["stack"] == 2 and out["allocation"]["weights_bps"].get("TGOLD", 0) >= 1500
+
+
+def test_switching_euros_off_moves_only_the_euro_share_to_dollars():
+    # Review 21 Dec: the reset to all dollars wiped the gold share ("20% in euros and 20% in gold" -> USDC 75 / USTRY 25).
+    eng = Engine(stack2_registry, stack=2, assets_off=("EURC",))
+    status, out = eng.thesis({"text": "20% in euros, 20% in gold.", "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200, out
+    assert out["allocation"]["weights_bps"].get("TGOLD", 0) >= 1500
+
+
+def test_stack_one_still_reads_gold_as_nothing_it_holds():
+    from tests.fixtures import fixture_registry
+    status, out = Engine(fixture_registry).thesis({"text": "Savings in dollars, 20% in gold.", "jurisdiction": "DE",
+                                                   "investor_class": "retail"})
+    assert status == 200 and "XAU" not in out["draft"]["currency_exposure"]
+
+
+def test_at_most_ten_percent_bitcoin_never_builds_more_than_ten_percent():
+    # Review 21 Dec: "at most 10% in bitcoin" built 12.5% (a target with 5% either side).
+    status, out = Engine(stack2_registry, stack=2).thesis({"text": "At most 10% in bitcoin, the rest in dollars.",
+                                                           "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200, out
+    assert 0 < out["allocation"]["weights_bps"].get("TBTC", 0) <= 1000

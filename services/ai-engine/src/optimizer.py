@@ -116,6 +116,11 @@ def _hard_rows(policy: PolicyDraft, cands: List[AssetCandidate], n_idx: int) -> 
     return rows
 
 
+def _upper(policy: PolicyDraft, cur: str, target: float) -> float:
+    """Highest share of an exposure: the target plus the tolerance, never above the person's own "at most" (step 20)."""
+    return min(1.0, target + CURRENCY_TOLERANCE, policy.exposure_max.get(cur, policy.exposure_max.get(cur.upper(), 1.0)))
+
+
 def _soft_rows(policy: PolicyDraft, cands: List[AssetCandidate]) -> Tuple[List[Row], List[str]]:
     rows: List[Row] = []
     impossible: List[str] = []
@@ -128,7 +133,8 @@ def _soft_rows(policy: PolicyDraft, cands: List[AssetCandidate]) -> Tuple[List[R
             impossible.append(f"no eligible asset in {cur} for the requested {target:.0%}")
             continue
         rows.append((a, -lb, f"{cur} >= {lb:.0%} (your currency split, 5% tolerance)"))
-        rows.append((-a, min(1.0, target + CURRENCY_TOLERANCE), f"{cur} <= {min(1.0, target + CURRENCY_TOLERANCE):.0%} (your currency split, 5% tolerance)"))
+        ub = _upper(policy, cur, target)
+        rows.append((-a, ub, f"{cur} <= {ub:.0%} (your currency split{', at most' if ub < target + CURRENCY_TOLERANCE else ', 5% tolerance'})"))
     return rows, impossible
 
 
@@ -266,6 +272,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
                     v.append(f"{cur} below your requested split")
                 if got > cap(min(1.0, target + CURRENCY_TOLERANCE)) + len(cands):
                     v.append(f"{cur} above your requested split")
+                if got > cap(_upper(policy, cur, target)):  # an "at most" is exact: no rounding allowance
+                    v.append(f"{cur} above your 'at most'")
     return v
 
 

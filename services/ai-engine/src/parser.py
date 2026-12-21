@@ -5,7 +5,7 @@ Enforces closed universe awareness and conservative defaults for ambiguous input
 """
 
 import re
-from typing import Dict, List, Set
+from typing import Dict, List, Optional, Set
 from src.models import PolicyDraft
 
 
@@ -23,7 +23,7 @@ DEFAULT_MAX_SINGLE_ASSET = 0.25
 
 # Clauses: split on , ; " and " " but " and on a period that ends a sentence
 # (not the one inside "22.5%").
-_CLAUSE_SPLIT = re.compile(r"[;,]|\.(?=\s|$)|\band\b|\bbut\b", re.IGNORECASE)
+_CLAUSE_SPLIT = re.compile(r";|,(?!\d{3})|\.(?=\s|$)|\band\b|\bbut\b", re.IGNORECASE)  # step 20: not the comma in "$5,000"
 _PCT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 # Step 4: fraction words read as percentages ("hold a third in euro" is the
 # founding doc's own example). Word boundaries keep "behalf" etc. intact.
@@ -45,7 +45,7 @@ _MIN_WORDS = re.compile(r"at least|\bminimum\b|\bmin\b|no less than|not less tha
 _ISSUER = re.compile(r"\bissuers?\b|\bper\s+company\b")
 # "any one company" is ordinary speech, so it is a limit only next to a limit word ("at most 20% with any one company").
 _COMPANY = re.compile(r"\b(?:single|any|each|one)\s+(?:one\s+|single\s+)?compan(?:y|ies)\b")
-_EURO = re.compile(r"\beur|€", re.I)
+_EURO = re.compile(r"\b(?:eur|euros?|eurc)\b|€", re.I)  # step 20: "Europe" is not euros
 _NO_EURO = re.compile(r"\b(?:no|not any|without(?: any)?|zero|exclud\w*|avoid\w*|skip|never)\s+(?:any\s+)?(?:eur\w*|€)", re.I)
 
 
@@ -53,6 +53,23 @@ def wants_euros(text: str) -> bool:
     """Euros are mentioned, and not only to refuse them."""
     return bool(_EURO.search(_NO_EURO.sub(" ", text or "")))
 _ASSET = re.compile(r"\b(?:single|any|each|one|per)\s+(?:single\s+)?(?:assets?|tokens?|holdings?|positions?)\b")
+# Step 20: stack 2's exposures (registry_sync: the asset's "currency"). Each: code, plain name, words, the exclusion it maps to.
+EXPOSURES = [
+    ("XAU", "gold", r"\bgold\b", "gold"),
+    ("BTC", "bitcoin", r"\b(?:bitcoins?|btc)\b", "bitcoin"),
+    ("MXN", "Mexican government bonds", r"\b(?:mexic\w*|cetes|pesos?)\b", "cetes"),
+    ("BRL", "Brazilian government bonds", r"\b(?:brazil\w*|tesouro|selic|reais)\b", "tesouro"),
+]
+_EXPOSURE_RX = {code: re.compile(rx, re.I) for code, _, rx, _ in EXPOSURES}
+_ANY_EXPOSURE = "(?:" + "|".join(rx for _, _, rx, _ in EXPOSURES) + ")"
+_NEGATED = r"\b(?:no|not any|without(?: any)?|zero|exclud\w*|avoid\w*|skip|never|nothing)\s+(?:any\s+)?(?:\w+\s+)?"
+# One number for two assets ("half in gold and bitcoin"): asked about, never split by guess.
+_JOINED = re.compile(r"(\d+(?:\.\d+)?)\s*%[^,;.%]*?" + _ANY_EXPOSURE + r"[^,;.%]*?\b(?:and|or|plus)\b\s*(?:\w+\s+){0,2}?"
+                     + _ANY_EXPOSURE, re.I)
+# Whole words only (review 21 Dec: "ready" inside "already" set a 20% cash floor).
+_CASH_WORDS = re.compile(r"\b(?:liquid\w*|cash|reserves?|buffers?|instant\w*|right away|accessible|available any ?time|take out|"
+                         r"ready|on hand)\b")
+_DOLLAR_WORDS = re.compile(r"\b(?:dollars?|usd|us t-bills?)\b|\$")
 
 
 def _fmt(v: float) -> str:
@@ -76,7 +93,8 @@ def _resolve_cap(caps: List[float], default: float, kind: str, ambiguities: List
 def parse_thesis(
     thesis: str,
     jurisdiction: str = "non-US",
-    investor_class: str = "retail"
+    investor_class: str = "retail",
+    known_exposures: Optional[Set[str]] = None,
 ) -> PolicyDraft:
     """
     Parse a plain-English investment thesis into a typed PolicyDraft.
@@ -98,6 +116,8 @@ def parse_thesis(
     # 1. Detect unsupported assets (Closed Universe Rule)
     # Check for known unregistered tickers/names
     for symbol in UNREGISTERED_SYMBOLS:
+        if known_exposures and "BTC" in known_exposures and symbol in ("BTC", "BITCOIN"):
+            continue  # step 20: stack 2's registry has (test) bitcoin
         pattern = rf"\b{re.escape(symbol.lower())}\b"
         if re.search(pattern, text_lower):
             ambiguities.append(
@@ -109,6 +129,14 @@ def parse_thesis(
     # interpreted with its own subject (issuer / asset / cash / currency) and
     # direction ("at most" vs "at least"); the user's caps reach the policy.
     currency_exposure: Dict[str, float] = {}
+    exposure_max: Dict[str, float] = {}
+    named_exposures: Set[str] = set()   # exposures given a share, or asked about
+    for m in (_JOINED.finditer(raw_text) if known_exposures else ()):
+        both = [name for code, name, _, _ in EXPOSURES if _EXPOSURE_RX[code].search(m.group(0))]
+        named_exposures |= {code for code, _, _, _ in EXPOSURES if _EXPOSURE_RX[code].search(m.group(0))}
+        ambiguities.append(f"You gave one share ({_fmt(float(m.group(1)) / 100)}) for {' and '.join(both)} together; "
+                           f"say how much in each. Left out until you do.")
+        raw_text = raw_text[:m.start(1)] + " " * (m.end(1) - m.start(1) + 1) + raw_text[m.end(1) + 1:]
     min_liquidity_sleeve: float = 0.10
     has_explicit_liquidity = False
     issuer_caps: List[float] = []
@@ -131,11 +159,28 @@ def parse_thesis(
                     (issuer_caps if kind == "issuer" else asset_caps).append(pct)
                 continue
             ctx_lower = cl[m.end():] + " " + cl[: m.start()]
+            # Step 20: an asset word wins over the dollar, euro and cash words in the same clause ("20% of my dollars into
+            # gold", "keep 20% in gold as a reserve").
+            # Only where the registry holds the asset: stack 1 (known_exposures None) reads these words as before.
+            hits = [code for code, _, _, _ in EXPOSURES if known_exposures and code in known_exposures and _EXPOSURE_RX[code].search(cl)]
+            if len(hits) > 1:
+                names = " and ".join(name for code, name, _, _ in EXPOSURES if code in hits)
+                ambiguities.append(f"One share ({_fmt(pct)}) next to {names}; say how much in each. Left out until you do.")
+                named_exposures |= set(hits)
+                continue
+            if hits:
+                code = hits[0]
+                named_exposures.add(code)
+                if not (0.0 < pct <= 1.0):
+                    ambiguities.append(f"Ignored an impossible share {_fmt(pct)}.")
+                    continue
+                currency_exposure[code] = pct
+                if is_max and not is_min:
+                    exposure_max[code] = pct
+                continue
             # Check for liquidity sleeve
             # Everyday words count too (live 2 Dec 2026: "25% instant" was read as the 10% default).
-            if any(term in ctx_lower for term in ["liquidity", "instant liquidity", "cash", "reserve", "buffer", "instant",
-                                                  "right away", "accessible", "available any time", "available anytime", "take out",
-                                                  "ready", "on hand"]):
+            if _CASH_WORDS.search(ctx_lower):
                 if is_max and not is_min:
                     ambiguities.append(f"A maximum cash share ({_fmt(pct)}) is not supported; the cash sleeve is a minimum (liquidity floor). Kept the default floor.")
                     continue
@@ -148,10 +193,10 @@ def parse_thesis(
                 if pct < 0.10:
                     ambiguities.append(f"Requested cash reserve {_fmt(pct)} is below the 10% default; please confirm on the review screen.")
             # Check for USD / dollar exposure
-            elif any(term in ctx_lower for term in ["dollar", "usd", "$", "us t-bill"]):
+            elif _DOLLAR_WORDS.search(ctx_lower):
                 currency_exposure["USD"] = pct
             # Check for EUR / euro exposure
-            elif any(term in ctx_lower for term in ["euro", "eur", "€"]):
+            elif _EURO.search(ctx_lower):
                 currency_exposure["EUR"] = pct
 
     max_issuer_weight = _resolve_cap(issuer_caps, DEFAULT_MAX_ISSUER, "issuer", ambiguities, confidence, "max_issuer_weight")
@@ -162,16 +207,27 @@ def parse_thesis(
     # default; EUR when the dollar share is the one given) - "a third in euro"
     # means two thirds in dollars, not "drop every dollar asset".
     given = sum(currency_exposure.values())
+    has_exposure = any(code in currency_exposure for code, _, _, _ in EXPOSURES)
     if currency_exposure and given < 0.999:
         rest = round(1.0 - given, 4)
         if "USD" not in currency_exposure:
             currency_exposure["USD"] = rest
         elif "EUR" not in currency_exposure and wants_euros(text_lower):
             currency_exposure["EUR"] = rest
+        elif has_exposure:
+            # Step 20: "20% in gold and 20% in dollars" leaves 60% unnamed; it stays in dollars, and we say so.
+            currency_exposure["USD"] = round(currency_exposure["USD"] + rest, 4)
+            ambiguities.append(f"You named {_fmt(given)}; the other {_fmt(rest)} is kept in dollars.")
     # A share named for ONE currency only ("20% in dollar T-bills") is about the
-    # asset, not a currency mix: the whole basket is in that currency.
-    if len(currency_exposure) == 1:
+    # asset, not a currency mix: the whole basket is in that currency. Never for gold, bitcoin or foreign bonds.
+    if len(currency_exposure) == 1 and next(iter(currency_exposure)) in ("USD", "EUR"):
         currency_exposure[next(iter(currency_exposure))] = 1.0
+    # Step 20: an asset named with no share is asked about, not guessed (and left out until then).
+    for code, name, _, _ in EXPOSURES:
+        if code in named_exposures or code in currency_exposure or not (known_exposures and code in known_exposures):
+            continue
+        if _EXPOSURE_RX[code].search(text_lower) and not re.search(_NEGATED + _EXPOSURE_RX[code].pattern, text_lower):
+            ambiguities.append(f"You mentioned {name} without a share; say how much (for example 10%). Left out until you do.")
     # Fallback for currency exposure if not parsed
     if currency_exposure:
         confidence["currency_exposure"] = 0.95
@@ -241,6 +297,9 @@ def parse_thesis(
         exclusions.append("crypto")
     if "no lending" in text_lower:
         exclusions.append("lending")
+    for code, _, _, excl in EXPOSURES:  # step 20: "no gold", "no bitcoin please", "nothing Brazilian"
+        if re.search(_NEGATED + _EXPOSURE_RX[code].pattern, text_lower):
+            exclusions.append(excl)
 
     # 6. Yield orientation
     if any(term in text_lower for term in ["high yield", "maximize"]):
@@ -261,6 +320,7 @@ def parse_thesis(
     return PolicyDraft(
         objectives=objectives,
         currency_exposure=currency_exposure,
+        exposure_max=exposure_max,
         liquidity_horizon_hours=liquidity_horizon_hours,
         max_issuer_weight=max_issuer_weight,
         max_single_asset_weight=max_single_asset_weight,
