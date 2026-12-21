@@ -169,6 +169,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 21 Dec | Who can freeze each asset is recorded on chain, in the registry | Claude (design choice, reported) |
 | 21 Dec | The registry also gets the kind CorporateCredit (10), so a later credit asset needs no new registry | Claude (reported) |
 | 21 Dec | The button for people to upgrade their own older baskets moves to stack 2 (all 20 older baskets hold test money only) | Claude (reported) |
+| 21 Dec | Railway on the Hobby plan ($5 a month, $5 of usage included). The 30-day trial ended about 13:30 IST and stopped every service until the owner paid; back at 15:04 IST, all checks passing | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
