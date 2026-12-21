@@ -78,10 +78,65 @@ waits 48 hours.
 for exits; an outside audit; a lawyer on passing KYC-gated tokens to users, on the vault, keeper and fee design, and on the law in
 the first users' countries (Brazil, Nigeria, Turkey, Southeast Asia).
 
+## Build breakdown (21 Dec, after the attack review and a code check)
+Checked in the code: only the basket contract can be upgraded. The registry, policy, both price-feed contracts and the factory can't,
+and none knows gold or bitcoin (registry and vault asset kinds: cash, US government funds, euro sovereign, yield dollar, lending,
+equity, XLM; equity and XLM count 0% for borrowing). So the new assets come with a second contract stack on testnet, next to the
+current one, which keeps running for everyone on it.
+
+**Phase 0, now to 25 Dec: finish what is in flight**
+1. 22 Dec after 12:50 IST: switch on STEP-19 (`testnet/vault_wasm.py activate`), check both shared baskets, the keeper, and run the
+   money-in-and-out and borrowing browser tests on the live site.
+2. A "switch on the new code" button for people's own older baskets (their owner signs; 48 hours later it applies).
+3. Deliverable 1 proof: a recorded loan, the transaction links, one page in plain words (`docs/deliverables/`).
+
+**Phase 1: the second stack (about 4-5 days)**
+1. New asset kinds: gold, bitcoin, foreign government bonds, each with its own borrow haircut (owner decision, rule 6).
+2. Deploy a new registry, policy, price feeds (with a cap on how far a price may move in an hour), factory and basket code.
+3. Price relays: gold (three mainnet feeds), bitcoin (two), Mexican and Brazilian bonds (Etherfuse's own value and RedStone).
+   Per-asset limits on the gap between two sources (owner decision: 2% pauses gold and bitcoin too often).
+4. Assets: Etherfuse sandbox CETES and TESOURO, our USTRY, and our own clearly named test gold and test bitcoin, each with a
+   market our basket can trade and the test-market helper looking after all of them.
+5. Registry entries with who can freeze each asset; new shared baskets on the new stack.
+6. Tests that try to break each price, each limit and each exit; the keeper trading several markets at once.
+
+**Phase 2: Stella and the app (about 3-4 days)**
+1. A price history file (monthly prices in dollars for Treasuries, gold, bitcoin, the Mexican and Brazilian bonds; sources
+   named), and the best and worst 12 months over 5 years for any mix.
+2. Stella knows the new assets; a risk choice instead of only "how much cash"; templates with a named author; limits per asset kind
+   instead of one 25% cap (owner decision). Wording: she turns your words into rules; no advice, no "AI advisor".
+3. Every proposal shows: its mix, best and worst 12 months (past, not a forecast), who can freeze each part, what it costs.
+4. App: the basket page shows each asset's issuer and freeze powers; "take everything as it is" works for every asset.
+
+**Phase 3: borrowing against them (about 3 days)**
+1. A new test lending market listing gold and bitcoin baskets (the current one needs a week's notice to add anything).
+2. Borrow limits from each basket's worst year (owner decision); warnings in dollars; the app's borrow screens for them.
+3. A forced sale of an unhealthy loan, run end to end on testnet, and a simple bot that does it (mainnet needs one anyway).
+
+**Phase 4: fair-value exits (about 3 days)**
+1. Etherfuse's business service in its sandbox: buy and redeem bonds at fund value. First question to them: who receives the
+   dollars, so we never hold anyone's money.
+2. A route to Aquarius in the basket code (the deeper market), or the issuer route, for mainnet exits.
+
+**Every phase ends the same way:** tests first, mutation checks, an attack review by a separate agent, a live run as a new user, the
+plan and evidence updated.
+
+**Not building now:** tokenized stocks (check Soroswap's bridged Robinhood tokens first), issuer-approved funds, euro baskets (until
+that market works), the payday split, anything on mainnet.
+
+**Mainnet only after:** an outside audit; two independent price feeds for every asset; deep enough exits; a liquidation bot; the
+admin keys split (multisig); watchdog alerts that reach a person; a lawyer (KYC-gated tokens for users, adviser and broker status,
+the fee, the first users' countries); a working lending market on mainnet (Blend's is frozen).
+
 ## Owner decisions
-1. This direction, instead of dollar savings.
-2. Test stand-ins for gold and bitcoin on testnet, labelled as such.
-3. Whether deliverables 2 and 3 in the grant form become "baskets of the world's assets" and "borrow against them".
+Decided 21 Dec: this direction; labelled test gold and bitcoin on testnet; grant deliverables 2 and 3.
+Still open (needed before the phase named):
+1. Borrow haircuts and limits for gold, bitcoin and foreign bonds (phase 1 and 3; a safety rule).
+2. How far apart two price sources may be before an asset pauses, per asset (phase 1).
+3. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2).
+4. The templates and whose name is on them (phase 2).
+5. Whether to start phase 1 before the grant sprint (4 Jan) or with it.
+6. The fee: keep 10% of what a basket earns?
 
 ## Log
 - **21 Dec:** plan written from seven research agents; approved by the owner the same day. A separate agent is attacking it; its
