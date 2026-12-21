@@ -439,9 +439,9 @@ def cli() -> None:
         sys.exit("another keeper process holds the lock")
     helper = None
     if env.get("TEST_MARKET_SECRET"):  # testnet only (it refuses any other network)
-        from constella_keeper.test_market import TestMarket
-        helper = TestMarket(env["CONSTELLA_RPC_URL"], env["CONSTELLA_NETWORK_PASSPHRASE"], env["TEST_MARKET_SECRET"], env["TEST_MARKET_PAIR"],
-                            env["TEST_MARKET_ASSET"], env["KEEPER_USDC"], env["TEST_MARKET_ORACLE"], env["TEST_MARKET_ROUTER"])
+        from constella_keeper.test_market import TestMarket, markets_from_env
+        helper = TestMarket(env["CONSTELLA_RPC_URL"], env["CONSTELLA_NETWORK_PASSPHRASE"], env["TEST_MARKET_SECRET"], markets_from_env(env),
+                            env["KEEPER_USDC"], env["TEST_MARKET_ROUTER"])
     log(action="start", keeper=chain.keeper, vaults=vaults, factories=factories, dry_run=dry)
     while True:
         state = load_state(state_file)

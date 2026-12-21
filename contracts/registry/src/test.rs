@@ -490,6 +490,7 @@ impl GoldenEvents {
 
 #[test]
 fn golden_events_registry() {
+    use soroban_sdk::testutils::Ledger;
     let env = Env::default();
     env.mock_all_auths();
     let admin = Address::generate(&env);
@@ -501,7 +502,11 @@ fn golden_events_registry() {
     g.capture(&env, "add_asset");
     client.deactivate_asset(&Symbol::new(&env, "USDC"));
     g.capture(&env, "deactivate_asset");
-    g.finish(&["ASSET_ADDED", "ASSET_DEACTIVATED"]);
+    env.ledger().with_mut(|l| l.timestamp = 1_797_000_000);
+    client.set_issuer_powers(&Symbol::new(&env, "USDC"), &true, &false, &true, &false,
+        &soroban_sdk::String::from_str(&env, "https://example.com/terms (21 Dec 2026)"));
+    g.capture(&env, "set_issuer_powers");
+    g.finish(&["ASSET_ADDED", "ASSET_DEACTIVATED", "ISSUER_POWERS_SET"]);
 }
 
 /// A1 (storage rent): every call in a transaction renews the registry's
@@ -518,4 +523,134 @@ fn a1_regular_use_keeps_the_registry_live() {
         let _ = client.list_assets();
     }
     env.as_contract(&id, || assert!(env.storage().instance().get_ttl() >= 29 * 17_280));
+}
+
+// -------------------------------------------------------------------------
+// Step 20 (21 Dec 2026): new asset kinds and who can freeze what, for the second stack.
+// -------------------------------------------------------------------------
+mod step20 {
+    use super::*;
+    use soroban_sdk::xdr::ToXdr;
+
+    fn hex(b: &soroban_sdk::Bytes) -> std::string::String {
+        b.iter().map(|x| std::format!("{x:02x}")).collect()
+    }
+
+    fn fixed_entry(env: &Env, sleeve: SleeveType) -> AssetEntry {
+        let usdc = Address::from_str(env, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+        create_sample_entry(env, &usdc, "USTRY", sleeve, 1, "REDSTONE_USTRY")
+    }
+
+    /// The encoding of an existing entry, taken from the code before step 20 (kinds 0-6 only).
+    const OLD_ENTRY_XDR: &str = "00000011000000010000000c0000000f0000000861646465645f6174000000050000000067361e800000000f0000000861737365745f69640000000f0000000555535452590000000000000f00000015626c6f636b65645f6a7572697364696374696f6e730000000000001000000001000000020000000f0000000349524e000000000f0000000350524b000000000f00000010636f6e74726163745f6164647265737300000012000000015045cd5ec0729a768fd5ad02505852df4f028dce830e5ac52209ba48483b2f010000000f00000016656c696769626c655f6a7572697364696374696f6e7300000000001000000001000000000000000f00000019696e766573746f725f636c61737365735f72657175697265640000000000001000000001000000000000000f0000000969735f61637469766500000000000000000000010000000f0000000669737375657200000000000f0000000b544553545f495353554552000000000f0000000e6c69717569646974795f74696572000000000003000000010000000f0000000e6f7261636c655f736f757263657300000000001000000001000000010000000f0000000e52454453544f4e455f555354525900000000000f0000000e7065726d697373696f6e6c657373000000000000000000010000000f0000000b736c656576655f74797065000000000300000001";
+
+    #[test]
+    fn an_existing_entry_encodes_exactly_as_before() {
+        let env = Env::default();
+        assert_eq!(hex(&fixed_entry(&env, SleeveType::UsdGovFund).to_xdr(&env)), OLD_ENTRY_XDR);
+    }
+
+    /// Every kind is a plain number on the wire; 0-6 never move, new kinds only go on the end.
+    #[test]
+    fn every_kind_keeps_its_wire_number() {
+        use soroban_sdk::{xdr::ScVal, IntoVal, TryFromVal, Val};
+        let env = Env::default();
+        let kinds = [
+            (SleeveType::Cash, 0u32), (SleeveType::UsdGovFund, 1), (SleeveType::EurSovereign, 2),
+            (SleeveType::YieldUsd, 3), (SleeveType::Lending, 4), (SleeveType::Equity, 5), (SleeveType::Xlm, 6),
+            (SleeveType::Gold, 7), (SleeveType::Bitcoin, 8), (SleeveType::ForeignSovereign, 9),
+            (SleeveType::CorporateCredit, 10),
+        ];
+        for (kind, n) in kinds {
+            let v: Val = kind.into_val(&env);
+            assert_eq!(ScVal::try_from_val(&env, &v).unwrap(), ScVal::U32(n));
+        }
+    }
+
+    #[test]
+    fn gold_bitcoin_and_foreign_bonds_can_be_registered_and_listed() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let id = env.register(AssetRegistry, (Address::generate(&env),));
+        let c = AssetRegistryClient::new(&env, &id);
+        let new = [
+            ("TGOLD", SleeveType::Gold), ("TBTC", SleeveType::Bitcoin),
+            ("CETES", SleeveType::ForeignSovereign), ("TESOURO", SleeveType::ForeignSovereign),
+            ("DEJAAA", SleeveType::CorporateCredit),
+        ];
+        for (sym, kind) in new {
+            c.add_asset(&create_sample_entry(&env, &Address::generate(&env), sym, kind, 1, "TWO_SOURCES"));
+        }
+        let listed = c.list_assets();
+        assert_eq!(listed.len(), 5);
+        for (i, (sym, kind)) in new.iter().enumerate() {
+            let e = listed.get(i as u32).unwrap();
+            assert_eq!((e.asset_id, e.sleeve_type), (Symbol::new(&env, sym), *kind));
+        }
+    }
+
+    fn with_asset() -> (Env, Address, AssetRegistryClient<'static>) {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let id = env.register(AssetRegistry, (admin.clone(),));
+        let c = AssetRegistryClient::new(&env, &id);
+        c.add_asset(&fixed_entry(&env, SleeveType::UsdGovFund));
+        (env, admin, c)
+    }
+
+    fn src(env: &Env) -> soroban_sdk::String {
+        soroban_sdk::String::from_str(env, "https://docs.etherfuse.com (checked 21 Dec 2026)")
+    }
+
+    #[test]
+    fn issuer_powers_are_stored_with_the_time_they_were_checked() {
+        use soroban_sdk::testutils::Ledger;
+        let (env, _, c) = with_asset();
+        env.ledger().with_mut(|l| l.timestamp = 1_797_000_000);
+        let ustry = Symbol::new(&env, "USTRY");
+        assert_eq!(c.get_issuer_powers(&ustry), None, "no record means not checked, never 'no powers'");
+        c.set_issuer_powers(&ustry, &true, &false, &true, &false, &src(&env));
+        let p = c.get_issuer_powers(&ustry).unwrap();
+        assert_eq!((p.can_freeze, p.can_claw_back, p.can_pause, p.can_upgrade), (true, false, true, false));
+        assert_eq!((p.source, p.checked_at), (src(&env), 1_797_000_000));
+        // a later check replaces the record, with its own time
+        env.ledger().with_mut(|l| l.timestamp = 1_797_086_400);
+        c.set_issuer_powers(&ustry, &false, &true, &false, &true, &src(&env));
+        let p = c.get_issuer_powers(&ustry).unwrap();
+        assert_eq!((p.can_freeze, p.can_claw_back, p.can_pause, p.can_upgrade), (false, true, false, true));
+        assert_eq!(p.checked_at, 1_797_086_400);
+        // the asset's own entry is untouched
+        assert_eq!(c.get_asset(&ustry).unwrap(), fixed_entry(&env, SleeveType::UsdGovFund));
+    }
+
+    #[test]
+    fn only_the_admin_records_issuer_powers() {
+        let (env, admin, c) = with_asset();
+        env.set_auths(&[]);
+        assert!(c.try_set_issuer_powers(&Symbol::new(&env, "USTRY"), &true, &true, &false, &false, &src(&env)).is_err());
+        assert_eq!(c.get_admin(), admin);
+    }
+
+    #[test]
+    fn issuer_powers_need_a_registered_asset_and_a_source() {
+        let (env, _, c) = with_asset();
+        let e = |r: Result<Result<(), _>, Result<soroban_sdk::Error, _>>| r.err().unwrap().unwrap();
+        assert_eq!(
+            e(c.try_set_issuer_powers(&Symbol::new(&env, "NOPE"), &true, &true, &false, &false, &src(&env))),
+            soroban_sdk::Error::from_contract_error(RegistryError::AssetNotFound as u32)
+        );
+        let empty = soroban_sdk::String::from_str(&env, "");
+        assert_eq!(
+            e(c.try_set_issuer_powers(&Symbol::new(&env, "USTRY"), &true, &true, &false, &false, &empty)),
+            soroban_sdk::Error::from_contract_error(RegistryError::EmptySource as u32)
+        );
+        let longest = soroban_sdk::String::from_str(&env, &"x".repeat(200));
+        c.set_issuer_powers(&Symbol::new(&env, "USTRY"), &true, &true, &false, &false, &longest);
+        let long = soroban_sdk::String::from_str(&env, &"x".repeat(201));
+        assert_eq!(
+            e(c.try_set_issuer_powers(&Symbol::new(&env, "USTRY"), &true, &true, &false, &false, &long)),
+            soroban_sdk::Error::from_contract_error(RegistryError::SourceTooLong as u32)
+        );
+    }
 }

@@ -282,6 +282,8 @@ pub enum VaultError {
     NotDeliverable = 33,
     /// Step 19: these shares were bought less than a day ago; in a basket shared with others they cannot leave in kind yet.
     FreshShares = 34,
+    /// Step 20: a holding's kind must be its asset's kind in the registry (only cash held as a euro government bond differs).
+    SleeveKindMismatch = 35,
 }
 
 /// Step 19: the most that trading may cost a vault per day, in bps of its value at oracle prices. Filling a whole basket at the
@@ -347,6 +349,11 @@ pub enum SleeveType {
     Lending = 4,
     Equity = 5,
     Xlm = 6,
+    // Step 20: the same numbers as the registry's kinds. Appended only; 0-6 never change.
+    Gold = 7,
+    Bitcoin = 8,
+    ForeignSovereign = 9,
+    CorporateCredit = 10,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -742,6 +749,10 @@ fn compute_sleeve_symbol(env: &Env, sleeve_type: SleeveType) -> Symbol {
         SleeveType::Lending => Symbol::new(env, "LENDING"),
         SleeveType::Equity => Symbol::new(env, "EQUITY"),
         SleeveType::Xlm => Symbol::new(env, "XLM"),
+        SleeveType::Gold => Symbol::new(env, "GOLD"),
+        SleeveType::Bitcoin => Symbol::new(env, "BITCOIN"),
+        SleeveType::ForeignSovereign => Symbol::new(env, "FOREIGN_SOVEREIGN"),
+        SleeveType::CorporateCredit => Symbol::new(env, "CORPORATE_CREDIT"),
     }
 }
 
@@ -884,6 +895,8 @@ enum NavKind {
 /// cash 10%, T-bill funds (USD/EUR) 15%, yield-dollar 25%, lending 30% (upper
 /// bound of the 25-30% band). The spec gives no figure for equity or XLM, so
 /// they carry no borrowing power (100%) rather than an invented number.
+/// Step 20: gold, bitcoin, foreign government bonds and corporate credit carry none either until the owner sets their
+/// numbers (rule 6: a safety setting); a basket upgrade then brings them in.
 fn sleeve_haircut_bps(sleeve_type: SleeveType) -> i128 {
     match sleeve_type {
         SleeveType::CashStable => 1000,
@@ -891,6 +904,7 @@ fn sleeve_haircut_bps(sleeve_type: SleeveType) -> i128 {
         SleeveType::YieldDollar => 2500,
         SleeveType::Lending => 3000,
         SleeveType::Equity | SleeveType::Xlm => 10000,
+        SleeveType::Gold | SleeveType::Bitcoin | SleeveType::ForeignSovereign | SleeveType::CorporateCredit => 10000,
     }
 }
 
@@ -2760,9 +2774,18 @@ impl StrategyVault {
             }
             // Audit M4: every sleeve (cash included) must be an active registry
             // entry and carry exactly its registry ID as label.
-            let (label, _) = registry_label(&env, &registry, &s.contract_address);
+            let (label, registry_kind) = registry_label(&env, &registry, &s.contract_address);
             if s.asset_id != label {
                 panic_with_error!(&env, VaultError::InvalidSleeveConfig);
+            }
+            // Step 20: a holding's kind is the registry's kind. It decides the borrowing haircut (and Lending switches
+            // on the Blend lookup); kinds with equal haircuts today will differ once the owner sets gold's and bitcoin's.
+            // The one exception: a cash asset held as a euro government bond (EURC in the live euro basket). The basket's
+            // own currency can't be it: that is the one CashStable holding, checked above.
+            let kind_ok = s.sleeve_type as u32 == registry_kind
+                || (registry_kind == REGISTRY_SLEEVE_CASH && s.sleeve_type == SleeveType::EurSovereign);
+            if !kind_ok {
+                panic_with_error!(&env, VaultError::SleeveKindMismatch);
             }
             if let Some(targets) = &signed {
                 let id = match registry.get_asset_by_address(&s.contract_address) {

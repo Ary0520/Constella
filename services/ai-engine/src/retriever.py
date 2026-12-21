@@ -6,7 +6,7 @@ Enforces the Closed Universe Rule: zero hallucinated or unregistered assets.
 from typing import Dict, List, Optional
 
 from src import eligibility
-from src.models import AssetCandidate, PolicyDraft
+from src.models import AssetCandidate, PolicyDraft, SleeveType
 from src.registry_sync import candidates_from_entries, load_onchain_entries
 
 
@@ -56,6 +56,12 @@ class AssetRegistry:
         return out
 
 
+# Step 20: exclusion words that stand for several asset kinds.
+EXCLUSION_FAMILIES = {
+    "crypto": {SleeveType.BITCOIN.value, SleeveType.XLM.value},
+}
+
+
 def retrieve_candidates(policy: PolicyDraft, registry: AssetRegistry) -> List[AssetCandidate]:
     """
     Retrieve candidate assets from the registry matching policy constraints.
@@ -68,8 +74,11 @@ def retrieve_candidates(policy: PolicyDraft, registry: AssetRegistry) -> List[As
     # on-chain registry AND Constella's class policy (retail = permissionless).
     eligible = eligibility.eligible_assets(registry.list_assets(), policy.jurisdiction, policy.investor_class)
 
-    # 3. Filter by exclusions
+    # 3. Filter by exclusions. Step 20: a family word covers every kind in it ("no crypto" keeps out bitcoin and XLM).
     exclusions_lower = {e.strip().lower() for e in policy.exclusions}
+    for family, kinds in EXCLUSION_FAMILIES.items():
+        if family in exclusions_lower:
+            exclusions_lower |= kinds
     eligible = [
         a for a in eligible
         if a.sleeve_type.value.lower() not in exclusions_lower

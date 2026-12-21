@@ -65,3 +65,7 @@ playwright-report/
 blob-report/
 playwright/.cache/
 test_snapshots/
+
+# deep-research working notes and reports (kept local)
+research_notes/
+reports/

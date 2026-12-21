@@ -5,6 +5,7 @@
  * rounded down. Nothing is estimated: an unpriced holding is shown as such.
  */
 import { scValToNative } from "@stellar/stellar-sdk";
+import type { Powers } from "./powers";
 import { Chain, sv } from "./chain";
 
 export const DECIMALS = 7;
@@ -76,7 +77,7 @@ export async function listBaskets(chain: Chain, user: string | null): Promise<Ba
   const c = chain.cfg.contracts;
   const own: string[] = user && c.vault_factory
     ? (await chain.view(c.vault_factory, "vaults_of", [sv.addr(user)]).catch(() => [])).map(String) : [];
-  const shared = [c.vault, c.vault_treasury].filter(Boolean);
+  const shared = [c.vault, c.vault_treasury, c.s2_vault_world].filter(Boolean);  // step 20: the World Reserve on stack 2
   return [...shared.map((address) => ({ address, shared: true })), ...own.filter((v) => !shared.includes(v)).map((address) => ({ address, shared: false }))];
 }
 
@@ -84,6 +85,8 @@ export interface VaultData {
   address: string; name: string; symbol: string; paused: boolean;
   navConservative: bigint | null; navDeposit: bigint | null; totalAssets: bigint; totalSupply: bigint; highWaterMark: bigint;
   sleeves: SleeveView[]; apr: number | null; cash: string;
+  /** Step 20: who can freeze each holding, by asset id (only for registries that record it; null = not recorded yet). */
+  powers: Record<string, Powers | null>;
   feeBps: number; admin: string; policy: string; policyHash: string | null; maxSlippageBps: number | null;
 }
 
@@ -104,6 +107,12 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
     const p = await chain.view(oracle, "asset_price", [sv.addr(a)]).catch(() => null);
     if (p) prices[a] = BigInt(p.price);
   }));
+  // Step 20: a registry from stack 2 records what each issuer can do; an older registry has no such function (left out).
+  const registry = String(config.registry_contract);
+  const powers: Record<string, Powers | null> = {};
+  await Promise.all((sleeves as any[]).map(async (s) => {
+    try { powers[String(s.asset_id)] = (await chain.view(registry, "get_issuer_powers", [sv.sym(String(s.asset_id))])) ?? null; } catch { /* older registry */ }
+  }));
   const rows: Sleeve[] = (sleeves as any[]).map((s) => ({
     asset_id: String(s.asset_id), target_weight_bps: Number(s.target_weight_bps), current_balance: BigInt(s.current_balance),
     contract_address: String(s.contract_address), sleeve_type: Number(s.sleeve_type), band_bps: Number(s.band_bps),
@@ -112,7 +121,7 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
     address, name: String(name), symbol: String(symbol), paused: Boolean(paused),
     navConservative: cons ? BigInt(cons.price) : null, navDeposit: dep ? BigInt(dep.price) : null,
     totalAssets: BigInt(total), totalSupply: BigInt(supply), highWaterMark: BigInt(hwm),
-    sleeves: sleeveView(rows, prices, cash), apr: realisedApr(history as NavPoint[]), cash,
+    sleeves: sleeveView(rows, prices, cash), apr: realisedApr(history as NavPoint[]), cash, powers,
     feeBps: Number(config.performance_fee_bps), admin: String(config.admin), policy: String(config.policy_contract),
     maxSlippageBps: pcfg ? Number(pcfg.max_slippage_bps) : null,
     policyHash: hash ? Array.from(hash as Uint8Array, (b: number) => b.toString(16).padStart(2, "0")).join("") : null,

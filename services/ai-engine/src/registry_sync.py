@@ -23,6 +23,11 @@ SLEEVE_BY_CODE = {
     4: SleeveType.LENDING,
     5: SleeveType.EQUITY,
     6: SleeveType.XLM,
+    # Step 20 (second stack)
+    7: SleeveType.GOLD,
+    8: SleeveType.BITCOIN,
+    9: SleeveType.FOREIGN_SOVEREIGN,
+    10: SleeveType.CORPORATE_CREDIT,
 }
 
 # Display metadata only - no addresses, eligibility or yields (those are on

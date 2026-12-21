@@ -1,7 +1,7 @@
 # Step 19: every deposit gets invested (20 December 2026)
 
 **Status: built, tested and attacked. The 48-hour notice for the contract runs until 22 December, 12:50 IST.
-The services and the app wait for the owner's yes to release.**
+The services and the app are live since 20 December (PR #13).**
 
 ## The promise
 Money put into a basket is invested in the mix the person was promised, at a fair price. If part of it has to wait, the

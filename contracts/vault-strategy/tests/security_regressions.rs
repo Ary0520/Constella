@@ -3639,3 +3639,397 @@ mod step19 {
         assert!(token::Client::new(env, &r.eurc).balance(&r.s.vault_id) >= booked - 1);
     }
 }
+
+/// Step 20 (piece C4b): the new asset kinds (gold, bitcoin, foreign government bonds) end to end on the REAL registry,
+/// policy, price contract, vault and Soroswap. Every basket is USDC (the vault's currency) plus the asset(s) under test,
+/// priced by two sources and traded through a real Soroswap USDC/asset pool seeded at the oracle price. Prices are
+/// realistic (gold 3,650 USD, bitcoin 45,000, CETES 0.0597; all tokens 7 decimals) so decimals and sizing are exercised.
+mod step20 {
+    use super::*;
+    use constella_vault_strategy::{RebalanceProposal as VP, TradeOperation as VT, TradeRoute as VR};
+
+    const DELAY: u64 = 48 * 3600;
+    const POOL_USD: i128 = 5_000_000; // dollars of USDC on the pool's side; the asset side is worth the same
+    const DEVIATION_300: u32 = 300; // owner decision 21 Dec: gold and bitcoin on testnet
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Kind {
+        Gold,
+        Bitcoin,
+        Cetes,
+    }
+
+    impl Kind {
+        fn id(self) -> &'static str { match self { Kind::Gold => "GOLD", Kind::Bitcoin => "BTC", Kind::Cetes => "CETES" } }
+        fn feeds(self) -> [&'static str; 2] { match self { Kind::Gold => ["GOLD_A", "GOLD_B"], Kind::Bitcoin => ["BTC_A", "BTC_B"], Kind::Cetes => ["CETES_A", "CETES_B"] } }
+        fn issuer(self) -> &'static str { match self { Kind::Gold => "MATRIXDOCK", Kind::Bitcoin => "TESTBTC", Kind::Cetes => "ETHERFUSE" } }
+        /// How the owner signs the holding in the policy.
+        fn label(self) -> &'static str { match self { Kind::Gold => "gold", Kind::Bitcoin => "bitcoin", Kind::Cetes => "foreign_sovereign" } }
+        fn registry(self) -> RegSleeve { match self { Kind::Gold => RegSleeve::Gold, Kind::Bitcoin => RegSleeve::Bitcoin, Kind::Cetes => RegSleeve::ForeignSovereign } }
+        fn held(self) -> SleeveType { match self { Kind::Gold => SleeveType::Gold, Kind::Bitcoin => SleeveType::Bitcoin, Kind::Cetes => SleeveType::ForeignSovereign } }
+        /// USD per whole token, 7 decimals.
+        fn price(self) -> i128 { match self { Kind::Gold => 3_650 * ONE, Kind::Bitcoin => 45_000 * ONE, Kind::Cetes => 597_000 } }
+    }
+
+    struct W {
+        s: Stack<'static>,
+        assets: std::vec::Vec<(Kind, Address)>,
+        router: soroswap_router::Client<'static>,
+        keeper: Address,
+        alice: Address,
+    }
+
+    impl W {
+        fn addr(&self, k: Kind) -> Address { self.assets.iter().find(|(x, _)| *x == k).unwrap().1.clone() }
+        fn token(&self, k: Kind) -> token::Client<'static> { token::Client::new(&self.s.env, &self.addr(k)) }
+        fn cash(&self) -> i128 { self.s.vault.get_sleeves().get(0).unwrap().current_balance }
+        fn held(&self, k: Kind) -> i128 {
+            self.s.vault.get_sleeves().iter().find(|x| x.contract_address == self.addr(k)).unwrap().current_balance
+        }
+    }
+
+    /// USDC + `kinds`, each asset at a 10 % target (USDC the rest), bands 0-30 % for the assets and 50-100 % for USDC,
+    /// at most 25 % in one asset or issuer, at least 10 % cash, 0.5 % slippage. A real Soroswap pool per asset, the
+    /// oracle sleeve of each asset at `threshold_bps` between its two sources, a keeper and 10,000 USDC deposited.
+    fn world(kinds: &[Kind], threshold_bps: u32) -> W {
+        let s = deploy_stack_with(false);
+        let env = &s.env;
+        let registry = AssetRegistryClient::new(env, &s.registry_id);
+
+        let mut assets = std::vec::Vec::new();
+        let mut targets = Vec::new(env);
+        targets.push_back(SleeveTarget {
+            asset_id: Symbol::new(env, "USDC"),
+            target_weight_bps: 10_000 - 1_000 * kinds.len() as u32,
+            min_band_bps: 5_000,
+            max_band_bps: 10_000,
+            sleeve_type: Symbol::new(env, "numeraire"),
+        });
+        for &k in kinds {
+            let sac = env.register_stellar_asset_contract_v2(Address::generate(env));
+            let addr = sac.address();
+            registry.add_asset(&AssetEntry {
+                contract_address: addr.clone(),
+                asset_id: Symbol::new(env, k.id()),
+                issuer: Symbol::new(env, k.issuer()),
+                sleeve_type: k.registry(),
+                liquidity_tier: 1,
+                permissionless: true,
+                oracle_sources: Vec::from_array(env, [Symbol::new(env, k.feeds()[0]), Symbol::new(env, k.feeds()[1])]),
+                eligible_jurisdictions: Vec::new(env),
+                blocked_jurisdictions: Vec::new(env),
+                investor_classes_required: Vec::new(env),
+                is_active: true,
+                added_at: T0,
+            });
+            let key = Symbol::new(env, k.id());
+            s.oracle.configure_sleeve(&key, &threshold_bps, &2);
+            for feed in k.feeds() {
+                let mut src = oracle_source(env, feed, &addr, k.price());
+                src.sleeve = key.clone();
+                s.oracle.register_source(&src);
+            }
+            targets.push_back(SleeveTarget {
+                asset_id: key,
+                target_weight_bps: 1_000,
+                min_band_bps: 0,
+                max_band_bps: 3_000,
+                sleeve_type: Symbol::new(env, k.label()),
+            });
+            assets.push((k, addr));
+        }
+        let owner = Address::generate(env);
+        s.policy.register_policy(
+            &s.vault_id, &owner, &soroban_sdk::BytesN::from_array(env, &[0x20; 32]), &s.registry_id,
+            &1_000, &2_500, &2_500, &50, &500, &targets,
+        );
+
+        let mut sleeves = Vec::new(env);
+        sleeves.push_back(SleeveState { asset_id: String::from_str(env, "USDC"), contract_address: s.usdc_addr.clone(),
+            target_weight_bps: 10_000 - 1_000 * kinds.len() as u32, band_bps: 5_000, current_balance: 0,
+            sleeve_type: SleeveType::CashStable, liquidity_tier: 0 });
+        for (k, addr) in &assets {
+            sleeves.push_back(SleeveState { asset_id: String::from_str(env, k.id()), contract_address: addr.clone(),
+                target_weight_bps: 1_000, band_bps: 3_000, current_balance: 0, sleeve_type: k.held(), liquidity_tier: 1 });
+        }
+        s.vault.set_sleeves(&sleeves);
+
+        // Real Soroswap, one pool per asset, seeded at the oracle price and POOL_USD deep on each side.
+        let pair_hash = env.deployer().upload_contract_wasm(SOROSWAP_PAIR_WASM);
+        let factory = soroswap_factory::Client::new(env, &env.register(soroswap_factory::WASM, ()));
+        factory.initialize(&Address::generate(env), &pair_hash);
+        let router = soroswap_router::Client::new(env, &env.register(soroswap_router::WASM, ()));
+        router.initialize(&factory.address);
+        let lp = Address::generate(env);
+        for (k, addr) in &assets {
+            let usd = POOL_USD * ONE;
+            let units = usd * ONE / k.price();
+            s.usdc_admin.mint(&lp, &usd);
+            token::StellarAssetClient::new(env, addr).mint(&lp, &units);
+            router.add_liquidity(&s.usdc_addr, addr, &usd, &units, &0, &0, &lp, &(T0 + 10_000));
+        }
+        s.vault.propose_router(&VR::Soroswap, &router.address); // a fresh vault: the first router is immediate
+        env.ledger().set_timestamp(T0 + DELAY);
+        let keeper = Address::generate(env);
+        s.vault.set_keeper(&keeper);
+        let alice = Address::generate(env);
+        let w = W { s, assets, router, keeper, alice };
+        refresh(&w);
+        w.s.usdc_admin.mint(&w.alice, &(10_000 * ONE));
+        w.s.vault.deposit(&(10_000 * ONE), &w.alice, &w.alice, &w.alice);
+        w
+    }
+
+    /// Every feeder pushes its price again, as of the ledger's time.
+    fn refresh(w: &W) {
+        let env = &w.s.env;
+        env.mock_all_auths();
+        let now = env.ledger().timestamp();
+        for (k, _) in &w.assets {
+            for feed in k.feeds() {
+                w.s.oracle.update_price(&Symbol::new(env, feed), &k.price(), &200_000, &now);
+            }
+        }
+    }
+
+    fn later(w: &W, seconds: u64) {
+        let env = &w.s.env;
+        env.ledger().set_timestamp(env.ledger().timestamp() + seconds);
+        refresh(w);
+    }
+
+    fn quote(w: &W, a_in: &Address, a_out: &Address, amount: i128) -> i128 {
+        w.router.router_get_amounts_out(&amount, &Vec::from_array(&w.s.env, [a_in.clone(), a_out.clone()])).get(1).unwrap()
+    }
+
+    /// The keeper's proposal: buy each `(asset, usd)` for its USDC at the pool's own quote less `give_up_bps`, heading for
+    /// the signed targets.
+    fn proposal(w: &W, buys: &[(Kind, i128)], give_up_bps: i128) -> VP {
+        let env = &w.s.env;
+        let mut ops = Vec::new(env);
+        for &(k, usd) in buys {
+            let got = quote(w, &w.s.usdc_addr, &w.addr(k), usd * ONE);
+            ops.push_back(VT { asset_in: w.s.usdc_addr.clone(), asset_out: w.addr(k), amount_in: usd * ONE,
+                min_amount_out: got * (10_000 - give_up_bps) / 10_000, route: VR::Soroswap });
+        }
+        let mut weights = Vec::new(env);
+        weights.push_back((Symbol::new(env, "USDC"), 10_000 - 1_000 * w.assets.len() as u32));
+        for (k, _) in &w.assets {
+            weights.push_back((Symbol::new(env, k.id()), 1_000u32));
+        }
+        VP {
+            vault: w.s.vault_id.clone(),
+            policy_hash: w.s.policy.get_policy_hash(&w.s.vault_id),
+            operations: ops,
+            weights_after: weights,
+            deadline: env.ledger().timestamp() + 600,
+            proposer: w.keeper.clone(),
+        }
+    }
+
+    /// The simulation budget's own cap is lifted here (the SDK's auth snapshot of a deep call tree, not the contracts,
+    /// exhausts it: see w1); the multi-market test below does NOT lift it.
+    fn send(w: &W, p: &VP) -> Result<(), soroban_sdk::Error> {
+        authorize(&w.s, &w.keeper, "rebalance", (p.clone(),).into_val(&w.s.env));
+        w.s.env.cost_estimate().budget().reset_unlimited();
+        match w.s.vault.try_rebalance(p) { Ok(_) => Ok(()), Err(e) => Err(e.unwrap()) }
+    }
+
+    fn buy(w: &W, k: Kind, usd: i128) -> Result<(), soroban_sdk::Error> { send(w, &proposal(w, &[(k, usd)], 0)) }
+
+    // -------------------------------------------------------------------------------------------- 1. a keeper buys
+    fn a_keeper_buys_the_asset_through_real_soroswap(k: Kind) {
+        let w = world(&[k], DEVIATION_300);
+        let p = proposal(&w, &[(k, 1_000)], 0);
+        let out = p.operations.get(0).unwrap().min_amount_out;
+        assert!(out > 0);
+        // At the oracle price 1,000 USD buys 1000/price tokens, less the pool's 0.3 % fee and a sliver of impact.
+        let fair = 1_000 * ONE * ONE / k.price();
+        assert!(out < fair && out > fair * 9_950 / 10_000, "{k:?}: got {out} for fair {fair}");
+
+        // Beyond the signed 0.5 % slippage: refused, nothing moves.
+        let greedy = proposal(&w, &[(k, 1_000)], 200);
+        assert!(send(&w, &greedy).is_err(), "{k:?}: 2 % under the pool's quote is beyond the signed 0.5 %");
+        assert_eq!((w.cash(), w.held(k)), (10_000 * ONE, 0));
+
+        send(&w, &p).unwrap();
+        assert!(w.s.env.auths().iter().all(|(a, _)| *a == w.keeper), "only the keeper signs");
+        // Booked from measured token deltas, equal to the real balances.
+        assert_eq!((w.cash(), w.held(k)), (9_000 * ONE, out));
+        assert_eq!(w.s.usdc.balance(&w.s.vault_id), 9_000 * ONE);
+        assert_eq!(w.token(k).balance(&w.s.vault_id), out);
+        // The basket is worth what it was, less the trade's cost (about 0.3 % of 1,000 USD), priced per asset.
+        let total = w.s.vault.total_assets();
+        assert_eq!(total, 9_000 * ONE + out * k.price() / ONE);
+        assert!(total < 10_000 * ONE && total > 10_000 * ONE - 5 * ONE, "{k:?}: total {total}");
+    }
+
+    // -------------------------------------------------------------------------------------------- 2. both exits
+    fn a_depositor_leaves_in_dollars_and_in_kind(k: Kind) {
+        let w = world(&[k], DEVIATION_300);
+        buy(&w, k, 1_000).unwrap();
+        let env = &w.s.env;
+        env.mock_all_auths();
+        let bob = Address::generate(env);
+        w.s.usdc_admin.mint(&bob, &(1_000 * ONE));
+        w.s.vault.deposit(&(1_000 * ONE), &bob, &bob, &bob); // someone else stays, so alice's fresh shares must wait their day
+        let a = w.alice.clone();
+
+        // The instant part, in dollars: exactly what was asked, and the asset stays in the basket.
+        let (usd_before, asset_before) = (w.s.usdc.balance(&a), w.held(k));
+        let shares = w.s.vault.withdraw(&(2_000 * ONE), &a, &a, &a);
+        assert!(shares > 0);
+        assert_eq!(w.s.usdc.balance(&a) - usd_before, 2_000 * ONE);
+        assert_eq!((w.held(k), w.token(k).balance(&w.s.vault_id)), (asset_before, asset_before));
+        assert_eq!(w.token(k).balance(&a), 0, "dollars means dollars");
+
+        // The rest in kind, after the day fresh shares wait: the asset token itself, in proportion.
+        later(&w, 28 * 3600);
+        env.mock_all_auths();
+        let all = w.s.vault.balance(&a);
+        let (cash, units, supply) = (w.cash(), w.held(k), w.s.vault.total_supply());
+        let third = all / 3;
+        let got = w.s.vault.redeem_in_kind(&third, &a, &a, &a);
+        let (want_cash, want_units) = (cash * third / supply, units * third / supply);
+        assert!(want_units > 0);
+        assert_eq!(got.paid, Vec::from_array(env, [(w.s.usdc_addr.clone(), want_cash), (w.addr(k), want_units)]));
+        assert!(got.owed.is_empty());
+        assert_eq!(w.token(k).balance(&a), want_units, "the asset token itself reached the depositor");
+        assert_eq!(w.token(k).balance(&w.s.vault_id), units - want_units);
+        assert_eq!(w.held(k), units - want_units, "the books follow the tokens");
+        // Then everything that is left of hers.
+        let rest = w.s.vault.balance(&a);
+        w.s.vault.redeem_in_kind(&rest, &a, &a, &a);
+        assert_eq!(w.s.vault.balance(&a), 0);
+        assert!(w.token(k).balance(&a) > want_units);
+    }
+
+    // -------------------------------------------------------------------------------------------- 3. no borrowing power
+    fn the_risk_sheet_gives_the_kind_no_borrowing_power(k: Kind) {
+        let w = world(&[k], DEVIATION_300);
+        let cash_only = w.s.vault.get_risk_sheet();
+        assert_eq!(cash_only.recommended_haircut_bps, 1_000, "all cash: cash's own 10 %");
+        buy(&w, k, 1_000).unwrap();
+        let sheet = w.s.vault.get_risk_sheet();
+        let (c, a) = (w.cash(), w.held(k) * k.price() / ONE);
+        let total = c + a;
+        // The asset is weighted at a 100 % haircut: ceil((10 % of cash + 100 % of the asset) / total).
+        let expected = (c * 1_000 + a * 10_000 + total - 1) / total;
+        assert_eq!(sheet.recommended_haircut_bps as i128, expected, "{k:?}");
+        assert_eq!(sheet.recommended_ltv_bps as i128, 10_000 - expected);
+        // In dollars: what can be borrowed is 90 % of the cash and nothing for the asset (to a basis point of rounding).
+        let power = sheet.recommended_ltv_bps as i128 * total;
+        assert!(power <= 9_000 * c && power >= 9_000 * c - total, "{k:?}: power {power} vs 90% of cash {}", 9_000 * c);
+        // And it is a weaker sheet than the same money in an asset with a number: the asset adds nothing, only dilutes.
+        assert!(sheet.recommended_haircut_bps > cash_only.recommended_haircut_bps);
+    }
+
+    // -------------------------------------------------------------------------------------------- 6. the kind must be the registry's
+    fn a_holding_must_carry_its_registry_kind(k: Kind) {
+        let w = world(&[k], DEVIATION_300);
+        w.s.env.mock_all_auths();
+        let right = w.s.vault.get_sleeves();
+        for wrong in [SleeveType::Equity, SleeveType::UsdGovFunds, SleeveType::EurSovereign, SleeveType::Gold, SleeveType::Bitcoin, SleeveType::ForeignSovereign, SleeveType::CorporateCredit] {
+            if wrong == k.held() { continue; }
+            let mut sleeves = right.clone();
+            let mut s = sleeves.get(1).unwrap();
+            s.sleeve_type = wrong;
+            sleeves.set(1, s);
+            assert!(w.s.vault.try_set_sleeves(&sleeves).is_err(), "{k:?} held as {wrong:?} must be refused");
+        }
+        w.s.vault.set_sleeves(&right); // its own kind is fine
+    }
+
+    macro_rules! per_kind {
+        ($($name:ident => $body:ident),* $(,)?) => {$(
+            mod $name {
+                use super::*;
+                #[test] fn gold() { $body(Kind::Gold) }
+                #[test] fn bitcoin() { $body(Kind::Bitcoin) }
+                #[test] fn cetes() { $body(Kind::Cetes) }
+            }
+        )*};
+    }
+    per_kind! {
+        keeper_buys => a_keeper_buys_the_asset_through_real_soroswap,
+        exits => a_depositor_leaves_in_dollars_and_in_kind,
+        no_borrowing_power => the_risk_sheet_gives_the_kind_no_borrowing_power,
+        registry_kind => a_holding_must_carry_its_registry_kind,
+    }
+
+    // -------------------------------------------------------------------------------------------- 4. the price gap
+    /// Source A moves `bps` above source B (B stays at the asset's price), as its feeder would push it.
+    fn gap(w: &W, k: Kind, bps: i128) {
+        let env = &w.s.env;
+        env.mock_all_auths();
+        let now = env.ledger().timestamp();
+        w.s.oracle.update_price(&Symbol::new(env, k.feeds()[0]), &(k.price() * (10_000 + bps) / 10_000), &200_000, &now);
+    }
+
+    fn a_300_bps_limit_prices_a_2_5_percent_gap_and_stops_at_3_5(k: Kind) {
+        let w = world(&[k], DEVIATION_300);
+        let price_now = |w: &W| w.s.oracle.asset_price(&w.addr(k));
+        assert!(price_now(&w).is_some());
+
+        gap(&w, k, 250);
+        assert!(price_now(&w).is_some(), "{k:?}: 2.5 % apart still prices the asset");
+        buy(&w, k, 1_000).unwrap(); // and a rebalance into it goes through
+        let (cash, units) = (w.cash(), w.held(k));
+        assert!(units > 0);
+
+        gap(&w, k, 350);
+        assert!(price_now(&w).is_none(), "{k:?}: 3.5 % apart leaves it unpriced");
+        let p = proposal(&w, &[(k, 1_000)], 0);
+        assert!(send(&w, &p).is_err(), "{k:?}: no price, no rebalance into it");
+        assert_eq!((w.cash(), w.held(k)), (cash, units), "nothing moved");
+        assert_eq!(w.s.usdc.balance(&w.s.vault_id), cash);
+    }
+
+    /// The same 2.5 % gap under today's 2 % limit: why the owner moved it to 3 %.
+    fn a_200_bps_limit_would_have_stopped_the_2_5_percent_gap(k: Kind) {
+        let w = world(&[k], 200);
+        gap(&w, k, 250);
+        assert!(w.s.oracle.asset_price(&w.addr(k)).is_none(), "{k:?}");
+        assert!(send(&w, &proposal(&w, &[(k, 1_000)], 0)).is_err());
+        assert_eq!((w.cash(), w.held(k)), (10_000 * ONE, 0));
+    }
+
+    #[test] fn gold_price_gap() { a_300_bps_limit_prices_a_2_5_percent_gap_and_stops_at_3_5(Kind::Gold) }
+    #[test] fn bitcoin_price_gap() { a_300_bps_limit_prices_a_2_5_percent_gap_and_stops_at_3_5(Kind::Bitcoin) }
+    #[test] fn gold_would_have_paused_at_200() { a_200_bps_limit_would_have_stopped_the_2_5_percent_gap(Kind::Gold) }
+    #[test] fn bitcoin_would_have_paused_at_200() { a_200_bps_limit_would_have_stopped_the_2_5_percent_gap(Kind::Bitcoin) }
+
+    // -------------------------------------------------------------------------------------------- 5. several markets in one transaction
+    fn three_markets() -> (W, VP) {
+        let w = world(&[Kind::Gold, Kind::Bitcoin, Kind::Cetes], DEVIATION_300);
+        let p = proposal(&w, &[(Kind::Gold, 1_000), (Kind::Bitcoin, 1_000), (Kind::Cetes, 1_000)], 0);
+        (w, p)
+    }
+
+    fn assert_bought_all_three(w: &W) {
+        for k in [Kind::Gold, Kind::Bitcoin, Kind::Cetes] {
+            assert!(w.held(k) > 0, "{k:?}");
+            assert_eq!(w.token(k).balance(&w.s.vault_id), w.held(k), "{k:?}: the books match the tokens");
+        }
+        assert_eq!(w.cash(), 7_000 * ONE);
+        assert_eq!(w.s.usdc.balance(&w.s.vault_id), 7_000 * ONE);
+        let total = w.s.vault.total_assets();
+        assert!(total < 10_000 * ONE && total > 10_000 * ONE - 15 * ONE, "three trades cost about 0.3 % each: {total}");
+    }
+
+    /// One proposal, three real markets (gold, bitcoin, CETES): its real cost must fit a mainnet transaction.
+    /// (Under the test environment's DEFAULT budget even ONE swap dies in the SDK's auth snapshot for `env.auths()`,
+    /// host auth.rs `get_authenticated_authorizations`, as w1 notes; measured here: a single gold trade fails the same
+    /// way. So the cap is lifted for the harness and the mainnet limits are asserted explicitly.)
+    #[test]
+    fn the_three_market_rebalance_fits_a_mainnet_transaction() {
+        let (w, p) = three_markets();
+        send(&w, &p).unwrap();
+        let used = w.s.env.cost_estimate().resources();
+        std::eprintln!("step20 multi-market rebalance (measured, unlimited harness): {} instructions, {} bytes", used.instructions, used.mem_bytes);
+        assert!(used.instructions < 100_000_000, "needs {} instructions (mainnet tx limit 100M)", used.instructions);
+        assert!(used.mem_bytes < 40 * 1024 * 1024, "needs {} bytes (mainnet tx limit 40 MB)", used.mem_bytes);
+        assert!(w.s.env.auths().iter().all(|(a, _)| *a == w.keeper), "only the keeper signs");
+        assert_bought_all_three(&w);
+    }
+}

@@ -29,6 +29,18 @@ class Reader:
             raise RuntimeError(f"{fn}: {sim.error[:200]}")
         return scval.to_native(xdr.SCVal.from_xdr(sim.results[0].xdr))
 
+    def deposit_fee(self, vault: str, depositor: str, amount: int = STROOPS) -> int:
+        """Stroops a $1 deposit by a first-time depositor would cost right now (a simulation; nothing is sent)."""
+        newcomer = Keypair.random().public_key
+        tx = (TransactionBuilder(self.server.load_account(self.source), self.passphrase, base_fee=100)
+              .append_invoke_contract_function_op(vault, "deposit", [scval.to_int128(amount), scval.to_address(newcomer),
+                                                                     scval.to_address(depositor), scval.to_address(depositor)])
+              .set_timeout(30).build())
+        sim = self.server.simulate_transaction(tx)
+        if sim.error:
+            raise RuntimeError(f"deposit: {sim.error[:200]}")
+        return int(sim.min_resource_fee) + 100
+
     def xlm_balance(self, account: str) -> Optional[float]:
         key = xdr.LedgerKey(type=xdr.LedgerEntryType.ACCOUNT,
                             account=xdr.LedgerKeyAccount(account_id=Keypair.from_public_key(account).xdr_account_id()))
@@ -112,6 +124,17 @@ def check_mix(r: Reader, vault: str, sleeves: List[tuple], state: Dict, now: flo
     mix = ", ".join(f"{n} {worth[n] * 100 / total:.0f}% (target {t / 100:g}%)" for n, _, t, _, _, _ in sleeves)
     return Finding(key, hours <= max_hours, f"vault {vault[:8]}... off its target mix, no progress for {hours:.0f} h: {mix}",
                    "The keeper can't trade: look at its log for the reason (usually a thin or drained market). Money is safe and can be withdrawn.")
+
+
+def check_deposit_fee(r, label: str, vault: str, depositor: str, cap_stroops: int, warn: float = 0.5) -> Finding:
+    """21 Dec 2026: rent on shared storage pushed a deposit's fee over what the relayer pays, and a person was refused before
+    anything warned. Alarm at half the cap, while there is time to renew what has decayed."""
+    fee = r.deposit_fee(vault, depositor)
+    ok = fee <= cap_stroops * warn
+    return Finding(f"fee:{label}", ok,
+                   f"$1 into {label} costs {fee / STROOPS:.3f} XLM in network fees (we pay up to {cap_stroops / STROOPS:.2f})",
+                   "" if ok else "Storage rent has built up on something every deposit touches. Find the entry the deposit "
+                   "extends (its transaction's TTL changes) and have the keeper renew it; never raise the cap to hide it.")
 
 
 def check_pool(r: Reader, label: str, pair: str, asset: str, usdc: str, oracle: str, max_bps: int) -> Finding:
