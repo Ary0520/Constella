@@ -5,16 +5,26 @@ const { chromium } = require("playwright");
 const fs = require("node:fs"), path = require("node:path");
 const cfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../config.testnet.json"), "utf8"));
 const shots = process.env.SHOTS;
+// 21 Dec 2026: two failed runs left test money nobody could take out, because the test account's key died with the run.
+// KEY_OUT=<file> keeps the new account's passkey (testnet only) so a failed run can be cleaned up afterwards.
+const keyOut = process.env.KEY_OUT;
+let PAGE = null;
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: process.env.LOCAL_APP ? ["--disable-web-security"] : [] });
-  const page = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  const page = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); PAGE = page;
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   let n = 0; const t0 = Date.now();
   const log = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s`, ...a);
   const shot = async (l) => { if (shots) { await page.waitForTimeout(900); await page.screenshot({ path: `${shots}/${String(++n).padStart(2, "0")}-${l}.png`, fullPage: true }); } };
   const go = async (p) => { await page.goto(new URL("/app" + p, APP).href); };
-  await go(""); await page.waitForSelector('[data-way="platform"]', { timeout: 60000 }); await virtualPasskey(page, null);
+  await go(""); await page.waitForSelector('[data-way="platform"]', { timeout: 60000 }); const vp = await virtualPasskey(page, null);
   await page.click('[data-way="platform"]'); await page.waitForSelector('[data-act="skip-onboarding"]', { timeout: 120000 }); await page.click('[data-act="skip-onboarding"]');
+  if (keyOut) {
+    const { credentials } = await vp.cdp.send("WebAuthn.getCredentials", { authenticatorId: vp.authenticatorId });
+    const account = await page.evaluate(() => Object.keys(localStorage).map((k) => k.match(/C[A-Z2-7]{55}/)?.[0]).find(Boolean) || "");
+    fs.writeFileSync(keyOut, JSON.stringify({ network: "testnet", account, privateKey: credentials[0]?.privateKey, at: new Date().toISOString() }));
+    log("kept the test account's passkey in", keyOut, "for", account);
+  }
   await go("/borrow"); await page.waitForSelector('[data-borrow="no-basket"]', { timeout: 60000 }); log("no basket:", await text(page, '[data-borrow="no-basket"]')); await shot("no-basket");
   await go(""); await page.waitForSelector('[data-act="home-faucet"]', { timeout: 60000 }); await page.click('[data-act="home-faucet"]'); await page.waitForSelector(".c-note-ok", { timeout: 90000 });
   await go("/vault/" + cfg.contracts.vault_treasury); await page.waitForSelector("#dep", { timeout: 60000 }); await page.waitForTimeout(2500);
@@ -29,7 +39,14 @@ const shots = process.env.SHOTS;
   await page.click('[data-act="pay-back"]'); await page.waitForSelector('[data-tab="pay-some"]', { timeout: 60000 }); await page.click('[data-tab="pay-some"]');
   await page.fill("#repay-amount", "10"); await page.click('[data-act="repay-some"]'); await page.waitForFunction(() => /Paid \$10/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 120000 });
   await page.waitForTimeout(2500); await page.click('.c-move [role="tab"]:first-child'); await page.waitForSelector("[data-plan]", { timeout: 30000 }); log("short:", await text(page, "[data-plan]")); await shot("short");
-  await page.click('[data-act="repay-all"]'); await page.waitForFunction(() => /Paid in full/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 180000 }); log("closed:", await text(page, "[data-flash]")); 
+  page.on("console", (m) => { if (m.type() === "error") errs.push("console: " + m.text().slice(0, 300)); });
+  await page.click('[data-act="repay-all"]');
+  try { await page.waitForFunction(() => /Paid in full/.test(document.querySelector("[data-flash]")?.textContent || ""), null, { timeout: 180000 }); }
+  catch (e) {  // 21 Dec 2026: a repay-all that never reached the relayer; say what the screen showed
+    const seen = await page.evaluate(() => [...document.querySelectorAll("[data-flash], .c-note-err, .c-note, [data-plan], [data-act=repay-all]")].map((x) => x.textContent.trim().slice(0, 200)));
+    log("screen at timeout:", JSON.stringify(seen)); log("errors:", JSON.stringify(errs)); await shot("repay-timeout"); throw e;
+  }
+  log("closed:", await text(page, "[data-flash]")); 
   // the success message and the old loan must never be on screen together (seen live for 4.5 s on 19 Dec 2026)
   if (await page.$('[data-borrow="loan"]')) throw new Error("the old loan is still shown under \"Paid in full\"");
   await page.waitForSelector("#borrow-amount", { timeout: 90000 }); if (await page.$('[data-borrow="loan"]')) throw new Error("the loan is still open"); await shot("closed");
@@ -42,4 +59,8 @@ const shots = process.env.SHOTS;
   await page.waitForSelector("[data-exit]", { timeout: 60000 }); log("can leave:", await text(page, "[data-exit]")); await page.click('[data-act="redeem-all"]'); await page.click('[data-act="redeem"]');
   await page.waitForFunction(() => /Withdrawn/.test(document.querySelector(".c-note-ok")?.textContent || ""), null, { timeout: 120000 }); log("took the money back out");
   console.log("BORROW PASS"); await b.close();
-})().catch((e) => { console.error("FAIL:", e.message); process.exit(1); });
+})().catch(async (e) => {
+  console.error("FAIL:", e.message);
+  if (PAGE && shots) await PAGE.screenshot({ path: `${shots}/zz-failed.png`, fullPage: true }).catch(() => {});
+  process.exit(1);
+});
