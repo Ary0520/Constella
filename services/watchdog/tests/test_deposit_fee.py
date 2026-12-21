@@ -50,3 +50,42 @@ def test_every_configured_basket_is_priced_from_the_configured_account():
     fs = [f for f in run_checks(env, r, {}, 0.0) if f.key.startswith("fee:")]
     assert [f.key for f in fs] == ["fee:A", "fee:B"] and all(f.ok for f in fs)
     assert r.asked == [(V, "GFROM"), (V, "GFROM")]
+
+
+# 21 Dec 2026: the alarm fired for the Euro basket (0.174 XLM) and the World Reserve (0.189) when a real signed deposit cost
+# 0.080 and 0.095. The simulation was sent by the watchdog's own account, so the depositor signed an auth entry whose expiry
+# was left open, and the network priced that signature's nonce as if it lived a month (+0.095 XLM). The app signs for 60
+# ledgers, where the nonce costs almost nothing. Price the deposit with the depositor sending it: no nonce, no open expiry.
+from constella_watchdog.checks import Reader
+
+
+class _Sim:
+    error = None
+    min_resource_fee = 168_000
+
+
+class _Server:
+    def __init__(self):
+        self.loaded = []
+
+    def load_account(self, who):
+        from stellar_sdk import Account
+        self.loaded.append(who)
+        return Account(who, 1)
+
+    def simulate_transaction(self, tx):
+        self.tx = tx
+        return _Sim()
+
+
+FROM = "GBKNQYLZAZGAJQO3GPPDAWED3TISRVBHVYZUKPFVCRYJZVVMIZ2RL4TK"
+SOURCE = "GAD5SR3CYI7KR6I2QDWWMQBKKAFEPD6JMOQ7J2TKFPMN3X7ZRUVYXWUN"
+
+
+def test_a_deposit_is_priced_with_the_depositor_sending_it():
+    r = Reader.__new__(Reader)
+    r.server, r.passphrase, r.source = _Server(), "Test SDF Network ; September 2015", SOURCE
+    fee = r.deposit_fee("CBGYOPIQ66PRD3XEJ3UD6C6JHMIS2HYQ2HTXKTBJ3GYBC4F6HBGMV3AQ", FROM)
+    assert r.server.loaded == [FROM], "the depositor is the transaction's source, so its signature needs no nonce"
+    assert r.server.tx.transaction.source.account_id == FROM
+    assert fee == 168_100
