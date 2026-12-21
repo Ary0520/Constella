@@ -233,6 +233,22 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
   deposit into each shared basket every round (alarm at half the relayer's cap; not yet released). Running: end-to-end contract
   tests for each new kind on real Soroswap (C4b, a builder agent) and the stack-2 deploy script in plan mode (D1, a builder
   agent; nothing is sent until each step is reviewed).
+- **21 Dec, evening: stack 2 deployed on testnet** (testnet/stack2_deploy.py, steps 1-9, each checked before the next).
+  - Code: registry 59ef1227, policy 60a97dd7, basket bc70ba95, factory 3736dde8.
+  - Contracts: registry 2 CCACF6WR…; policy 2 CDSG26KI…; factory 2 CCOZZT47… (full ids: contracts.s2_* in testnet/state/config.json)
+    (same price checker, fee, cap, keeper and route as today, new registry, policy and basket code).
+  - Assets: test gold CDE52J3M…, test bitcoin CDBYL6VC… (labelled test stand-ins on chain; separate issuer names); the registry
+    holds USDC, USTRY, CETES, TESOURO, test gold, test bitcoin with their kinds and who can freeze each (read from issuer flags).
+  - Prices on today's price checker: test gold 3,661.79 (RedStone XAUm and Reflector XAU, both relayed; the Reflector source has
+    74 hours for weekends), test bitcoin 45,147.61 (RedStone and Reflector read directly), CETES 0.0598, TESOURO 0.2279.
+  - Markets on Soroswap, all within 0.1% of the price checker: test gold and test bitcoin $5,000 a side, TESOURO $4,000,
+    CETES about $2,640 (the old mispriced CETES pair was brought to fair value with one 78 USDC swap). Test USDC was bought with
+    friendbot XLM (22,000 at 0.459 XLM each; testnet/buy_test_usdc.py).
+  - Found and fixed while running it: the script parsed an API token in keys.json as a seed and printed its value locally (now
+    only Stellar seeds are read; the token should be rotated); balances were read by code alone and an empty second "USDC"
+    hid 23,583 (now code and issuer); a hair-width shortfall refused a market (now 0.1% tolerance).
+  - Not yet: the services that keep the relayed prices fresh (D2; the two Etherfuse sources go stale 3 hours after the first
+    price), the fee sponsor for factory 2 (C6), the first shared basket (its mix is the owner's), the app (A1).
 - **21 Dec, attack review of the code** (separate agent): nothing changes the live stack or live services on merge (live baskets'
   stored kinds, the USTRY relays, the keeper's state, stack 1's AI engine all checked). Fixed the same evening: (1) the basket
   checked "no safer haircut" instead of "the registry's kind", so bitcoin could be stored as gold and get gold's numbers once

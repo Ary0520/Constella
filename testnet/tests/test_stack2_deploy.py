@@ -664,3 +664,4 @@ def test_balances_are_read_by_code_and_issuer(tmp_path):
     assert ctx.balance("GLP", "USDC") == Decimal("23583.2588487")
     assert ctx.balance("GLP", "XLM") == Decimal("141901")
     assert ctx.balance("GLP", "CETES") == 0
+

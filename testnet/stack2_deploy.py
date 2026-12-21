@@ -857,8 +857,13 @@ def op_liquidity(ctx: Ctx, a: Action) -> None:
         _, u, t = pair_reserves(ctx) if code == "CETES" else (pair, *pair_balances(ctx, pair, addr))
         if t > 0 and abs(u / t / px - 1) > FAIR_TOLERANCE:
             raise Refuse(f"the {code}/USDC pair is at {u / t:.6g} but the oracle says {px}: bring it to the oracle price first (cetes_fix)")
-    if ctx.balance(lp.public_key, code) < tok:
-        raise Refuse(f"the lp account holds less than {tok} {code}")
+    held = ctx.balance(lp.public_key, code)
+    if held < tok:
+        # 21 Dec 2026: the book buy filled 0.0000003 short of a figure recomputed from a newer price. Within 0.1%, use what is
+        # held and scale the USDC side to it at the same oracle price; a real shortfall still refuses.
+        if held < tok * Decimal("0.999"):
+            raise Refuse(f"the lp account holds less than {tok} {code}")
+        tok, usdc = held, (held * px).quantize(Decimal("0.0000001"), rounding=ROUND_DOWN)
     need_usdc(ctx, usdc)
     ctx.net.invoke(lp, ROUTER, "add_liquidity", [A(USDC_SAC), A(addr), I128(units(usdc)), I128(units(tok)), I128(units(usdc) * 99 // 100),
                                                  I128(units(tok) * 99 // 100), A(lp.public_key), scval.to_uint64(int(ctx.now()) + 600)])
