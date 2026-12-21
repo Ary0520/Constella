@@ -102,7 +102,8 @@ Nobody outside the project should test the app before this is done.
   **Done on testnet itself on 19 Dec.**
 - On Blend, interest does not go to the pool's owner. It goes to the backstop, who carry the first losses.
 - Once a Blend pool leaves setup, adding a collateral token takes a week. So every basket must be listed first.
-- Each user's basket is its own token, so a pool can only hold a few shared baskets. Private baskets are deliverable 2.
+- Each user's basket is its own token, so a pool can only hold a few shared baskets. (Borrowing against gold and bitcoin
+  baskets is grant deliverable 2, approved 21 Dec; see STEP-20.)
 
 ### Step 4: Measure and show (by 25 Dec)
 | # | Work | Done when | Status |
@@ -115,34 +116,42 @@ Nobody outside the project should test the app before this is done.
 | # | Work | Who | Done when | Status |
 |---|---|---|---|---|
 | P1 | Send the plan to the mentor's group | Owner | Sent | Owner chose to wait (19 Dec) |
-| P2 | One recorded call with a web3 freelancer, then five testers | Owner, with a script from Claude | Recording by 25 Dec, five sessions by 28 Dec | To do |
+| P2 | One recorded conversation with a likely user, then five testers. Likely first users (research, 21 Dec, untested): people holding stablecoins in their own wallets outside the US and EU, e.g. Latin America, Nigeria, Turkey, Southeast Asia | Owner (handles outreach himself, 21 Dec) | Recording by 25 Dec, five sessions by 28 Dec | To do |
 | P3 | X account, Stellar Discord introduction | Owner | Live, first post | Started 19 Dec |
 | P4 | DoraHacks submission, with the "built during this hackathon" section filled in | Both | Submitted before 29 Dec, 20:00 UTC | To do |
 
 ### Step 5: Grant form (draft 24 Dec, final 28 Dec)
-- Fill the blank Statement of Work once. Three technical deliverables, each with why it matters and what is out of scope.
-- Deliverables: (1) borrow against shared baskets, (2) borrow against your own private basket, with warnings and
-  liquidation, (3) manual basket builder and editing rules later.
+- **Drafted 21 Dec:** [Constella Instawards Statement of Work](https://claude.ai/artifact/TXFccYT7aLUN837NPZAigE) (a shared doc
+  the owner reviews and pastes into the form). Its open items are listed at its end (name, email, chapter lead, budget).
+- Deliverables, approved 21 Dec: (1) **baskets of the world's assets** (bonds of three countries, labelled test gold and bitcoin,
+  two price sources each, best and worst year before signing), (2) **borrow against them** (limits from history, a forced sale run
+  end to end), (3) **fair-value buying and exits** (Etherfuse sandbox, "as it is" exits, an hourly price-move cap). Borrowing
+  against shared baskets (finished 19-20 Dec) is shown as prior work. Budget proposed: $3,600 by outcome.
 - Budget by outcome, not by tools. No marketing, events, bounties or paid users.
 - Customer evidence is a separate form for later months, but we collect it from now: a recorded demo, a user test,
   interview notes, traffic.
 
-### Step 6: After deliverable 1
-1. **Walkthrough:** gentle, skippable, started by the user. Four stops: your money, Stella, your rules, where your money
-   sits. Other pages explain themselves the first time they open.
-2. **Where your money sits:** one picture, plus who issued each token.
-3. **One confirm for all five rules,** instead of five clicks.
-4. **Manual basket builder** without the AI.
-5. **Payday split** (tax, emergency, savings): ask users first. Build only if they want it.
+### Step 6: After deliverable 1: STEP-20 (approved 21 Dec)
+The build plan is [STEP-20-BROADER-BASKETS.md](STEP-20-BROADER-BASKETS.md): part A on testnet (bonds of three countries,
+labelled test gold and bitcoin, Stella with a risk choice and the best and worst year, borrowing against them, Etherfuse's
+sandbox), part B partners (owner sends, Claude drafts), part C mainnet conditions. Its grant deliverables are in Step 5.
+Kept from the earlier list, to fit in where they help: a short walkthrough the user starts; one picture of where the money
+sits and who issued each token; one confirmation for all rules; templates with a named author (replaces the manual builder).
+Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 
 ## Decisions
 | Date | Decision | By |
 |---|---|---|
-| 12 Dec | Pitch to savers, not to people who already hold tokenized assets | Owner |
+| 12 Dec | Pitch to savers, not to people who already hold tokenized assets (replaced 21 Dec by STEP-20) | Owner |
 | 16 Dec | Five outside testers, not fifteen | Owner |
-| 18 Dec | First customers: web3 freelancers and builders paid in crypto | Owner, on the mentor call |
+| 18 Dec | First customers: web3 freelancers and builders paid in crypto (reopened 21 Dec: to test in conversations) | Owner, on the mentor call |
 | 19 Dec | One price: 10% of what a basket earns, shown as the only price. Monthly plans are for teams only | Proposed, not yet confirmed |
 | 19 Dec | Stella and basket fixes come before borrowing | Owner |
+| 20 Dec | Contract change for stuck baskets: steps, exit as it is, daily loss limit; 48-hour notice started | Owner |
+| 21 Dec | Not a yield or dollar-savings app; no payday split; India is not the main market | Owner |
+| 21 Dec | STEP-20: baskets of the world's assets with their best and worst year; labelled test gold and bitcoin on testnet | Owner |
+| 21 Dec | Grant deliverables 2 and 3 become "baskets of the world's assets" and "borrow against them" | Owner |
+| 21 Dec | Every material is updated to the new story; nothing left behind (checklist above) | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |

@@ -59,3 +59,8 @@ audit, a lawyer on passing KYC-gated tokens to users and on the "translation, no
 1. This direction, instead of dollar savings.
 2. Test stand-ins for gold and bitcoin on testnet, labelled as such.
 3. Whether deliverables 2 and 3 in the grant form become "baskets of the world's assets" and "borrow against them".
+
+## Log
+- **21 Dec:** plan written from seven research agents; approved by the owner the same day. A separate agent is attacking it; its
+  findings will be recorded here before any code. Grant draft: https://claude.ai/artifact/TXFccYT7aLUN837NPZAigE
+
