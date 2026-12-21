@@ -18,7 +18,8 @@ from typing import Any, Dict, List, Optional
 
 from src.llm import LLMError
 from src.differences import clean_asked
-from src.optimizer import MAX_LENDING_PER_POOL
+from src.models import SleeveType
+from src.optimizer import KIND_CAPS, MAX_LENDING_PER_POOL
 from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET
 from src.thesis_llm import makes_promise
 
@@ -145,7 +146,8 @@ Never write "some" or "a little" for an asset: give its percent. Use the user's 
 If a current basket is given and the user wants a change, write the full updated thesis sentence with ready=true.
 
 The limits (the engine enforces them, whatever anyone asks for):
-- any single asset except dollar cash: at most {DEFAULT_MAX_SINGLE_ASSET:.0%} of a basket (gold and bitcoin included);
+- any single asset except dollar cash: at most {DEFAULT_MAX_SINGLE_ASSET:.0%} of a basket; bitcoin at most {KIND_CAPS[SleeveType.BITCOIN]:.0%},
+  even if the user raises the other limits (it can lose half its value in a year);
 - at most {DEFAULT_MAX_ISSUER:.0%} with one company: the US, Mexican and Brazilian bond tokens all come from Etherfuse, so
   together they are at most {DEFAULT_MAX_ISSUER:.0%};
 - at least 10% stays in dollars that can be taken out instantly; everything not named stays in dollars.

@@ -55,6 +55,10 @@ MAX_LENDING_PER_POOL = 0.15
 TIER_HOURS = {0: 0, 1: 24, 2: 168, 3: 720}
 # Assets that redeem slower than the thesis's horizon, at most this share.
 MAX_SLOW_SHARE = 0.25
+# Step 20 P2-G (owner, 21 Dec 2026): Constella's own limit per kind of asset, above any per-asset limit the user sets. Bitcoin can
+# halve in a year; at 15% that costs a basket at most about 7.5%.
+KIND_CAPS = {SleeveType.BITCOIN: 0.15}
+KIND_NAMES = {SleeveType.BITCOIN: "bitcoin"}
 PROFILE = "thesis"
 CURRENCY_TOLERANCE = 0.05
 BPS = 10_000
@@ -150,6 +154,7 @@ def _bounds(policy: PolicyDraft, cands: List[AssetCandidate], n_idx: int) -> Lis
             hi = 0.0  # a currency the thesis did not ask for
         if c.sleeve_type == SleeveType.LENDING:
             hi = min(hi, MAX_LENDING_PER_POOL)
+        hi = min(hi, KIND_CAPS.get(c.sleeve_type, 1.0))
         if c.liquidity_tier >= 3 and policy.liquidity_horizon_hours < TIER_HOURS[3]:
             hi = 0.0  # no illiquid assets in a liquid basket
         out.append((0.0, hi))
@@ -258,6 +263,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
             v.append(f"lending pool {a} above {MAX_LENDING_PER_POOL:.0%}")
         if x > cap(policy.max_single_asset_weight):
             v.append(f"{a} above the {policy.max_single_asset_weight:.0%} single-asset cap")
+        if c.sleeve_type in KIND_CAPS and x > cap(KIND_CAPS[c.sleeve_type]):
+            v.append(f"{a} above Constella's {KIND_CAPS[c.sleeve_type]:.0%} limit for {KIND_NAMES[c.sleeve_type]}")
         issuers[c.issuer] = issuers.get(c.issuer, 0) + x
     if slow > cap(MAX_SLOW_SHARE):
         v.append(f"assets slower than your horizon above {MAX_SLOW_SHARE:.0%}")
@@ -313,6 +320,11 @@ def _binding_notes(policy: PolicyDraft, cands: List[AssetCandidate], numeraire: 
             names = ", ".join(c.asset_id for c in cs)
             out.append(f"{iss} issues {names}: together they count toward one {policy.max_issuer_weight:.0%} issuer cap, "
                        f"and you asked for {asked:.0%} from it")
+    for kind, kcap in KIND_CAPS.items():
+        asked = sum(t for cur, t in want.items() if any(c.sleeve_type == kind and c.currency.upper() == cur for c in cands))
+        if asked > kcap + CURRENCY_TOLERANCE + 1e-9:
+            out.append(f"{KIND_NAMES[kind].capitalize()} is limited to {kcap:.0%} of a basket (Constella's limit), and you asked "
+                       f"for {asked:.0%}")
     vault_cur = next((c.currency.upper() for c in cands if c.asset_id == numeraire), None)
     for cur, t in sorted(want.items()):
         only = [c for c in cands if c.currency.upper() == cur and c.asset_id != numeraire]

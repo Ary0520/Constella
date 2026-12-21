@@ -92,6 +92,8 @@ def _why(field: str, asked: float, got: float, policy: PolicyDraft, candidates: 
                     "and a lending market can take losses.")
         if "lending" in policy.exclusions:
             return "This basket has no lending, as you asked."
+    if field == "bitcoin" and asked > got and got >= 15 - TOLERANCE:
+        return "Bitcoin is limited to 15% of a basket: it can lose half its value in a year, and this keeps that to a small part."
     if field in ("treasuries", "euro", *EXPOSURE) and asked > cap and got >= cap - TOLERANCE:
         return (f"No single asset goes above {cap:g}% of this basket. To allow more, say "
                 f"\"up to {asked:g}% per asset and {asked:g}% per company\".")

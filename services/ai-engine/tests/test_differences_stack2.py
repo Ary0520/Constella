@@ -27,10 +27,11 @@ def build(text):
     return out
 
 
-def test_bitcoin_built_below_what_was_asked_is_said_with_the_reason():
-    d = {x["what"]: x for x in build("30% in bitcoin, the rest in dollars.")["differences"]}
-    assert "bitcoin" in d and d["bitcoin"]["got"] == "25%"
-    assert "25%" in d["bitcoin"]["why"]
+def test_an_asset_built_below_what_was_asked_is_said_with_the_reason():
+    # Bitcoin has its own 15% limit (P2-G, tested in test_stack2_assets); gold shows the general 25% per-asset limit.
+    d = {x["what"]: x for x in build("30% in gold, the rest in dollars.")["differences"]}
+    assert "gold" in d and d["gold"]["got"] == "25%"
+    assert "25%" in d["gold"]["why"]
 
 
 def test_an_asset_built_as_asked_is_not_listed():

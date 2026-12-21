@@ -137,3 +137,30 @@ def test_an_asset_left_out_for_want_of_a_share_says_how_to_add_it():
                                                            "investor_class": "retail", "asked": {"gold": 10}})
     gold = [d for d in out["differences"] if d["what"] == "gold"]
     assert gold and "isn't available" not in gold[0]["why"] and "%" in gold[0]["why"]
+
+
+# P2-G (owner, 21 Dec 2026): "at MOST 15%" bitcoin in one basket. A halving then costs a basket at most about 7.5%.
+def thesis2(text):
+    return Engine(stack2_registry, stack=2).thesis({"text": text, "jurisdiction": "DE", "investor_class": "retail"})
+
+
+def test_fifteen_percent_bitcoin_is_allowed():
+    status, out = thesis2("15% in bitcoin, the rest in dollars.")
+    assert status == 200 and out["allocation"]["weights_bps"]["TBTC"] == pytest.approx(1500, abs=10)
+
+
+def test_more_bitcoin_than_fifteen_percent_is_never_built_and_the_reason_says_why():
+    status, out = thesis2("20% in bitcoin, the rest in dollars.")
+    assert status == 200 and out["allocation"]["weights_bps"]["TBTC"] <= 1500
+    btc = [d for d in out["differences"] if d["what"] == "bitcoin"]
+    assert btc and "15%" in btc[0]["why"]
+    status, out = thesis2("30% in bitcoin, the rest in dollars.")
+    assert status == 422 and out["nearest"]["weights_bps"].get("TBTC", 0) <= 1500
+    assert any("15%" in r and "bitcoin" in r.lower() for r in out["reasons"])
+
+
+def test_raising_the_per_asset_limit_does_not_raise_the_bitcoin_limit():
+    status, out = thesis2("Up to 40% per asset and 40% per company; 15% in bitcoin; 30% in gold.")
+    assert status == 200, out.get("reasons")
+    w = out["allocation"]["weights_bps"]
+    assert w["TBTC"] <= 1500 and w["TGOLD"] >= 2500

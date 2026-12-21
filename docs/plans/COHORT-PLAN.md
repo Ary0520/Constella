@@ -173,6 +173,9 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 21 Dec | Released PR #14: deposits never pay the rent of shared storage. A $5 Cash Reserve deposit was refused (FEE_TOO_HIGH, 0.32 > 0.30 XLM; 0.174 of it rent): the keeper now renews each basket's shared entries and keeps its Blend entries above Blend's 100-day rule. Same deposit now 0.016 XLM (0.002 returning). Services redeployed (CORS checked), app deployed, live deposit-and-withdraw walkthrough passed. Two failed test runs left about $200 of test money and one $25 test loan in the Treasury Reserve under accounts whose keys are gone (harmless; the walkthrough now keeps its key) | Owner approved |
 | 21 Dec | The World Reserve is stack 2's first shared basket: USDC 45, USTRY 10, CETES 5, TESOURO 5, test gold 20, test bitcoin 15 (Constella's default limits; the mix was made more cautious after a separate review) | Owner approved |
 | 21 Dec | Released step 20 phase 1 (PR #15: services and app for stack 2) and two fixes found within the hour (PR #16 keeper renewals priced before signing; PR #17 the watchdog prices deposits as users send them). Services env pushed, CORS checked, app deployed. Details: STEP-20 log | Owner approved |
+| 21 Dec | Bitcoin at most 15% of any basket, whatever other limits the user sets | Owner |
+| 21 Dec | Price history: testnet uses the National Bank of Ukraine's open gold data and a free bitcoin endpoint (computed figures only, raw prices never published); mainnet pays for one licence covering gold, bitcoin and exchange rates | Owner |
+| 21 Dec | Stella must present options, converse until the basket is settled, show exact facts in a factual tone, and render cards where they help; planned and researched before building | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |

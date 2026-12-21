@@ -72,3 +72,9 @@ def test_every_example_sentence_in_the_prompt_builds_what_it_says():
         floor = re.search(r"at least (\d+)% instant", text)
         assert out["draft"]["min_liquidity_sleeve"] == int(floor.group(1)) / 100
         assert not out["differences"], (text, out["differences"])
+
+
+def test_stack_two_stella_states_the_bitcoin_limit():
+    c = Capture()
+    chat_turn(HELLO, None, None, c, stack=2)
+    assert "bitcoin at most 15%" in c.system.lower()

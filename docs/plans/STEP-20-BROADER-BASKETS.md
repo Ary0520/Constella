@@ -249,9 +249,22 @@ grant sprint; stack 2 keeps today's price checker (option (a) above); gold and b
 price sources on testnet (today's 2% would have paused bitcoin once this week, at 2.09%).
 Still open (needed before the phase named):
 1. Borrow haircuts and limits for gold, bitcoin and foreign bonds (phase 3; a safety rule). Until then they carry none (100%).
-2. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2).
+2. Limits per asset kind in Stella's templates, replacing the single 25% cap (phase 2). **Decided 21 Dec, night: bitcoin at most 15%
+   of a basket** ("at MOST 15%"), whatever per-asset limit the user sets; other kinds keep the 25% default. Built in the engine
+   (`KIND_CAPS`); the on-chain policy has one per-asset cap and can't be upgraded, so it is enforced when baskets are built, not on
+   chain. Like the World Reserve, price moves can carry it past 15% until rebalanced.
 3. The templates and whose name is on them (phase 2).
 4. The fee: keep 10% of what a basket earns?
+
+Decided 21 Dec, night (price history for best and worst years, P2-F):
+- **Testnet:** gold from the National Bank of Ukraine's open data, with attribution. Bitcoin from a free public endpoint (owner:
+  "we will pay when we launch mainnet"): fetched by the engine at run time and shown only as computed figures with the source
+  named; the raw prices are never committed to the public repo.
+- **Mainnet:** one paid market-data licence covering gold, bitcoin and exchange rates, with permission to show figures to end
+  users (a mainnet gate, with the other price items below).
+- **Stella (owner, same night):** she must present options, keep the conversation going until the basket is settled, show exact
+  facts (yield now, best and worst year, risk, who can freeze what) in a factual tone, and render cards in the chat where they
+  help, not text only. To be planned and researched before building (the next piece after P2-F).
 
 ### Mainnet price design (owner, 21 Dec: "log it, we do that later for mainnet")
 A fixed gap between two sources is the simplest rule, not the best. What real products do (to verify against their own
