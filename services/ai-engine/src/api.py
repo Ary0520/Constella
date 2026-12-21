@@ -34,6 +34,7 @@ from src.differences import asked_from_text, clean_asked, plain_differences
 from src.explainer import generate_explanation
 from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
 from src.parser import parse_thesis, wants_euros
+from src.models import PolicyDraft
 from src.retriever import AssetRegistry, retrieve_candidates
 from src.signer import assemble_canonical_policy, basket_name_for, compute_policy_hash, onchain_terms, validate_owner
 from src.simulator import simulate_portfolio
@@ -125,24 +126,22 @@ class Engine:
                     break
         return 503, {"error": "CHAT_UNAVAILABLE", "detail": type(last).__name__}
 
-    def thesis(self, body: Dict) -> tuple[int, Dict]:
-        text = body.get("text")
-        if not isinstance(text, str) or not text.strip() or len(text) > 4000:
-            return 400, {"error": "INVALID_TEXT", "detail": "1-4000 characters"}
+    def _who(self, body: Dict):
+        """(owner, jurisdiction, class) from the request, or an error reply. Jurisdiction and class come from onboarding only."""
         owner = body.get("owner")
         if owner is not None:
             try:
                 validate_owner(owner)
             except ValueError:
-                return 400, {"error": "INVALID_OWNER", "detail": "a G account or C smart-account address"}
+                return None, (400, {"error": "INVALID_OWNER", "detail": "a G account or C smart-account address"})
         jur = str(body.get("jurisdiction", "")).strip()
         cls = str(body.get("investor_class", "retail")).strip()
         if not jur:
-            return 400, {"error": "JURISDICTION_REQUIRED", "detail": "from onboarding, never from the text"}
+            return None, (400, {"error": "JURISDICTION_REQUIRED", "detail": "from onboarding, never from the text"})
+        return (owner, jur, cls), None
+
+    def _read(self, text: str, body: Dict, jur: str, cls: str, known):
         source, ai_note = "rules", None
-        reg = self.registry()
-        # Step 20: the exposures this registry holds (stack 2: gold, bitcoin, pesos, reais); the readers use only these.
-        known = {c.currency.upper() for c in reg.list_assets()}
         if body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import parse_thesis_llm
             draft, source = parse_thesis_llm(text, self.llm_factory(), jurisdiction=jur, investor_class=cls, known_exposures=known)
@@ -150,6 +149,9 @@ class Engine:
             draft = parse_thesis(text, jurisdiction=jur, investor_class=cls, known_exposures=known)
             if body.get("use_llm"):
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
+        return draft, source, ai_note
+
+    def _euros(self, draft: PolicyDraft, text: str, known):
         no_euros = "EURC" in self.assets_off and draft.currency_exposure.get("EUR", 0) > 0
         # Step 20: a registry with no euros (stack 2) - a euro share, or euros wanted without a number, goes to dollars and is said.
         euros_absent = "EUR" not in known and (draft.currency_exposure.get("EUR", 0) > 0 or wants_euros(text))
@@ -161,6 +163,25 @@ class Engine:
             cur = {k: v for k, v in draft.currency_exposure.items() if k not in ("EUR", "USD")}
             cur["USD"] = round(1.0 - sum(cur.values()), 4)
             draft = draft.model_copy(update={"currency_exposure": cur})
+        return draft, no_euros, euros_absent
+
+    def thesis(self, body: Dict) -> tuple[int, Dict]:
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+            return 400, {"error": "INVALID_TEXT", "detail": "1-4000 characters"}
+        who, err = self._who(body)
+        if err:
+            return err
+        owner, jur, cls = who
+        reg = self.registry()
+        # Step 20: the exposures this registry holds (stack 2: gold, bitcoin, pesos, reais); the readers use only these.
+        known = {c.currency.upper() for c in reg.list_assets()}
+        draft, source, ai_note = self._read(text, body, jur, cls, known)
+        draft, no_euros, euros_absent = self._euros(draft, text, known)
+        return self._build(text, draft, body, owner, jur, cls, reg, source, ai_note, no_euros, euros_absent)
+
+    def _build(self, text: str, draft: PolicyDraft, body: Dict, owner, jur: str, cls: str, reg, source: str, ai_note,
+               no_euros: bool, euros_absent: bool, summary_ok: bool = True) -> tuple[int, Dict]:
         cands = retrieve_candidates(draft, reg)
         ids = [c.asset_id for c in cands]
         wanted = choose_numeraire(draft, cands)
@@ -179,7 +200,7 @@ class Engine:
         # The numbers the user said: from the chat, else read from this text (the AI was down).
         asked = clean_asked(body.get("asked")) or asked_from_text(text)
         summary = None
-        if body.get("use_llm") and self.llm_factory:
+        if summary_ok and body.get("use_llm") and self.llm_factory:
             from src.thesis_llm import explain_llm
             summary, ai_note = explain_llm(draft, opt, exp, cands, self.llm_factory())
         # OPEN-ISSUES #3: the hash commits to the real owner and to exactly the
@@ -201,6 +222,57 @@ class Engine:
             "history": self._history(opt.weights),
             "rates_now": self._rates(opt.weights),
         }
+
+    def options(self, body: Dict) -> tuple[int, Dict]:
+        """Stella v2 S2V-2: "as you said" and "same mix, half the swings", built from the person's own answers, plus what-if chips
+        applied to those answers (structured, never a rewritten sentence)."""
+        from src.options import CHIP_IDS, apply_chip, chips_for, half_swings
+        who, err = self._who(body)
+        if err:
+            return err
+        owner, jur, cls = who
+        reg = self.registry()
+        known = {c.currency.upper() for c in reg.list_assets()}
+        text = body.get("text")
+        if isinstance(text, str) and text.strip():
+            if len(text) > 4000:
+                return 400, {"error": "INVALID_TEXT", "detail": "1-4000 characters"}
+            draft, source, ai_note = self._read(text, body, jur, cls, known)
+        elif isinstance(body.get("answers"), dict):
+            try:
+                draft = PolicyDraft.model_validate(body["answers"])
+            except ValueError:
+                return 400, {"error": "INVALID_ANSWERS", "detail": "answers must be a draft the engine returned"}
+            text, source, ai_note = "", "answers", None
+        else:
+            return 400, {"error": "INVALID_TEXT", "detail": "text, or answers from an earlier reply"}
+        # Never from the client's answers: jurisdiction and class come from onboarding, as for /thesis.
+        draft = draft.model_copy(update={"jurisdiction": jur, "investor_class": cls})
+        edit = body.get("edit")
+        if edit is not None:
+            if edit not in CHIP_IDS:
+                return 400, {"error": "INVALID_EDIT", "detail": f"one of {', '.join(CHIP_IDS)}"}
+            try:
+                draft = apply_chip(draft, edit, known)
+            except ValueError as e:
+                return 422, {"error": "CHIP_UNAVAILABLE", "detail": str(e)}
+        draft, no_euros, euros_absent = self._euros(draft, text, known)
+        status, first = self._build(text, draft, body, owner, jur, cls, reg, source, ai_note, no_euros, euros_absent)
+        extra = {"answers": draft.model_dump(), "chips": chips_for(draft, known)}
+        if status != 200:
+            return status, {**first, **extra}
+        out = [dict(first, id="as_said", title="As you said")]
+        steadier = half_swings(draft)
+        if steadier is not None:
+            d2, freed = steadier
+            s2, second = self._build(text, d2, body, owner, jur, cls, reg, source, ai_note, no_euros, euros_absent, summary_ok=False)
+            if s2 == 200:
+                for d in second["differences"]:
+                    if d["what"] in ("gold", "bitcoin", "mexico_bonds", "brazil_bonds"):
+                        d["why"] = "Halved on purpose in this option; the difference is kept as instant dollars."
+                out.append(dict(second, id="half_swings", title="Same mix, half the swings",
+                                subtitle=f"Gold, bitcoin and foreign bonds halved; {freed * 100:g} points more kept as instant dollars."))
+        return 200, {"options": out, **extra}
 
     def _rates(self, weights: Dict[str, float]) -> Optional[Dict]:
         if not self.rates:
@@ -282,7 +354,7 @@ def make_handler(engine: Engine, cors_origin: str):
 
         def do_POST(self):
             route = urlparse(self.path).path
-            if route not in ("/thesis", "/chat"):
+            if route not in ("/thesis", "/chat", "/options"):
                 return self._reply(404, {"error": "NOT_FOUND"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -296,7 +368,8 @@ def make_handler(engine: Engine, cors_origin: str):
             except Exception:
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": "JSON object expected"})
             try:
-                status, out = engine.chat(body) if route == "/chat" else engine.thesis(body)
+                handler = {"/chat": engine.chat, "/options": engine.options}.get(route, engine.thesis)
+                status, out = handler(body)
                 return self._reply(status, out)
             except ValueError as e:  # e.g. unknown investor class
                 return self._reply(400, {"error": "INVALID_PARAMS", "detail": str(e)[:200]})
