@@ -72,7 +72,8 @@ def test_shared_passkey_entries_are_renewed(monkeypatch):
     monkeypatch.setattr(K, "rent_keys", lambda chain, v, state: [key(v, "Own")])
     c = SharedChain()
     out = K.renew_storage(c, [A], {}, 20, 30, False, shared_contracts=[VERIFIER], shared_wasm=[ACCOUNT_CODE])
-    renewed = {xdr.LedgerKey.from_xdr(x).to_xdr() for x in c.extended[0]}
+    # 21 Dec 2026: code entries go one per transaction now, so look across every renewal transaction
+    renewed = {xdr.LedgerKey.from_xdr(x).to_xdr() for batch in c.extended for x in batch}
     assert K.instance_key(VERIFIER).to_xdr() in renewed  # verifier instance
     assert K.code_key(VERIFIER_CODE).to_xdr() in renewed  # its code, found through the instance
     assert K.code_key(ACCOUNT_CODE).to_xdr() in renewed  # smart-account code (no instance to find it through)
@@ -83,7 +84,8 @@ def test_shared_code_named_twice_is_renewed_once(monkeypatch):
     monkeypatch.setattr(K, "rent_keys", lambda chain, v, state: [key(v, "Own")])
     c = SharedChain()
     K.renew_storage(c, [A], {}, 20, 30, False, shared_contracts=[VERIFIER], shared_wasm=[VERIFIER_CODE, VERIFIER_CODE])
-    assert len(c.extended[0]) == len(set(c.extended[0]))
+    every = [x for batch in c.extended for x in batch]
+    assert len(every) == len(set(every))
 
 
 def test_healthy_shared_entries_cost_nothing(monkeypatch):

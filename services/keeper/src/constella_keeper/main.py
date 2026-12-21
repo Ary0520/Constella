@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from stellar_sdk import scval, xdr
 
-from constella_keeper.chain import (Chain, ChainError, code_key, data_key, enum_key, instance_key, proposal_scval,
+from constella_keeper.chain import (MAX_FOOTPRINT_FEE, Chain, ChainError, TooCostly, code_key, data_key, enum_key, instance_key, proposal_scval,
                                     scalar_addr)
 from constella_keeper.planner import PlanError, plan, plan_raise_cash
 
@@ -236,6 +236,34 @@ def shared_from_env(env) -> tuple:
 
 # One transaction per this many entries: a footprint has a size limit, and one bad entry must not stop the rest.
 RENEW_BATCH = 20
+# 21 Dec 2026: the 89.7 KB basket code from 6.9 to 60 days cost 427 XLM on testnet; with two more code entries in the same
+# transaction it priced above the largest fee a transaction can carry and every renewal failed. Code goes one per transaction,
+# and an extension that would cost more than this is cut down to what fits (the rest comes next round).
+MAX_RENEW_FEE_XLM = MAX_FOOTPRINT_FEE / 10_000_000
+
+
+def _extend_as_far_as_fits(chain, key, lo: int, hi: int) -> int:
+    """The furthest target in [lo, hi] ledgers one transaction can pay for, by halving; 0 if not even lo fits."""
+    try:
+        chain.extend([key], hi)
+        return hi
+    except TooCostly:
+        pass
+    try:
+        chain.extend([key], lo)
+    except TooCostly:
+        return 0
+    best = lo
+    for _ in range(10):
+        mid = (best + hi) // 2
+        if mid <= best:
+            break
+        try:
+            chain.extend([key], mid)
+            best = mid
+        except TooCostly:
+            hi = mid
+    return best
 
 
 def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, extend_days: int) -> Dict:
@@ -252,11 +280,23 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
         except Exception as e:
             out["failed"] += 1
             log(action="restore-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
-    for i in range(0, len(low), RENEW_BATCH):
+    is_code = lambda k: xdr.LedgerKey.from_xdr(k).type == xdr.LedgerEntryType.CONTRACT_CODE
+    batches = [[k] for k in low if is_code(k)]
+    rest = [k for k in low if not is_code(k)]
+    batches += [rest[i:i + RENEW_BATCH] for i in range(0, len(rest), RENEW_BATCH)]
+    for batch in batches:
         try:
-            out.update(chain.extend(parse(low[i:i + RENEW_BATCH]), extend_days * DAY_LEDGERS))
+            out.update(chain.extend(parse(batch), extend_days * DAY_LEDGERS))
+        except TooCostly:
+            for k in batch:   # one at a time, each as far as one transaction allows
+                got = _extend_as_far_as_fits(chain, xdr.LedgerKey.from_xdr(k), min_days * DAY_LEDGERS, extend_days * DAY_LEDGERS)
+                if got == 0:
+                    out["failed"] += 1
+                    log(action="extend-error", reason=f"too costly even to {min_days} days in one transaction")
+                elif got < extend_days * DAY_LEDGERS:
+                    out["shortened"] = out.get("shortened", 0) + 1
         except Exception as e:
-            out["failed"] += len(low[i:i + RENEW_BATCH])
+            out["failed"] += len(batch)
             log(action="extend-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
     return out
 
