@@ -20,6 +20,11 @@ class SleeveType(str, Enum):
     LENDING = "lending"
     EQUITY = "equity"
     XLM = "xlm"
+    # Step 20 (second stack): the registry's kinds 7-10.
+    GOLD = "gold"
+    BITCOIN = "bitcoin"
+    FOREIGN_SOVEREIGN = "foreign_sovereign"
+    CORPORATE_CREDIT = "corporate_credit"
 
 
 class PolicyDraft(BaseModel):

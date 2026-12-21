@@ -90,7 +90,7 @@ def test_on_chain_assets_without_a_description_are_skipped_not_invented():
 
 def test_unknown_sleeve_codes_are_refused():
     with pytest.raises(RegistryError):
-        candidates_from_entries([entry("USDC", "CIRCLE", 9, USDC_MAINNET)])
+        candidates_from_entries([entry("USDC", "CIRCLE", 11, USDC_MAINNET)])  # 7-10 are step 20's kinds
 
 
 def test_production_yields_are_unknown_not_invented():
