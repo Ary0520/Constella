@@ -79,6 +79,9 @@ env = {
     "WATCHDOG_URLS": "website=https://constella-app-rho.vercel.app/,app=https://constella-app-rho.vercel.app/app",
     # Step 19: our Treasury market, and the two euro baskets that wait for a working euro market (OPEN-ISSUES).
     "WATCHDOG_POOLS": f'USTRY:{c["ustry"]["soroswap_pair"]}:{USTRY_SAC}', "WATCHDOG_USDC": c["assets"]["USDC"], "WATCHDOG_ORACLE": ct["oracle"],
+    # 21 Dec 2026: a $1 first-time deposit into each shared basket, priced every round against the relayer's deposit cap.
+    "WATCHDOG_DEPOSIT_FEES": f'Cash Reserve:{ct["vault"]},Euro basket:{ct["vault_eurc"]},Treasury Reserve:{ct["vault_treasury"]}',
+    "WATCHDOG_DEPOSIT_FROM": pub("faucet"),
     "WATCHDOG_TOKENS": f'faucet:{pub("faucet")}:{c["assets"]["USDC"]}:500,market helper USDC:{pub("test_market")}:{c["assets"]["USDC"]}:40,market helper Treasuries:{pub("test_market")}:{USTRY_SAC}:40',
     "WATCHDOG_KNOWN_OFF_TARGET": ",".join([ct["vault_eurc"], KNOWN_STUCK_EURO_BASKET]),
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",

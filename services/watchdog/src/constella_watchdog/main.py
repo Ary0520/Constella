@@ -3,7 +3,8 @@ Watchdog loop: run every check, decide notices (alerts.transitions), email
 them, and write the current status as JSON (WATCHDOG_STATUS_FILE) for any
 dashboard. Read-only towards the chain.
 
-Env: CONSTELLA_RPC_URL, CONSTELLA_NETWORK_PASSPHRASE, WATCHDOG_NETWORK (label),
+Env (21 Dec 2026: WATCHDOG_DEPOSIT_FEES "label:vault,..." + WATCHDOG_DEPOSIT_FROM, an account holding USDC: a $1 deposit's fee
+against the relayer's cap from RELAYER_FN_MAX_FEE): CONSTELLA_RPC_URL, CONSTELLA_NETWORK_PASSPHRASE, WATCHDOG_NETWORK (label),
 WATCHDOG_SOURCE (any existing account, for simulations), WATCHDOG_VAULTS,
 WATCHDOG_ACCOUNTS ("label:G...:min_xlm,..."), RELAYER_HEALTH_URL,
 WATCHDOG_URLS ("label=https://...,..."; pages that must load and say Constella),
@@ -26,7 +27,8 @@ import time
 from typing import Dict, List
 
 from constella_watchdog.alerts import Finding, Smtp, deliver, transitions
-from constella_watchdog.checks import Reader, addr, check_balance, check_pool, check_relayer, check_token, check_url, check_vault
+from constella_watchdog.checks import (Reader, addr, check_balance, check_deposit_fee, check_pool, check_relayer, check_token,
+                                       check_url, check_vault)
 
 
 # A read or a page load can fail once for no reason: three in a row (15 minutes at the default pace) is a problem.
@@ -79,6 +81,15 @@ def vaults_to_watch(read, static: List[str], factories: List[str]) -> List[str]:
     return out
 
 
+def deposit_fee_cap(env) -> int:
+    """What the relayer pays at most for a deposit: its per-function cap, else its general cap (its own default 0.1 XLM)."""
+    for part in filter(None, (p.strip() for p in env.get("RELAYER_FN_MAX_FEE", "").split(","))):
+        fn, _, stroops = part.partition(":")
+        if fn.strip() == "deposit":
+            return int(stroops)
+    return int(env.get("RELAYER_MAX_FEE_STROOPS", "1000000"))
+
+
 def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
     findings: List[Finding] = []
     for label, account, min_xlm in parse_accounts(env.get("WATCHDOG_ACCOUNTS", "")):
@@ -112,6 +123,14 @@ def run_checks(env, reader: Reader, state: Dict, now: float) -> List[Finding]:
                                        int(env.get("WATCHDOG_POOL_MAX_BPS", "200"))))
         except Exception as e:
             findings.append(Finding(f"pool:{label}", False, f"{label} market unreadable ({type(e).__name__})", confirm=READ_CONFIRM))
+    # 21 Dec 2026: price a $1 first-time deposit into each shared basket ("label:vault,...") from an account holding USDC.
+    for part in filter(None, (p.strip() for p in env.get("WATCHDOG_DEPOSIT_FEES", "").split(","))):
+        label, vault = (x.strip() for x in part.rsplit(":", 1))
+        try:
+            findings.append(check_deposit_fee(reader, label, vault, env["WATCHDOG_DEPOSIT_FROM"], deposit_fee_cap(env)))
+        except Exception as e:
+            findings.append(Finding(f"fee:{label}", False, f"{label} deposit fee unreadable ({type(e).__name__})", str(e)[:300],
+                                    confirm=READ_CONFIRM))
     if env.get("RELAYER_HEALTH_URL"):
         findings.append(check_relayer(env["RELAYER_HEALTH_URL"]))
     for part in filter(None, (p.strip() for p in env.get("WATCHDOG_URLS", "").split(","))):
