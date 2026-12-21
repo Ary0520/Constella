@@ -13,6 +13,7 @@ class Net:
     def in_kind_events(self, v, start, cursor): self.calls.append((start, cursor)); return self.events, "c1"
     def read(self, c, fn, *a):
         if fn == "get_config": return {"policy_contract": T, "oracle_contract": T, "registry_contract": T}
+        if fn == "get_sleeves": return []  # 21 Dec: rent_keys also renews the vault's token balances
         assert fn == "get_owed_in_kind"
         from stellar_sdk import scval
         return self.owed.get(scval.to_native(a[0]).address, 0)
