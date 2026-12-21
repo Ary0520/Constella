@@ -2719,3 +2719,101 @@ mod dl {
         assert_eq!(amend(&t, 1000, 2500, 3000, 50, 500, base(&t.ctx.env)), (false, true));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Step 20 (21 Dec 2026): a policy reads any asset kind as a number, and a
+// holding signed as cash must be cash in the registry.
+// ---------------------------------------------------------------------------
+mod step20 {
+    use super::*;
+
+    fn sleeve(env: &Env, id: &str, kind: &str, lo: u32, target: u32, hi: u32) -> SleeveTarget {
+        SleeveTarget { asset_id: Symbol::new(env, id), target_weight_bps: target, min_band_bps: lo, max_band_bps: hi,
+            sleeve_type: Symbol::new(env, kind) }
+    }
+
+    /// Test gold (kind 7), test bitcoin (8) and a corporate-credit fund (10) in the registry, each priced at 1.0.
+    fn with_new_kinds(ctx: &TestContext) -> (Address, Address, Address) {
+        let env = &ctx.env;
+        let reg = AssetRegistryClient::new(env, &ctx.registry_address);
+        let oracle = NavOracleClient::new(env, &ctx.oracle_address);
+        let mut out = std::vec::Vec::new();
+        for (id, issuer, kind, key) in [("TEST_GOLD", "TEST_GOLD_ISSUER", SleeveType::Gold, "P_GOLD"),
+            ("TEST_BTC", "TEST_BTC_ISSUER", SleeveType::Bitcoin, "P_BTC"),
+            ("TEST_CREDIT", "TEST_CREDIT_ISSUER", SleeveType::CorporateCredit, "P_CREDIT")] {
+            let a = env.register_stellar_asset_contract_v2(Address::generate(env)).address();
+            register_registry_asset(env, &reg, &a, id, issuer, kind);
+            price_asset(env, &oracle, &a, key, 10_000_000);
+            out.push(a);
+        }
+        (out[0].clone(), out[1].clone(), out[2].clone())
+    }
+
+    fn sym(env: &Env, s: &str) -> Symbol { Symbol::new(env, s) }
+
+    #[test]
+    fn a_basket_holding_gold_and_bitcoin_is_judged_like_any_other() {
+        let ctx = setup_test_context();
+        let env = &ctx.env;
+        let (gold, _btc, credit) = with_new_kinds(&ctx);
+        let policy = PolicyContractClient::new(env, &ctx.policy_address);
+        let vault = Address::generate(env);
+        policy.register_policy(&vault, &ctx.owner, &sample_hash(env, 0x20), &ctx.registry_address, &1000, &3000, &3000, &50, &500,
+            &vec![env, sleeve(env, "CIRCLE_USDC", "numeraire", 4000, 6000, 9000), sleeve(env, "TEST_GOLD", "gold", 1000, 2000, 3000),
+                sleeve(env, "TEST_BTC", "bitcoin", 0, 1000, 2000), sleeve(env, "TEST_CREDIT", "corporate_credit", 0, 1000, 2000)]);
+        let proposal = |into: &Address, g: u32, b: u32, c: u32| RebalanceProposal {
+            vault: vault.clone(),
+            policy_hash: current_policy_hash(env, &ctx.policy_address, &vault),
+            operations: vec![env, TradeOperation { asset_in: ctx.usdc_addr.clone(), asset_out: into.clone(), amount_in: 10_000,
+                min_amount_out: 9_970, route: TradeRoute::Soroswap }],
+            weights_after: vec![env, (sym(env, "CIRCLE_USDC"), 10_000 - g - b - c), (sym(env, "TEST_GOLD"), g),
+                (sym(env, "TEST_BTC"), b), (sym(env, "TEST_CREDIT"), c)],
+            deadline: env.ledger().timestamp() + 3600,
+            proposer: ctx.proposer.clone(),
+        };
+        let ok = policy.validate_rebalance(&vault, &proposal(&gold, 2000, 1000, 0));
+        assert_eq!((ok.is_valid, ok.code), (true, 0));
+        let ok = policy.validate_rebalance(&vault, &proposal(&credit, 2000, 1000, 1000));
+        assert_eq!((ok.is_valid, ok.code), (true, 0));
+        // the signed limits still bite: gold above its band is refused
+        assert!(!policy.validate_rebalance(&vault, &proposal(&gold, 3500, 0, 0)).is_valid);
+        // and the holdings check reads the same kinds
+        let h = vec![env, (sym(env, "CIRCLE_USDC"), 6000i128), (sym(env, "TEST_GOLD"), 2000), (sym(env, "TEST_BTC"), 1000),
+            (sym(env, "TEST_CREDIT"), 1000)];
+        assert_eq!(policy.validate_holdings(&vault, &h).is_valid, true);
+    }
+
+    #[test]
+    fn a_holding_signed_as_cash_must_be_cash_in_the_registry() {
+        let ctx = setup_test_context();
+        let env = &ctx.env;
+        with_new_kinds(&ctx);
+        let policy = PolicyContractClient::new(env, &ctx.policy_address);
+        let try_reg = |s: Vec<SleeveTarget>| policy.try_register_policy(&Address::generate(env), &ctx.owner,
+            &sample_hash(env, 0x21), &ctx.registry_address, &1000, &10_000, &10_000, &50, &500, &s);
+        let bad = Err(Ok(PolicyError::CashSleeveInvalid.into()));
+        for label in ["cash", "CASH", "cash_stable", "cash_sleeve"] {
+            assert_eq!(try_reg(vec![env, sleeve(env, "CIRCLE_USDC", "numeraire", 0, 8000, 10_000),
+                sleeve(env, "TEST_BTC", label, 0, 2000, 10_000)]), bad, "bitcoin signed as {label}");
+        }
+        assert_eq!(try_reg(vec![env, sleeve(env, "FRANKLIN_BENJI", "cash", 0, 10_000, 10_000)]), bad, "a fund is not cash");
+        assert_eq!(try_reg(vec![env, sleeve(env, "NOT_REGISTERED", "cash", 0, 10_000, 10_000)]), bad, "unknown asset");
+        // real cash still counts, EURC included
+        assert!(try_reg(vec![env, sleeve(env, "CIRCLE_USDC", "cash", 0, 8000, 10_000),
+            sleeve(env, "CIRCLE_EURC", "cash", 0, 2000, 10_000)]).is_ok());
+    }
+
+    #[test]
+    fn an_amendment_cannot_sign_bitcoin_in_as_cash() {
+        let ctx = setup_test_context();
+        let env = &ctx.env;
+        with_new_kinds(&ctx);
+        let policy = PolicyContractClient::new(env, &ctx.policy_address);
+        let vault = Address::generate(env);
+        policy.register_policy(&vault, &ctx.owner, &sample_hash(env, 0x22), &ctx.registry_address, &1000, &10_000, &10_000, &50,
+            &500, &vec![env, sleeve(env, "CIRCLE_USDC", "numeraire", 0, 8000, 10_000), sleeve(env, "TEST_BTC", "bitcoin", 0, 2000, 10_000)]);
+        let r = policy.try_update_policy(&vault, &sample_hash(env, 0x23), &1000, &10_000, &10_000, &50, &500,
+            &vec![env, sleeve(env, "CIRCLE_USDC", "numeraire", 0, 8000, 10_000), sleeve(env, "TEST_BTC", "cash", 0, 2000, 10_000)]);
+        assert_eq!(r, Err(Ok(PolicyError::CashSleeveInvalid.into())));
+    }
+}

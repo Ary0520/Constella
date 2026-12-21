@@ -8,18 +8,9 @@ use soroban_sdk::{
 };
 use soroban_sdk::xdr::ToXdr;
 
-#[contracttype]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum RegistrySleeveType {
-    Cash = 0,
-    UsdGovFund = 1,
-    EurSovereign = 2,
-    YieldUsd = 3,
-    Lending = 4,
-    Equity = 5,
-    Xlm = 6,
-}
+/// The registry's asset kind for cash (`constella_registry::SleeveType::Cash`). Step 20: the policy reads the kind as the
+/// number it is on the wire, so a kind added to the registry later (gold, bitcoin, ...) never stops this contract.
+pub const REGISTRY_KIND_CASH: u32 = 0;
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,7 +18,8 @@ pub struct RegistryAssetEntry {
     pub contract_address: Address,
     pub asset_id: Symbol,
     pub issuer: Symbol,
-    pub sleeve_type: RegistrySleeveType,
+    /// The registry's asset kind, as a number (see REGISTRY_KIND_CASH).
+    pub sleeve_type: u32,
     pub liquidity_tier: u32,
     pub permissionless: bool,
     pub oracle_sources: Vec<Symbol>,
@@ -173,6 +165,8 @@ pub enum PolicyError {
     /// Decision D-A: at most one "numeraire" sleeve; it must be an active
     /// registry CASH asset, and it cannot change through an amendment.
     NumeraireSleeveInvalid = 21,
+    /// Step 20: a holding signed as cash must be an asset of kind Cash in the registry.
+    CashSleeveInvalid = 22,
 }
 
 /// Protocol minimum notice before a policy amendment takes effect (audit P4,
@@ -625,8 +619,19 @@ fn validate_terms(
     }
     if let Some(id) = numeraire_of(env, sleeves) {
         match AssetRegistryClient::new(env, registry).get_asset(&id) {
-            Some(e) if e.is_active && e.sleeve_type == RegistrySleeveType::Cash => {}
+            Some(e) if e.is_active && e.sleeve_type == REGISTRY_KIND_CASH => {}
             _ => panic_with_error!(env, PolicyError::NumeraireSleeveInvalid),
+        }
+    }
+    // Step 20: anything else signed as cash counts toward the cash floor, so it must be cash in the registry
+    // (bitcoin or a fund signed as "cash" would otherwise meet "keep 20% ready").
+    let registry_client = AssetRegistryClient::new(env, registry);
+    for t in sleeves.iter() {
+        if is_cash_sleeve(env, &t.sleeve_type) && !is_numeraire_sleeve(env, &t.sleeve_type) {
+            match registry_client.get_asset(&t.asset_id) {
+                Some(e) if e.sleeve_type == REGISTRY_KIND_CASH => {}
+                _ => panic_with_error!(env, PolicyError::CashSleeveInvalid),
+            }
         }
     }
 }
