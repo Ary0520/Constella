@@ -139,8 +139,9 @@ def main() -> None:
             if not is_wl(t):
                 net.invoke(admin, sponsor, "whitelist_contract", [A(t)])
         trusted = [getattr(x, "address", str(x)) for x in net.view(sponsor, "get_trusted_factories", [], admin.public_key)]
+        retired = state.get("sponsor_retired_factories", [])  # STEP-20 C6: v3 made room for stack 2 (testnet/sponsor_room.py)
         for f in [v for k, v in sorted(c.items()) if k == "vault_factory" or k.startswith("vault_factory_v")]:
-            if f not in trusted:
+            if f not in trusted and f not in retired:
                 net.invoke(admin, sponsor, "trust_factory", [A(f)])
         if account_factory not in [getattr(x, "address", str(x)) for x in net.view(sponsor, "get_trusted_account_factories", [], admin.public_key)]:
             net.invoke(admin, sponsor, "trust_account_factory", [A(account_factory)])
