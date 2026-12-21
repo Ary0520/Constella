@@ -239,3 +239,10 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
   build; the vault can't reach the deeper market; issuers' freeze powers; access demand is for assets Stellar lacks; the legal
   posture; the estimate). Added: interviews before part A; safety settings for volatile holdings need the owner (rule 6).
 
+- **21 Dec, D1 deploy script** (`testnet/stack2_deploy.py`, branch `feat/step20-d1-deploy`, nothing sent): plan mode by default, `--send STEP`
+  one step at a time, testnet only; 52 tests, 9 of 11 mutation checks caught. Found while reading the chain (read-only): (1) the price
+  contract cannot read Reflector's testnet FX feed directly (it cross-rates through the feed's own USDC key; the FX feed has none and its
+  base is USD), so the plan's "gold from Reflector XAU read directly" does not work: both gold sources are relayed, and the Reflector FX relay
+  (`reflector_fx`) is not built yet; (2) pools of $150 a side serve swaps of about $1 inside a 100 bps slippage limit, so baskets cannot trade
+  in them; (3) the liquidity account needs a trustline for CETES and TESOURO before the old pair's fix swap or any order-book buy (found by
+  simulating the swap: Soroswap's swap itself is fine).
