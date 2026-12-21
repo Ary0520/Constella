@@ -137,3 +137,9 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   would refuse a passkey deposit into it (read 21 Dec). The app does not offer it (its shared list is the Cash Reserve, the Treasury
   Reserve and the World Reserve), and euro baskets wait until that market works (STEP-20 "Not building now"). Whitelist it before
   offering it.
+- **Bitcoin's past prices come from free exchange data (owner decision, testnet only):** the engine fetches Coinbase Exchange's free
+  public daily closes at run time (never committed) to show a basket's best and worst 12 months. Coinbase's terms allow personal
+  or internal use. Before mainnet: one paid market-data licence covering gold, bitcoin and exchange rates that allows showing
+  figures to users (STEP-20, "Decided 21 Dec, night").
+- **Gold's past prices come from the National Bank of Ukraine's open data:** free to use with attribution, but the NBU builds its
+  price from Bloomberg's rate, whose terms were not found. Covered by the same paid licence before mainnet.

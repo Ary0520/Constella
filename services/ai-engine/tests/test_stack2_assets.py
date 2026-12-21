@@ -164,3 +164,41 @@ def test_raising_the_per_asset_limit_does_not_raise_the_bitcoin_limit():
     assert status == 200, out.get("reasons")
     w = out["allocation"]["weights_bps"]
     assert w["TBTC"] <= 1500 and w["TGOLD"] >= 2500
+
+
+# P2-F: every built basket carries its past range (or says why not), and each holding's worst year as a stress.
+def _history(with_btc=True):
+    import pandas as pd
+    from src.history import History, load_open
+    f = load_open()
+    if with_btc:
+        f["btc_usd"] = [40000.0 * (1.01 ** k) for k in range(len(f))]
+    return History(f, ["test"])
+
+
+def test_a_built_basket_carries_its_best_and_worst_year():
+    eng = Engine(stack2_registry, stack=2, history=lambda: _history())
+    status, out = eng.thesis({"text": "20% in gold, 10% in bitcoin.", "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200
+    h = out["history"]
+    assert h["best"]["pct"] > h["worst"]["pct"] and "not a forecast" in h["note"]
+    assert h["stress"]["basket_pct"] <= 0 and set(h["stress"]["by_asset"]) >= {"TGOLD", "TBTC"}
+
+
+def test_without_bitcoin_history_a_bitcoin_basket_shows_no_figure_but_says_why():
+    eng = Engine(stack2_registry, stack=2, history=lambda: _history(with_btc=False))
+    status, out = eng.thesis({"text": "10% in bitcoin.", "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200 and out["history"]["best"] is None and out["history"]["without_history"] == ["TBTC"]
+
+
+def test_no_history_provider_means_no_history_field_value():
+    status, out = Engine(stack2_registry, stack=2).thesis({"text": "20% in gold.", "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200 and out["history"] is None
+
+
+def test_a_missing_history_file_never_stops_the_engine(monkeypatch):
+    import src.history as H
+    from src.api import history_provider
+    monkeypatch.setattr(H, "DATA_FILE", H.DATA_FILE.parent / "missing.csv")
+    monkeypatch.setattr(H, "load_open", lambda path=H.DATA_FILE: (_ for _ in ()).throw(FileNotFoundError("missing.csv")))
+    assert history_provider({"HISTORY_BTC": "0"})() is None
