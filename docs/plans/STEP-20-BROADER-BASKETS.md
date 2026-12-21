@@ -168,6 +168,21 @@ $2,600) and TESOURO (about $10,000) are for sale on the testnet order book (offe
 3. Every proposal shows: its mix, best and worst 12 months (past, not a forecast), who can freeze each part, what it costs.
 4. App: the basket page shows each asset's issuer and freeze powers; "take everything as it is" works for every asset.
 
+Phase 2 pieces, from the code (21 Dec, evening; checked by a separate agent before building):
+
+| Piece | What | Why, from the code |
+|---|---|---|
+| P2-A | Engine facts for CETES, TESOURO, test gold and test bitcoin. Each gets its own exposure "currency": MXN, BRL, XAU, BTC. Test gold and bitcoin are named as test stand-ins | `registry_sync.candidates_from_entries` skips any asset without metadata, so a stack-2 engine sees only USDC and USTRY today. The optimizer's hard rule "a currency the thesis did not ask for gets 0%" then keeps each new asset out unless the person asks for it |
+| P2-B | The parser reads "20% gold", "15% bitcoin", "10% Mexican bonds", "Brazilian bonds" as that exposure's share, as it reads "a third in euros" today. "No gold" or "no crypto" keeps the asset out. Bitcoin leaves the unsupported-ticker list on stack 2 only | `parser.py` maps percentages near "dollar" or "euro" to `currency_exposure`; the optimizer honours that split within 5% or fails closed (INFEASIBLE, with the nearest mix) |
+| P2-C | `/api2`: a second thesis API on stack 2's registry (port 8791). The proxy routes it, `/health` reports it, and `render_env` writes its settings | One container, `supervisor.py` plus `proxy.py`. The engine is configured by `REGISTRY_ID`, so a second process needs no engine fork |
+| P2-D | Stella on stack 2: her prompt lists stack 2's assets (who issues them, who can freeze them, that gold and bitcoin are test stand-ins, that the bonds move with the peso and the real) instead of "gold and bitcoin are not available" | `chat.py`'s prompt is fixed text written for stack 1 |
+| P2-E | App: new baskets are made on stack 2 (`/api2`, factory 2). "My baskets" lists both factories. The relayer may sponsor `create_vault_with_policy` on factory 2, with its fee measured against the cap | `basket.ts` creates on `vault_factory`; `vaults.ts` lists `vaults_of` on factory 1 only; `SPONSOR_ALLOWED` names factory 1 only |
+| P2-F | Best and worst 12 months for any mix, as a real-history replay (the simulator already has this slot and shows nothing until there is history) | Blocked on data that may be published: an open month-end gold source, and the bitcoin licence (research running) |
+| P2-G | For the owner: limits per asset kind (e.g. a bitcoin cap below 25%), a risk choice and templates. Until decided, the defaults stay: 25% per asset, 30% per issuer, 10% cash floor | Safety settings for volatile holdings are the owner's (rule 6) |
+
+Claude's call (reported; the owner can reverse it): new baskets are made on stack 2, as phase 0 item 3 says. Stack 2's registry has
+no Blend lending and no euros, so for now those stay in stack 1's shared baskets. Stella on stack 2 says so if asked.
+
 **Phase 3: borrowing against them (about 3 days)**
 1. A new test lending market listing gold and bitcoin baskets (the current one needs a week's notice to add anything).
 2. Borrow limits from each basket's worst year (owner decision); warnings in dollars; the app's borrow screens for them.

@@ -13,7 +13,7 @@ cfg = {
     "assets": {"USDC": c["assets"]["USDC"], "EURC": c["assets"]["EURC"]},
     "contracts": c["contracts"],
     "accounts": {"admin": c["accounts"]["admin"]},  # public key: simulation source for reads
-    "services": {"relayer": f"{base}/relayer", "thesis_api": f"{base}/api"},
+    "services": {"relayer": f"{base}/relayer", "thesis_api": f"{base}/api", "thesis_api2": f"{base}/api2"},
 }
 assert "LOCAL_ONLY_secrets" not in cfg and not any(str(v).startswith("S") and len(str(v)) == 56 for v in cfg["accounts"].values())
 (ROOT / "app/config.testnet.json").write_text(json.dumps(cfg, indent=2))

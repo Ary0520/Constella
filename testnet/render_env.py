@@ -121,6 +121,9 @@ if S2:
     feeders, secrets = s2_feeders()
     env["EXTRA_FEEDERS"] = json.dumps(feeders, separators=(",", ":"))
     env.update(secrets)
+    # Step 20 P2-C: a second thesis API on stack 2's registry, served at /api2. Stella's paid model stays in ONE engine:
+    # LLM_STACK (default 1) is set on Railway, never here, so pushing this file never moves or doubles the model's spend.
+    env["S2_REGISTRY_ID"] = ct["s2_registry"]
 out = Path(os.path.expanduser("~/.config/constella/testnet/services.env"))
 out.write_text("".join(f"{a}={b}\n" for a, b in env.items()))
 out.chmod(0o600)
