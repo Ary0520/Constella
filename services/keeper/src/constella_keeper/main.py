@@ -165,6 +165,35 @@ DAY_LEDGERS = 17_280
 # user whose transaction triggers it (live 12 Dec 2026: 18.15 XLM to create a basket). The keeper renews first.
 TTL_MIN_DAYS = 35
 TTL_EXTEND_DAYS = 60
+# Blend v2 tops a lending position up to 120 days whenever it is read with under 100 days left, and that rent lands on
+# the reader: live 21 Dec 2026 a $1 deposit paid 0.174 XLM for it, because a deposit reads the basket's position to value
+# the basket. The keeper keeps every Blend entry a basket reads above Blend's threshold.
+BLEND_MIN_DAYS = 110
+BLEND_EXTEND_DAYS = 130
+LENDING = 4  # the vault's SleeveType::Lending: its address is the Blend pool
+
+
+def holdings(chain: Chain, vault: str):
+    """[(address, kind)] of a vault's holdings, or [] if they can't be read (the rest is still renewed)."""
+    try:
+        return [(str(getattr(s["contract_address"], "address", s["contract_address"])), int(s["sleeve_type"]))
+                for s in chain.read(vault, "get_sleeves")]
+    except Exception as e:
+        log(action="rent-holdings-error", vault=vault, reason=f"{type(e).__name__}: {str(e)[:120]}")
+        return []
+
+
+def blend_keys(chain: Chain, vault: str):
+    """The Blend entries a deposit or withdrawal reads for this vault: the pool, the vault's position, and the reserve of
+    the vault's currency."""
+    pools = [a for a, kind in holdings(chain, vault) if kind == LENDING]
+    if not pools:
+        return []
+    cfg = chain.read(vault, "get_config")
+    cash = scalar_addr(str(getattr(cfg["numeraire"], "address", cfg["numeraire"])))
+    v = scalar_addr(vault)
+    return [k for pool in pools for k in (instance_key(pool), data_key(pool, enum_key("Positions", v)),
+                                          data_key(pool, enum_key("ResConfig", cash)), data_key(pool, enum_key("ResData", cash)))]
 
 
 def rent_keys(chain: Chain, vault: str, state: Dict):
@@ -174,6 +203,11 @@ def rent_keys(chain: Chain, vault: str, state: Dict):
     keys = [instance_key(c) for c in contracts]
     v = scalar_addr(vault)
     keys += [data_key(policy, enum_key(k, v)) for k in ("PolicyConfig", "SleeveTargets", "PendingUpdate", "NoticePeriod")]
+    # 21 Dec 2026: entries every deposit and withdrawal writes, shared by all holders. Left alone they decayed to 13 days
+    # and the next depositor paid to top them up (a $5 deposit cost 0.32 XLM, over the relayer's cap, and was refused).
+    keys += [data_key(vault, enum_key("TotalSupply")), data_key(vault, enum_key("NavHistory"))]
+    # the vault's own balance in each token it holds (a lending holding is a Blend position: blend_keys)
+    keys += [data_key(t, enum_key("Balance", v)) for t, kind in holdings(chain, vault) if kind != LENDING]
     for holder, asset in state.get(vault, {}).get("claims", []):
         keys.append(data_key(vault, enum_key("Claim", scalar_addr(holder), scalar_addr(asset))))
     for holder, asset in state.get(vault, {}).get("owed", []):
@@ -285,6 +319,19 @@ def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days:
               "shared": len([k for k in found if k in shared])}
     if due and not dry_run:
         result.update(renew_keys(chain, {k: found[k] for k in due}, latest, min_days, extend_days))
+    # Blend's own rule needs a longer horizon (see BLEND_MIN_DAYS).
+    blend: Dict[str, xdr.LedgerKey] = {}
+    for v in vaults:
+        try:
+            for k in blend_keys(chain, v):
+                blend.setdefault(k.to_xdr(), k)
+        except Exception as e:
+            log(action="rent-blend-error", vault=v, reason=f"{type(e).__name__}: {str(e)[:120]}")
+    bfound = chain.live_until(list(blend.values())) if blend else {}
+    bdue = [k for k, (until, _) in bfound.items() if (until or 0) - latest < BLEND_MIN_DAYS * DAY_LEDGERS]
+    result["blend_due"] = len(bdue)
+    if bdue and not dry_run:
+        result["blend"] = renew_keys(chain, {k: bfound[k] for k in bdue}, latest, BLEND_MIN_DAYS, BLEND_EXTEND_DAYS)
     return result
 
 
