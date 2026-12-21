@@ -44,6 +44,14 @@ def test_a_disabled_model_stays_disabled_everywhere():
     assert (one[3]["LLM_ENABLED"], two[3]["LLM_ENABLED"]) == ("0", "0")
 
 
+def test_stack_two_has_its_own_switched_off_assets():
+    # Review 21 Dec: copying ASSETS_OFF=EURC made engine 2's "no euros" reset turn "20% euros, 20% gold" into all dollars.
+    one, two = sup.thesis_apis(dict(BASE, S2_REGISTRY_ID="CREG2", ASSETS_OFF="EURC"))
+    assert one[3]["ASSETS_OFF"] == "EURC" and two[3]["ASSETS_OFF"] == ""
+    one, two = sup.thesis_apis(dict(BASE, S2_REGISTRY_ID="CREG2", ASSETS_OFF="EURC", S2_ASSETS_OFF="TBTC"))
+    assert two[3]["ASSETS_OFF"] == "TBTC"
+
+
 def test_the_base_environment_is_never_changed():
     base = dict(BASE, S2_REGISTRY_ID="CREG2", LLM_STACK="2")
     sup.thesis_apis(base)

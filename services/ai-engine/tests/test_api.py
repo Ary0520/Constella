@@ -70,7 +70,7 @@ def test_registry_and_health(base):
     s, out, _ = call(base, "/registry?jurisdiction=US&investor_class=retail")
     assert s == 200 and {a["asset_id"] for a in out["assets"]} >= {"USDC", "EURC"}
     assert "ONDO_USDY" in out["ineligible"]
-    assert call(base, "/health")[1] == {"ok": True, "llm": False}
+    assert call(base, "/health")[1] == {"ok": True, "llm": False, "stack": 1}
 
 
 # --- Step 4: thesis-driven baskets through the API -------------------------------------
@@ -122,3 +122,24 @@ def test_cors_answers_only_a_listed_origin():
                 assert "Origin" in (r.headers.get("Vary") or "")
     finally:
         srv.shutdown()
+
+
+# Step 20 P2-C/P2-E (21 Dec 2026): two engines run, one per contract stack. Every draft says which stack it was made for, so
+# the app creates it on that stack's factory and refuses a mismatch (a stack-1 draft holds no stack-2 asset, and back).
+def test_every_draft_and_health_say_which_stack_the_engine_serves():
+    for stack in (1, 2):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Engine(fixture_registry, stack=stack), "http://localhost:5173"))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            status, out, _ = call(url, "/thesis", {"text": "Keep my savings in dollars with 20% instant cash.", "jurisdiction": "DE",
+                                                "investor_class": "retail"})
+            assert status == 200 and out["stack"] == stack
+            assert call(url, "/health")[1]["stack"] == stack
+        finally:
+            srv.shutdown()
+
+
+def test_an_unknown_stack_is_refused_at_start():
+    with pytest.raises(ValueError):
+        Engine(fixture_registry, stack=3)

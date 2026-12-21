@@ -68,7 +68,12 @@ class Engine:
     def __init__(self, load_registry: Callable[[], AssetRegistry], llm_factory: Optional[Callable] = None,
                  live_yields: Optional[Callable] = None, cache_seconds: float = 60.0,
                  vault_numeraires: tuple = ("USDC",), chat_factory: Optional[Callable] = None,
-                 assets_off: tuple = ()):
+                 assets_off: tuple = (), stack: int = 1):
+        if stack not in (1, 2):
+            raise ValueError(f"unknown contract stack {stack!r}")
+        # Step 20: which contract stack this engine serves (its registry); every draft carries it, so the app creates the
+        # basket on that stack's factory.
+        self.stack = stack
         self.load_registry, self.llm_factory, self.live_yields = load_registry, llm_factory, live_yields
         self.chat_factory = chat_factory
         # Step 19: assets that can't be bought right now (a drained market). Nothing new is built with them, and people are told.
@@ -173,7 +178,7 @@ class Engine:
             "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),
-            "ineligible": reg.eligibility(jur, cls),
+            "ineligible": reg.eligibility(jur, cls), "stack": self.stack,
         }
 
 
@@ -224,7 +229,7 @@ def make_handler(engine: Engine, cors_origin: str):
             url = urlparse(self.path)
             try:
                 if url.path == "/health":
-                    return self._reply(200, {"ok": True, "llm": engine.llm_factory is not None})
+                    return self._reply(200, {"ok": True, "llm": engine.llm_factory is not None, "stack": engine.stack})
                 if url.path == "/registry":
                     q = parse_qs(url.query)
                     reg = engine.registry()
@@ -277,9 +282,9 @@ def cli() -> None:
         yields = lambda cands: live_lending_yields(rpc, pas, src, env["ORACLE_ID"], cands)
     llm, chat = llm_factories(env)
     off = tuple(a.strip() for a in env.get("ASSETS_OFF", "").split(",") if a.strip())
-    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off)
+    engine = Engine(load, llm, yields, chat_factory=chat, assets_off=off, stack=int(env.get("STELLA_STACK", "1")))
     host, port = env.get("API_HOST", "127.0.0.1"), int(env.get("API_PORT", "8790"))
-    sys.stderr.write(f"constella thesis API on {host}:{port} (LLM {'on' if llm else 'off'})\n")
+    sys.stderr.write(f"constella thesis API on {host}:{port} (stack {engine.stack}, LLM {'on' if llm else 'off'})\n")
     ThreadingHTTPServer((host, port), make_handler(engine, env.get("API_CORS_ORIGIN", "http://localhost:5173"))).serve_forever()
 
 

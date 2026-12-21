@@ -7,6 +7,7 @@
 import { scValToNative } from "@stellar/stellar-sdk";
 import type { Powers } from "./powers";
 import { Chain, sv } from "./chain";
+import { ownFactories } from "./stack";
 
 export const DECIMALS = 7;
 const ONE = 10n ** BigInt(DECIMALS);
@@ -75,8 +76,10 @@ export interface Basket { address: string; shared: boolean }
 /** Constella's shared baskets (the Cash Reserve and, where it exists, the Treasury Reserve) plus the user's own. */
 export async function listBaskets(chain: Chain, user: string | null): Promise<Basket[]> {
   const c = chain.cfg.contracts;
-  const own: string[] = user && c.vault_factory
-    ? (await chain.view(c.vault_factory, "vaults_of", [sv.addr(user)]).catch(() => [])).map(String) : [];
+  // Step 20: people's own baskets come from stack 1's factory and stack 2's.
+  const own: string[] = user
+    ? (await Promise.all(ownFactories(chain.cfg).map((f) => chain.view(f, "vaults_of", [sv.addr(user)]).catch(() => [])))).flat().map(String)
+    : [];
   const shared = [c.vault, c.vault_treasury, c.s2_vault_world].filter(Boolean);  // step 20: the World Reserve on stack 2
   return [...shared.map((address) => ({ address, shared: true })), ...own.filter((v) => !shared.includes(v)).map((address) => ({ address, shared: false }))];
 }

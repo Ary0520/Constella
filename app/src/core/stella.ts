@@ -6,6 +6,7 @@
  * then stated back as rules the user confirms one by one. Stella never acts on
  * her own: the user confirms, signs, and the contracts enforce.
  */
+import { engineUrl } from "./stack";
 export type Purpose = "runway" | "savings" | "reserve";
 export type Currency = "usd" | "some-eur" | "third-eur";
 export interface Answers { purpose: Purpose; currency: Currency; instant: 10 | 20 | 50; lending: "a-little" | "none" }
@@ -60,10 +61,10 @@ export function differenceLines(draft: any): { key: string; said: string; got: s
 
 /** One Stella turn from the engine. null = chat unavailable (model off, budget used, offline):
  * the app then sends the user's own words straight to the engine's rule-based reader. */
-export async function stellaTurn(cfg: { services: { thesis_api: string } }, messages: ChatMsg[], profile: unknown,
+export async function stellaTurn(cfg: Parameters<typeof engineUrl>[0], messages: ChatMsg[], profile: unknown,
                                  context: { thesis: string; rules: string[] } | null): Promise<StellaTurn | null> {
   try {
-    const r = await fetch(cfg.services.thesis_api + "/chat", {
+    const r = await fetch(engineUrl(cfg) + "/chat", {  // step 20: the engine of the stack new baskets use
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: messages.slice(-40), profile, ...(context ? { context } : {}) }),
     });

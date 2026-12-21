@@ -28,7 +28,8 @@ def thesis_apis(base):
     out = [("thesis-api", THESIS_CMD, THESIS_CWD, one)]
     if base.get("S2_REGISTRY_ID"):
         two = dict(base)
-        two.update(REGISTRY_ID=base["S2_REGISTRY_ID"], API_PORT="8791", STELLA_STACK="2")
+        # Its own switched-off assets (S2_ASSETS_OFF): stack 1's ASSETS_OFF=EURC made its "no euros" reset wipe other shares.
+        two.update(REGISTRY_ID=base["S2_REGISTRY_ID"], API_PORT="8791", STELLA_STACK="2", ASSETS_OFF=base.get("S2_ASSETS_OFF", ""))
         if llm != "2":
             two["LLM_ENABLED"] = "0"
         out.append(("thesis-api-2", THESIS_CMD, THESIS_CWD, two))

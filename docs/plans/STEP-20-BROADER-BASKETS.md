@@ -180,6 +180,32 @@ Phase 2 pieces, from the code (21 Dec, evening; checked by a separate agent befo
 | P2-F | Best and worst 12 months for any mix, as a real-history replay (the simulator already has this slot and shows nothing until there is history) | Blocked on data that may be published: an open month-end gold source, and the bitcoin licence (research running) |
 | P2-G | For the owner: limits per asset kind (e.g. a bitcoin cap below 25%), a risk choice and templates. Until decided, the defaults stay: 25% per asset, 30% per issuer, 10% cash floor | Safety settings for volatile holdings are the owner's (rule 6) |
 
+**Attack review of this table (separate agent, 21 Dec; it ran the engine with stack-2 assets):**
+- The contract side, the currency idea, P2-C and the app's stack guard hold.
+- P2-B was far too narrow. It must be fixed in five places, not one, before new baskets move to stack 2:
+  1. **Stella's model reading** (`thesis_llm.merge_parse`). The app always asks for it, and its schema knows only dollars and euros:
+     "80% in dollars, 20% in gold" becomes 100% dollars, and its prompt calls gold unsupported.
+  2. **The parser:**
+     - asset words must be read before the dollar, euro and cash words ("keep 20% in gold as a reserve" became a cash floor);
+     - "eur" must match whole words only ("Europe" counted as euros);
+     - "at most 10% in bitcoin" is a cap, not a target (it built 12.5%);
+     - "20% of my dollars into gold" must not become all dollars;
+     - "half in gold and bitcoin" must keep both;
+     - the rest goes to dollars whenever the named shares add up to less than 100%.
+  3. **The engine's "no euros" reset** (`api.py`): it turned every split into 100% dollars. Engine 2 also copied stack 1's
+     `ASSETS_OFF=EURC`; fixed: it has its own `S2_ASSETS_OFF`.
+  4. **The differences list** (`differences.py`, Stella's `asked`): blind to gold, bitcoin and foreign bonds, and "Mexican government
+     bonds" read as US Treasuries.
+  5. **"100% gold" or "half gold, half bitcoin"** fails with no nearest mix (no dollar cash to be the vault's currency); it needs a
+     clear answer.
+- What people are shown:
+  - The simulator has no price-fall case for gold or bitcoin, so a stress case is needed even before P2-F.
+  - Stella promises "no single asset will ever be more than 25%", but the keeper acts only outside a band, so a holding at its cap
+    can drift above it.
+  - USTRY, CETES and TESOURO share Etherfuse's 30% issuer cap, so "20% Mexican and 20% Brazilian bonds" fails. The message must
+    name Etherfuse.
+- Missing step: moving Stella's model to engine 2 (`LLM_STACK=2` on Railway) is part of the switch. Until then `/api2` has no model.
+
 Claude's call (reported; the owner can reverse it): new baskets are made on stack 2, as phase 0 item 3 says. Stack 2's registry has
 no Blend lending and no euros, so for now those stay in stack 1's shared baskets. Stella on stack 2 says so if asked.
 
