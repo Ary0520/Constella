@@ -1625,3 +1625,112 @@ mod pause_limits {
         assert_eq!(EXIT_WINDOW_SECONDS, 7 * DAY);
     }
 }
+
+// -------------------------------------------------------------------------
+// Step 20 (21 Dec 2026): gold, bitcoin, foreign government bonds and corporate credit. They carry no borrowing power
+// until the owner sets their numbers (rule 6), and a holding can never claim a safer kind than the registry gives it.
+// -------------------------------------------------------------------------
+mod step20 {
+    use super::*;
+
+    fn asset(ctx: &TestContext, id: &str, st: RegSleeveType) -> Address {
+        let addr = ctx.env.register_stellar_asset_contract_v2(Address::generate(&ctx.env)).address();
+        ctx.registry_client.add_asset(&AssetEntry {
+            contract_address: addr.clone(),
+            asset_id: Symbol::new(&ctx.env, id),
+            issuer: Symbol::new(&ctx.env, "TEST_ISSUER"),
+            sleeve_type: st,
+            liquidity_tier: 1,
+            permissionless: true,
+            oracle_sources: SdkVec::from_array(&ctx.env, [Symbol::new(&ctx.env, "S1")]),
+            eligible_jurisdictions: SdkVec::new(&ctx.env),
+            blocked_jurisdictions: SdkVec::new(&ctx.env),
+            investor_classes_required: SdkVec::new(&ctx.env),
+            is_active: true,
+            added_at: 1_000_000,
+        });
+        addr
+    }
+
+    fn half_and_half(ctx: &TestContext, id: &str, addr: &Address, st: SleeveType) -> Result<(), VaultError> {
+        let mut v = SdkVec::new(&ctx.env);
+        v.push_back(sleeve(ctx, "USDC", &ctx.numeraire_address, SleeveType::CashStable, 5000, 0));
+        v.push_back(sleeve(ctx, id, addr, st, 5000, 0));
+        match ctx.vault_client.try_set_sleeves(&v) {
+            Ok(_) => Ok(()),
+            Err(Ok(e)) => Err(VaultError::try_from(e).unwrap_or_else(|_| panic!("not a vault error: {e:?}"))),
+            Err(Err(e)) => panic!("host error {e:?}"),
+        }
+    }
+
+    #[test]
+    fn the_new_kinds_carry_no_borrowing_power_until_the_owner_sets_it() {
+        for (id, reg, kind) in [("TEST_GOLD", RegSleeveType::Gold, SleeveType::Gold),
+            ("TEST_BTC", RegSleeveType::Bitcoin, SleeveType::Bitcoin),
+            ("CETES", RegSleeveType::ForeignSovereign, SleeveType::ForeignSovereign),
+            ("DEJAAA", RegSleeveType::CorporateCredit, SleeveType::CorporateCredit)] {
+            let ctx = setup_test_context();
+            let a = asset(&ctx, id, reg);
+            half_and_half(&ctx, id, &a, kind).unwrap();
+            let r = ctx.vault_client.get_risk_sheet();
+            assert_eq!((r.recommended_haircut_bps, r.recommended_ltv_bps), (5500, 4500), "{id}: 50% x 10% + 50% x 100%");
+        }
+    }
+
+    #[test]
+    fn every_kind_keeps_its_wire_number() {
+        use soroban_sdk::{xdr::ScVal, IntoVal, TryFromVal, Val};
+        let env = Env::default();
+        for (kind, n) in [(SleeveType::CashStable, 0u32), (SleeveType::UsdGovFunds, 1), (SleeveType::EurSovereign, 2),
+            (SleeveType::YieldDollar, 3), (SleeveType::Lending, 4), (SleeveType::Equity, 5), (SleeveType::Xlm, 6),
+            (SleeveType::Gold, 7), (SleeveType::Bitcoin, 8), (SleeveType::ForeignSovereign, 9), (SleeveType::CorporateCredit, 10)] {
+            let v: Val = kind.into_val(&env);
+            assert_eq!(ScVal::try_from_val(&env, &v).unwrap(), ScVal::U32(n));
+        }
+    }
+
+    /// The kind decides the borrowing haircut (and Lending switches on the Blend lookup), so it must be the registry's
+    /// kind. Equal haircuts today don't make kinds interchangeable: the owner's numbers for gold and bitcoin will differ.
+    #[test]
+    fn a_holding_must_have_the_registrys_kind() {
+        let cases = [
+            ("TEST_GOLD", RegSleeveType::Gold, SleeveType::UsdGovFunds),
+            ("TEST_BTC", RegSleeveType::Bitcoin, SleeveType::Lending),
+            ("TEST_BTC", RegSleeveType::Bitcoin, SleeveType::Gold),
+            ("CETES", RegSleeveType::ForeignSovereign, SleeveType::EurSovereign),
+            ("CETES", RegSleeveType::ForeignSovereign, SleeveType::CorporateCredit),
+            ("DEJAAA", RegSleeveType::CorporateCredit, SleeveType::YieldDollar),
+            ("TEST_GOLD", RegSleeveType::Gold, SleeveType::Equity),
+            ("JH_JQQQ", RegSleeveType::Equity, SleeveType::YieldDollar),
+            ("BLEND_USDC_SUPPLY", RegSleeveType::Lending, SleeveType::UsdGovFunds),
+            ("SPIKO_USD", RegSleeveType::UsdGovFund, SleeveType::Lending),
+            ("CIRCLE_EURC", RegSleeveType::Cash, SleeveType::UsdGovFunds),
+        ];
+        for (id, reg, claimed) in cases {
+            let ctx = setup_test_context();
+            let a = asset(&ctx, id, reg);
+            assert_eq!(half_and_half(&ctx, id, &a, claimed), Err(VaultError::SleeveKindMismatch), "{id} as {claimed:?}");
+        }
+    }
+
+    #[test]
+    fn each_kind_as_itself_and_the_live_euro_case_are_allowed() {
+        let cases = [
+            ("CIRCLE_EURC", RegSleeveType::Cash, SleeveType::EurSovereign), // the live euro basket holds EURC this way
+            ("TEST_GOLD", RegSleeveType::Gold, SleeveType::Gold),
+            ("TEST_BTC", RegSleeveType::Bitcoin, SleeveType::Bitcoin),
+            ("CETES", RegSleeveType::ForeignSovereign, SleeveType::ForeignSovereign),
+            ("DEJAAA", RegSleeveType::CorporateCredit, SleeveType::CorporateCredit),
+            ("SPIKO_USD", RegSleeveType::UsdGovFund, SleeveType::UsdGovFunds),
+            ("SPIKO_EUR", RegSleeveType::EurSovereign, SleeveType::EurSovereign),
+            ("FIGURE_YLDS", RegSleeveType::YieldUsd, SleeveType::YieldDollar),
+            ("BLEND_USDC_SUPPLY", RegSleeveType::Lending, SleeveType::Lending),
+            ("JH_JQQQ", RegSleeveType::Equity, SleeveType::Equity),
+        ];
+        for (id, reg, claimed) in cases {
+            let ctx = setup_test_context();
+            let a = asset(&ctx, id, reg);
+            assert_eq!(half_and_half(&ctx, id, &a, claimed), Ok(()), "{id} as {claimed:?}");
+        }
+    }
+}
