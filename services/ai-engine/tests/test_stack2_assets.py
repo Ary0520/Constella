@@ -1,0 +1,89 @@
+"""Step 20 P2-A (21 Dec 2026): the engine knows stack 2's assets. Each new asset carries its own exposure "currency" (CETES MXN,
+TESOURO BRL, test gold XAU, test bitcoin BTC), so the optimizer's hard rule "a currency the thesis did not ask for gets 0%"
+keeps each one out unless the person asks for it. Entries are in the exact shape stack 2's registry returns (read 21 Dec)."""
+import pytest
+
+from src.api import Engine
+from src.optimizer import InfeasibleAllocation, optimize_portfolio
+from src.parser import parse_thesis
+from src.registry_sync import candidates_from_entries
+from src.retriever import AssetRegistry, retrieve_candidates
+from tests.fixtures import entry, fixture_address
+
+USDC_TESTNET = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+
+
+def stack2_entries():
+    return [
+        entry("USDC", "CIRCLE", 0, USDC_TESTNET),
+        entry("USTRY", "ETHERFUSE", 1, fixture_address("USTRY"), tier=1, blocked=["US"]),
+        entry("CETES", "ETHERFUSE", 9, fixture_address("CETES"), tier=1, blocked=["US"]),
+        entry("TESOURO", "ETHERFUSE", 9, fixture_address("TESOURO"), tier=1, blocked=["US"]),
+        entry("TGOLD", "CONSTELLA_TEST_GOLD", 7, fixture_address("TGOLD"), tier=1),
+        entry("TBTC", "CONSTELLA_TEST_BTC", 8, fixture_address("TBTC"), tier=1),
+    ]
+
+
+def stack2_registry() -> AssetRegistry:
+    reg = AssetRegistry.from_entries(stack2_entries())
+    for a in reg.list_assets():
+        a.current_yield_pct = {"USTRY": 3.6}.get(a.asset_id, 0.0)
+    return reg
+
+
+def build(exposure, **draft):
+    d = parse_thesis("Keep my savings safe.", jurisdiction="DE").model_copy(update={"currency_exposure": exposure, **draft})
+    cands = retrieve_candidates(d, stack2_registry())
+    return optimize_portfolio(d, cands, numeraire="USDC")
+
+
+def test_every_stack2_asset_is_known_with_its_own_exposure():
+    cands, skipped = candidates_from_entries(stack2_entries())
+    assert skipped == []
+    cur = {c.asset_id: c.currency for c in cands}
+    assert cur == {"USDC": "USD", "USTRY": "USD", "CETES": "MXN", "TESOURO": "BRL", "TGOLD": "XAU", "TBTC": "BTC"}
+
+
+def test_the_test_stand_ins_say_so_in_their_name():
+    names = {c.asset_id: c.display_name for c in candidates_from_entries(stack2_entries())[0]}
+    assert "test" in names["TGOLD"].lower() and "test" in names["TBTC"].lower()
+    assert "mex" in names["CETES"].lower() and "bra" in names["TESOURO"].lower()
+
+
+def test_a_dollar_basket_on_stack_2_holds_none_of_the_new_assets():
+    opt = build({"USD": 1.0})
+    held = {a for a, w in opt.weights_bps.items() if w > 0}
+    assert held <= {"USDC", "USTRY"}
+
+
+def test_twenty_percent_gold_puts_gold_in_and_nothing_else_new():
+    opt = build({"USD": 0.8, "XAU": 0.2})
+    w = opt.weights_bps
+    assert 1500 <= w.get("TGOLD", 0) <= 2500
+    assert not any(w.get(a, 0) for a in ("TBTC", "CETES", "TESOURO"))
+
+
+def test_a_request_with_no_dollars_still_has_dollar_cash_and_answers_with_the_nearest_mix():
+    # Review 21 Dec: "100% gold" failed before any solve ("no eligible cash asset in XAU can be the vault currency").
+    d = parse_thesis("Keep my savings safe.", jurisdiction="DE").model_copy(update={"currency_exposure": {"XAU": 1.0}})
+    cands = retrieve_candidates(d, stack2_registry())
+    assert "USDC" in {c.asset_id for c in cands}, "the vault's dollar cash is always a candidate"
+    with pytest.raises(InfeasibleAllocation) as e:
+        optimize_portfolio(d, cands, numeraire="USDC")
+    near = e.value.nearest
+    assert near is not None
+    assert near.weights_bps.get("TGOLD", 0) <= 2500 and near.weights_bps.get("USDC", 0) >= 1000
+
+
+def test_the_three_etherfuse_assets_share_one_issuer_cap():
+    with pytest.raises(InfeasibleAllocation) as e:
+        build({"USD": 0.6, "MXN": 0.2, "BRL": 0.2})
+    assert any("ETHERFUSE" in r for r in e.value.reasons)
+
+
+@pytest.mark.xfail(strict=True, reason="P2-B: the parser does not read gold yet")
+def test_engine_on_stack_2_builds_a_gold_basket_end_to_end():
+    eng = Engine(stack2_registry, stack=2)
+    status, out = eng.thesis({"text": "80% in dollars and 20% in gold.", "jurisdiction": "DE", "investor_class": "retail"})
+    assert status == 200, out
+    assert out["stack"] == 2 and out["allocation"]["weights_bps"].get("TGOLD", 0) >= 1500

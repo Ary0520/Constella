@@ -239,7 +239,8 @@ def check_allocation(bps: Dict[str, int], policy: PolicyDraft, cands: List[Asset
     slow = 0
     for a, x in bps.items():
         c = by[a]
-        if x > 0 and c.currency.upper() not in want:
+        # The vault currency itself is exempt, as in _bounds (step 20: a request naming only gold still holds dollar cash).
+        if x > 0 and c.currency.upper() not in want and a != numeraire:
             v.append(f"{a}: {c.currency} was not requested")
         if TIER_HOURS.get(c.liquidity_tier, 720) > policy.liquidity_horizon_hours:
             slow += x
@@ -286,6 +287,29 @@ def _result(bps_list: List[int], cands: List[AssetCandidate], algorithm: str, pr
         issuer_weights=agg(lambda c: c.issuer),  # all-in, numéraire included (transparency)
         algorithm_used=algorithm, profile=profile, numeraire=numeraire,
     )
+
+
+def _binding_notes(policy: PolicyDraft, cands: List[AssetCandidate], numeraire: str) -> List[str]:
+    """Which limits a requested split runs into, by name (review 21 Dec: "20% Mexican and 20% Brazilian bonds" failed without
+    saying that one company issues both)."""
+    out: List[str] = []
+    want = {k.upper(): v for k, v in policy.currency_exposure.items() if v > 0}
+    by_issuer: Dict[str, List[AssetCandidate]] = {}
+    for c in cands:
+        if c.asset_id != numeraire:
+            by_issuer.setdefault(c.issuer, []).append(c)
+    for iss, cs in sorted(by_issuer.items()):
+        asked = sum(want.get(cur, 0.0) for cur in {c.currency.upper() for c in cs}
+                    if all(x.issuer == iss for x in cands if x.currency.upper() == cur and x.asset_id != numeraire))
+        if len(cs) > 1 and asked > policy.max_issuer_weight + 1e-9:
+            names = ", ".join(c.asset_id for c in cs)
+            out.append(f"{iss} issues {names}: together they count toward one {policy.max_issuer_weight:.0%} issuer cap, "
+                       f"and you asked for {asked:.0%} from it")
+    for cur, t in sorted(want.items()):
+        only = [c for c in cands if c.currency.upper() == cur and c.asset_id != numeraire]
+        if len(only) == 1 and t > policy.max_single_asset_weight + CURRENCY_TOLERANCE + 1e-9:
+            out.append(f"{only[0].asset_id} is the only {cur} asset, and one asset is capped at {policy.max_single_asset_weight:.0%}")
+    return out
 
 
 def optimize_portfolio(
@@ -359,7 +383,7 @@ def optimize_portfolio(
     split = ", ".join(f"{k} {v:.0%}" for k, v in sorted(policy.currency_exposure.items()) if v > 0)
     reasons = impossible or [
         f"your currency split ({split}) cannot be met under your limits: per-asset cap "
-        f"{policy.max_single_asset_weight:.0%}, per-issuer cap {policy.max_issuer_weight:.0%} (EURC counts toward CIRCLE), "
+        f"{policy.max_single_asset_weight:.0%}, per-issuer cap {policy.max_issuer_weight:.0%}, "
         f"each lending pool <= {MAX_LENDING_PER_POOL:.0%}; raise a cap in your thesis or accept the nearest mix"
-    ]
+    ] + _binding_notes(policy, candidates, numeraire)
     raise InfeasibleAllocation(reasons, nearest=nearest, relaxed=["currency split"])
