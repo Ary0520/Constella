@@ -33,8 +33,8 @@ export function ruleMessages(t: Terms): RuleMessage[] {
   return [
     { key: "floor", title: "Instant cash", text: `At least ${pct(t.min_liquidity_sleeve_bps)} of the basket can always be taken out instantly.` },
     // The basket's own currency is exempt from these two caps (policy D-A); its cash is governed by the floor.
-    { key: "asset", title: "Per asset", text: `Apart from your dollar cash, no single asset will ever be more than ${pct(t.max_single_asset_bps)} of it.` },
-    { key: "issuer", title: "Per company", text: `Apart from your dollar cash, no single company behind your assets will hold more than ${pct(t.max_issuer_bps)}.` },
+    { key: "asset", title: "Per asset", text: `Apart from your dollar cash, no single asset is set above ${pct(t.max_single_asset_bps)} of it. Price moves can carry one past that until the basket is rebalanced.` },
+    { key: "issuer", title: "Per company", text: `Apart from your dollar cash, no single company behind your assets is set above ${pct(t.max_issuer_bps)}.` },
     { key: "band", title: "Rebalancing", text: `If a holding drifts more than ${t.rebalance_band_bps / 100} points from its target, it gets rebalanced.` },
     { key: "slippage", title: "Fair prices", text: `No trade is ever made more than ${pct(t.max_slippage_bps)} below the fair price.` },
   ];

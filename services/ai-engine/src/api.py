@@ -108,7 +108,7 @@ class Engine:
         for attempt in (1, 2):  # one retry for a hiccup (live 2 Dec: a single LLMError broke a conversation)
             try:
                 return 200, chat_turn(body.get("messages"), body.get("profile"), body.get("context"), self.chat_factory(),
-                                      unavailable=[OFF_NAMES.get(a, a) for a in self.assets_off])
+                                      unavailable=[OFF_NAMES.get(a, a) for a in self.assets_off], stack=self.stack)
             except ChatInputError as e:
                 return 400, {"error": "INVALID_CHAT", "detail": str(e)}
             except LLMError as e:  # messages never carry the key (llm._request)
