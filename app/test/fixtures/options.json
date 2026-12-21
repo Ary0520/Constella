@@ -1,0 +1,555 @@
+{
+ "options": [
+  {
+   "id": "as_said",
+   "title": "As you said",
+   "subtitle": null,
+   "allocation": {
+    "weights": {
+     "USDC": 0.3995,
+     "USTRY": 0.2498,
+     "CETES": 0.0502,
+     "TGOLD": 0.2002,
+     "TBTC": 0.1003
+    },
+    "weights_bps": {
+     "USDC": 3995,
+     "USTRY": 2498,
+     "CETES": 502,
+     "TGOLD": 2002,
+     "TBTC": 1003
+    },
+    "sleeve_weights": {
+     "cash": 0.3995,
+     "usd_gov_fund": 0.2498,
+     "foreign_sovereign": 0.0502,
+     "gold": 0.2002,
+     "bitcoin": 0.1003
+    },
+    "currency_weights": {
+     "USD": 0.6493,
+     "MXN": 0.0502,
+     "XAU": 0.2002,
+     "BTC": 0.1003
+    },
+    "issuer_weights": {
+     "CIRCLE": 0.3995,
+     "ETHERFUSE": 0.3,
+     "CONSTELLA_TEST_GOLD": 0.2002,
+     "CONSTELLA_TEST_BTC": 0.1003
+    },
+    "algorithm_used": "CONSTRAINED_HEURISTIC",
+    "profile": "thesis",
+    "numeraire": "USDC"
+   },
+   "draft": {
+    "objectives": [
+     "maintain instant liquidity reserve"
+    ],
+    "currency_exposure": {
+     "XAU": 0.2,
+     "BTC": 0.1,
+     "MXN": 0.05,
+     "USD": 0.65
+    },
+    "exposure_max": {},
+    "liquidity_horizon_hours": 24,
+    "max_issuer_weight": 0.3,
+    "max_single_asset_weight": 0.25,
+    "risk_tolerance": "conservative",
+    "exclusions": [
+     "equity",
+     "illiquid"
+    ],
+    "min_liquidity_sleeve": 0.2,
+    "target_yield_orientation": "none",
+    "investor_class": "retail",
+    "jurisdiction": "DE",
+    "confidence": {
+     "min_liquidity_sleeve": 0.95,
+     "currency_exposure": 0.95,
+     "risk_tolerance": 0.7,
+     "objectives": 0.9,
+     "liquidity_horizon_hours": 0.9
+    },
+    "ambiguities": [
+     "Ambiguous risk orientation; defaulted to conservative risk tolerance."
+    ]
+   },
+   "differences": [],
+   "bind_policy": {
+    "min_liquidity_sleeve_bps": 2000,
+    "max_single_asset_bps": 2500,
+    "max_issuer_bps": 3000,
+    "max_slippage_bps": 50,
+    "rebalance_band_bps": 200,
+    "sleeves": [
+     {
+      "asset_id": "CETES",
+      "target_weight_bps": 502,
+      "min_band_bps": 2,
+      "max_band_bps": 1002,
+      "sleeve_type": "foreign_sovereign"
+     },
+     {
+      "asset_id": "TBTC",
+      "target_weight_bps": 1003,
+      "min_band_bps": 503,
+      "max_band_bps": 1503,
+      "sleeve_type": "bitcoin"
+     },
+     {
+      "asset_id": "TGOLD",
+      "target_weight_bps": 2002,
+      "min_band_bps": 1502,
+      "max_band_bps": 2502,
+      "sleeve_type": "gold"
+     },
+     {
+      "asset_id": "USDC",
+      "target_weight_bps": 3995,
+      "min_band_bps": 3795,
+      "max_band_bps": 4195,
+      "sleeve_type": "numeraire"
+     },
+     {
+      "asset_id": "USTRY",
+      "target_weight_bps": 2498,
+      "min_band_bps": 1998,
+      "max_band_bps": 2998,
+      "sleeve_type": "usd_gov_fund"
+     }
+    ]
+   },
+   "history": {
+    "best": {
+     "pct": 20.03,
+     "from": "2025-02",
+     "to": "2026-02"
+    },
+    "worst": {
+     "pct": -0.97,
+     "from": "2021-12",
+     "to": "2022-12"
+    },
+    "without_history": [],
+    "note": "Past results, not a forecast: month-end prices from Dec 2021, the basket traded back to its targets each month, before the tokens' own costs.",
+    "sources": [
+     "US Treasury (public domain)",
+     "Banco de Mexico (banxico.org.mx)",
+     "Banco Central do Brasil (ODbL)",
+     "National Bank of Ukraine open data (bank.gov.ua/en/open-data)",
+     "Coinbase Exchange BTC-USD daily close (free public data; testnet only)"
+    ],
+    "start": "2021-12",
+    "end": "2026-11",
+    "stress": {
+     "by_asset": {
+      "USTRY": 1.86,
+      "CETES": -10.15,
+      "TGOLD": -12.5,
+      "TBTC": -21.53
+     },
+     "without_history": [],
+     "basket_pct": -5.17
+    }
+   },
+   "rates_now": {
+    "by_asset": {
+     "CETES": {
+      "asset": "CETES",
+      "pct": 5.34,
+      "currency": "MXN",
+      "at": "2026-12-21T08:48:31Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee"
+     },
+     "TBTC": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "bitcoin pays no interest"
+     },
+     "TGOLD": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "gold pays no interest"
+     },
+     "USDC": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "digital dollars pay no interest"
+     },
+     "USTRY": {
+      "asset": "USTRY",
+      "pct": 3.65,
+      "currency": "USD",
+      "at": "2026-12-21T08:48:33Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee"
+     }
+    },
+    "foreign": [
+     {
+      "asset": "CETES",
+      "pct": 5.34,
+      "currency": "MXN",
+      "at": "2026-12-21T08:48:31Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee",
+      "share": 5.02
+     }
+    ],
+    "missing": [],
+    "note": "Rates change daily. Interest at today's rates is not a forecast and is before Constella's fee. A peso or real rate is in that currency: its dollar value moves with the currency.",
+    "usd_interest_pct": 0.91
+   },
+   "simulation": {
+    "weighted_yield_pct": 0.8993,
+    "redemption_ladder": {
+     "instant_pct": 0.3995,
+     "within_24h_pct": 0.6005,
+     "within_1w_pct": 0.0,
+     "illiquid_pct": 0.0
+    },
+    "depeg_stress": {
+     "scenario_name": "5% depeg of USDC",
+     "nav_impact_pct": -0.02,
+     "trapped_liquidity_pct": 0.0,
+     "description": "USDC, the largest stable holding, loses 5% of its value. Positions denominated in it (USDC, 40% of the basket) fall with it: basket value -2.00% in dollar terms."
+    },
+    "issuer_freeze_stress": {
+     "scenario_name": "30-day issuer freeze",
+     "nav_impact_pct": 0.0,
+     "trapped_liquidity_pct": 0.3995,
+     "description": "CIRCLE, the largest issuer, freezes its tokens for 30 days: 40% of the basket cannot be redeemed until then. Meanwhile 0% can be redeemed instantly and 60% within 24 hours."
+    },
+    "worst_case_exit_hours": 720,
+    "historical_nav_series": [],
+    "disclaimer": "This simulation uses historical data. Past performance does not predict future returns. This is not financial advice.",
+    "normal_exit_hours": 24,
+    "worst_case_scenario": "a 30-day freeze of CIRCLE, the largest issuer (40% of the basket)",
+    "redeemable_during_freeze": {
+     "instant_pct": 0.0,
+     "within_24h_pct": 0.6005,
+     "within_1w_pct": 0.0,
+     "illiquid_pct": 0.0
+    },
+    "history_available": false,
+    "history_note": "No constituent price history is available yet, so no replay is shown (nothing is made up)."
+   },
+   "stack": 2
+  },
+  {
+   "id": "half_swings",
+   "title": "Same mix, half the swings",
+   "subtitle": "Gold, bitcoin and foreign bonds halved; 17.5 points more kept as instant dollars.",
+   "allocation": {
+    "weights": {
+     "USDC": 0.5735,
+     "USTRY": 0.25,
+     "CETES": 0.0255,
+     "TGOLD": 0.1005,
+     "TBTC": 0.0505
+    },
+    "weights_bps": {
+     "USDC": 5735,
+     "USTRY": 2500,
+     "CETES": 255,
+     "TGOLD": 1005,
+     "TBTC": 505
+    },
+    "sleeve_weights": {
+     "cash": 0.5735,
+     "usd_gov_fund": 0.25,
+     "foreign_sovereign": 0.0255,
+     "gold": 0.1005,
+     "bitcoin": 0.0505
+    },
+    "currency_weights": {
+     "USD": 0.8235,
+     "MXN": 0.0255,
+     "XAU": 0.1005,
+     "BTC": 0.0505
+    },
+    "issuer_weights": {
+     "CIRCLE": 0.5735,
+     "ETHERFUSE": 0.2755,
+     "CONSTELLA_TEST_GOLD": 0.1005,
+     "CONSTELLA_TEST_BTC": 0.0505
+    },
+    "algorithm_used": "CONSTRAINED_HEURISTIC",
+    "profile": "thesis",
+    "numeraire": "USDC"
+   },
+   "draft": {
+    "objectives": [
+     "maintain instant liquidity reserve"
+    ],
+    "currency_exposure": {
+     "XAU": 0.1,
+     "BTC": 0.05,
+     "MXN": 0.025,
+     "USD": 0.825
+    },
+    "exposure_max": {},
+    "liquidity_horizon_hours": 24,
+    "max_issuer_weight": 0.3,
+    "max_single_asset_weight": 0.25,
+    "risk_tolerance": "conservative",
+    "exclusions": [
+     "equity",
+     "illiquid"
+    ],
+    "min_liquidity_sleeve": 0.375,
+    "target_yield_orientation": "none",
+    "investor_class": "retail",
+    "jurisdiction": "DE",
+    "confidence": {
+     "min_liquidity_sleeve": 0.95,
+     "currency_exposure": 0.95,
+     "risk_tolerance": 0.7,
+     "objectives": 0.9,
+     "liquidity_horizon_hours": 0.9
+    },
+    "ambiguities": [
+     "Ambiguous risk orientation; defaulted to conservative risk tolerance."
+    ]
+   },
+   "differences": [
+    {
+     "what": "gold",
+     "asked": "20% in gold",
+     "got": "10.1%",
+     "why": "Halved on purpose in this option; the difference is kept as instant dollars."
+    },
+    {
+     "what": "bitcoin",
+     "asked": "10% in bitcoin",
+     "got": "5.1%",
+     "why": "Halved on purpose in this option; the difference is kept as instant dollars."
+    },
+    {
+     "what": "mexico_bonds",
+     "asked": "5% in Mexican government bonds",
+     "got": "2.5%",
+     "why": "Halved on purpose in this option; the difference is kept as instant dollars."
+    }
+   ],
+   "bind_policy": {
+    "min_liquidity_sleeve_bps": 3750,
+    "max_single_asset_bps": 2500,
+    "max_issuer_bps": 3000,
+    "max_slippage_bps": 50,
+    "rebalance_band_bps": 200,
+    "sleeves": [
+     {
+      "asset_id": "CETES",
+      "target_weight_bps": 255,
+      "min_band_bps": 0,
+      "max_band_bps": 755,
+      "sleeve_type": "foreign_sovereign"
+     },
+     {
+      "asset_id": "TBTC",
+      "target_weight_bps": 505,
+      "min_band_bps": 5,
+      "max_band_bps": 1005,
+      "sleeve_type": "bitcoin"
+     },
+     {
+      "asset_id": "TGOLD",
+      "target_weight_bps": 1005,
+      "min_band_bps": 505,
+      "max_band_bps": 1505,
+      "sleeve_type": "gold"
+     },
+     {
+      "asset_id": "USDC",
+      "target_weight_bps": 5735,
+      "min_band_bps": 5535,
+      "max_band_bps": 5935,
+      "sleeve_type": "numeraire"
+     },
+     {
+      "asset_id": "USTRY",
+      "target_weight_bps": 2500,
+      "min_band_bps": 2000,
+      "max_band_bps": 3000,
+      "sleeve_type": "usd_gov_fund"
+     }
+    ]
+   },
+   "history": {
+    "best": {
+     "pct": 10.22,
+     "from": "2025-02",
+     "to": "2026-02"
+    },
+    "worst": {
+     "pct": -0.25,
+     "from": "2021-12",
+     "to": "2022-12"
+    },
+    "without_history": [],
+    "note": "Past results, not a forecast: month-end prices from Dec 2021, the basket traded back to its targets each month, before the tokens' own costs.",
+    "sources": [
+     "US Treasury (public domain)",
+     "Banco de Mexico (banxico.org.mx)",
+     "Banco Central do Brasil (ODbL)",
+     "National Bank of Ukraine open data (bank.gov.ua/en/open-data)",
+     "Coinbase Exchange BTC-USD daily close (free public data; testnet only)"
+    ],
+    "start": "2021-12",
+    "end": "2026-11",
+    "stress": {
+     "by_asset": {
+      "USTRY": 1.86,
+      "CETES": -10.15,
+      "TGOLD": -12.5,
+      "TBTC": -21.53
+     },
+     "without_history": [],
+     "basket_pct": -2.6
+    }
+   },
+   "rates_now": {
+    "by_asset": {
+     "CETES": {
+      "asset": "CETES",
+      "pct": 5.34,
+      "currency": "MXN",
+      "at": "2026-12-21T08:48:31Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee"
+     },
+     "TBTC": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "bitcoin pays no interest"
+     },
+     "TGOLD": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "gold pays no interest"
+     },
+     "USDC": {
+      "pct": 0,
+      "currency": "USD",
+      "why": "digital dollars pay no interest"
+     },
+     "USTRY": {
+      "asset": "USTRY",
+      "pct": 3.65,
+      "currency": "USD",
+      "at": "2026-12-21T08:48:33Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee"
+     }
+    },
+    "foreign": [
+     {
+      "asset": "CETES",
+      "pct": 5.34,
+      "currency": "MXN",
+      "at": "2026-12-21T08:48:31Z",
+      "source": "Etherfuse (api.etherfuse.com), the real token's current annual rate, after Etherfuse's fee",
+      "share": 2.55
+     }
+    ],
+    "missing": [],
+    "note": "Rates change daily. Interest at today's rates is not a forecast and is before Constella's fee. A peso or real rate is in that currency: its dollar value moves with the currency.",
+    "usd_interest_pct": 0.91
+   },
+   "simulation": {
+    "weighted_yield_pct": 0.9,
+    "redemption_ladder": {
+     "instant_pct": 0.5735,
+     "within_24h_pct": 0.4265,
+     "within_1w_pct": 0.0,
+     "illiquid_pct": 0.0
+    },
+    "depeg_stress": {
+     "scenario_name": "5% depeg of USDC",
+     "nav_impact_pct": -0.0287,
+     "trapped_liquidity_pct": 0.0,
+     "description": "USDC, the largest stable holding, loses 5% of its value. Positions denominated in it (USDC, 57% of the basket) fall with it: basket value -2.87% in dollar terms."
+    },
+    "issuer_freeze_stress": {
+     "scenario_name": "30-day issuer freeze",
+     "nav_impact_pct": 0.0,
+     "trapped_liquidity_pct": 0.5735,
+     "description": "CIRCLE, the largest issuer, freezes its tokens for 30 days: 57% of the basket cannot be redeemed until then. Meanwhile 0% can be redeemed instantly and 43% within 24 hours."
+    },
+    "worst_case_exit_hours": 720,
+    "historical_nav_series": [],
+    "disclaimer": "This simulation uses historical data. Past performance does not predict future returns. This is not financial advice.",
+    "normal_exit_hours": 24,
+    "worst_case_scenario": "a 30-day freeze of CIRCLE, the largest issuer (57% of the basket)",
+    "redeemable_during_freeze": {
+     "instant_pct": 0.0,
+     "within_24h_pct": 0.4265,
+     "within_1w_pct": 0.0,
+     "illiquid_pct": 0.0
+    },
+    "history_available": false,
+    "history_note": "No constituent price history is available yet, so no replay is shown (nothing is made up)."
+   },
+   "stack": 2
+  }
+ ],
+ "chips": [
+  {
+   "id": "without_bitcoin",
+   "label": "Without bitcoin",
+   "ok": true,
+   "why": null
+  },
+  {
+   "id": "without_foreign_bonds",
+   "label": "Without foreign bonds",
+   "ok": true,
+   "why": null
+  },
+  {
+   "id": "more_cash",
+   "label": "10 points more instant cash",
+   "ok": true,
+   "why": null
+  },
+  {
+   "id": "add_gold",
+   "label": "10 points more gold",
+   "ok": false,
+   "why": "Gold would go above the 25% limit for one asset."
+  }
+ ],
+ "answers": {
+  "objectives": [
+   "maintain instant liquidity reserve"
+  ],
+  "currency_exposure": {
+   "XAU": 0.2,
+   "BTC": 0.1,
+   "MXN": 0.05,
+   "USD": 0.65
+  },
+  "exposure_max": {},
+  "liquidity_horizon_hours": 24,
+  "max_issuer_weight": 0.3,
+  "max_single_asset_weight": 0.25,
+  "risk_tolerance": "conservative",
+  "exclusions": [
+   "equity",
+   "illiquid"
+  ],
+  "min_liquidity_sleeve": 0.2,
+  "target_yield_orientation": "none",
+  "investor_class": "retail",
+  "jurisdiction": "DE",
+  "confidence": {
+   "min_liquidity_sleeve": 0.95,
+   "currency_exposure": 0.95,
+   "risk_tolerance": 0.7,
+   "objectives": 0.9,
+   "liquidity_horizon_hours": 0.9
+  },
+  "ambiguities": [
+   "Ambiguous risk orientation; defaulted to conservative risk tolerance."
+  ]
+ }
+}

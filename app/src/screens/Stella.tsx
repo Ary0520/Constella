@@ -10,6 +10,11 @@ import { assetName } from "../core/labels";
 import { loadProfile, stellaOpening, type Profile } from "../core/profile";
 import { BUILD_REQUEST, buildStage, differenceLines, fallbackThesis, pastLines, plainReason, ruleMessages, startersFor, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
 import { newBasketStack } from "../core/stack";
+import { draftOptions } from "../core/basket";
+import { optionCard } from "../core/cards";
+import { sv } from "../core/chain";
+import type { Powers } from "../core/powers";
+import { OptionsBlock, type Chip } from "../ui/cards/OptionCards";
 import { navigate } from "../router";
 import { useSession } from "../session";
 import { Logo } from "../ui/kit";
@@ -83,6 +88,7 @@ export function Stella() {
   };
 
   const build = async (sentence: string, asked?: Record<string, number>) => {
+    if (newBasketStack(cfg) === 2) return buildOptions({ text: sentence }, asked);  // Stella v2: two options, chips, compare
     thesis.current = sentence;
     setRules([]); setWeights(null); pendingRule.current = null;
     const t0 = Date.now();
@@ -115,6 +121,62 @@ export function Stella() {
         ))}
       </div>,
       `Proposed basket: ${held.map(([a, x]) => `${assetName(a)} ${(x / 100).toFixed(1)}%`).join(", ")}.`, { pause: 250, card: true });
+    await afterBasket(d);
+  };
+
+  // Stella v2 (S2V-5): the engine's two options from the person's own answers; chips edit those answers; choosing one continues
+  // into the same flow as before (differences, the rules one at a time on that option's own draft, the checks, the signature).
+  const answers = useRef<any>(null);
+  const lastAsked = useRef<Record<string, number> | undefined>(undefined);
+  const buildOptions = async (req: { text?: string; answers?: any; edit?: string }, asked?: Record<string, number>) => {
+    if (req.text) thesis.current = req.text;
+    if (asked) lastAsked.current = asked;
+    setRules([]); setWeights(null); pendingRule.current = null; draft.current = null; setActions([]);
+    const t0 = Date.now();
+    setBusy(buildStage(0));
+    const tick = setInterval(() => setBusy(buildStage((Date.now() - t0) / 1000)), 1000);
+    let out: { options: any[]; chips: Chip[]; answers: any };
+    try {
+      out = await draftOptions(cfg, req, me, { jurisdiction: profile.current?.country ?? "DE", asked: lastAsked.current });
+    } catch (e: any) {
+      clearInterval(tick); setBusy(null);
+      const reasons: string[] = e?.body?.reasons ?? [String(e?.body?.detail ?? e?.message ?? e)];
+      await say(<>I couldn't build that exactly as asked:<ul className="c-list">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>Tell me what to change.</>,
+        `I couldn't build that: ${reasons.join(" ")}`);
+      input.current?.focus();
+      return;
+    }
+    answers.current = out.answers;
+    const registry = cfg.contracts.s2_registry ?? cfg.contracts.registry;
+    const assets = Array.from(new Set(out.options.flatMap((o) => Object.keys(o.allocation?.weights_bps ?? {}))));
+    const powers: Record<string, Powers | null> = {};
+    await Promise.all(assets.map(async (a) => {
+      try { powers[a] = (await chain.view(registry, "get_issuer_powers", [sv.sym(a)])) ?? null; } catch { powers[a] = null; }
+    }));
+    let fee = 1000;
+    try { fee = Number((await chain.view(cfg.contracts.s2_vault_factory ?? cfg.contracts.vault_factory, "get_settings")).default_fee_bps); } catch { /* default */ }
+    clearInterval(tick); setBusy(null);
+    const cards = out.options.map((o) => optionCard(o, powers, fee));
+    const byId = Object.fromEntries(out.options.map((o) => [o.id, o]));
+    await say(
+      <OptionsBlock cards={cards} chips={out.chips}
+        onChoose={(id) => choose(byId[id])}
+        onChip={(id) => { push({ who: "me", body: out.chips.find((c) => c.id === id)?.label ?? id }); buildOptions({ answers: answers.current, edit: id }); }} />,
+      `Options: ${cards.map((c) => `${c.title}: ${c.holdings.map((h) => `${h.name} ${h.pct.toFixed(1)}%`).join(", ")}`).join(" | ")}.`,
+      { pause: 250, card: true });
+    await say(<>{cards.length > 1 ? "Two ways to build it, from what you said. Choose one, compare them, or try a change below." : "Here's what I'd build from what you said. Choose it, or try a change below."} You can also just tell me what to change.</>,
+      cards.length > 1 ? "Two options shown: choose one, compare, or change something." : "One option shown: choose it or change something.");
+  };
+
+  const choose = async (o: any) => {
+    if (!o) return;
+    push({ who: "me", body: `Choose: ${o.title}` });
+    draft.current = o;  // this option's own draft and policy hash: the rules and the signature are for exactly this
+    setWeights(o.allocation.weights_bps);
+    await afterBasket(o);
+  };
+
+  const afterBasket = async (d: any) => {
     const diffs = differenceLines(d);
     if (diffs.length) {
       await say(<div data-differences>This isn't exactly what you asked for:

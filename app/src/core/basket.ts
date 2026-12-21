@@ -55,3 +55,22 @@ export async function createBasket(chain: Chain, actor: Actor, draft: any): Prom
   if (!made) throw new Error("The basket was not created. Nothing was charged; try again.");
   return made;
 }
+
+/** Stella v2 S2V-2: the engine's two options and what-if chips, from the person's words or from answers an earlier reply returned
+ * (a chip edits those answers; jurisdiction and class always come from onboarding). */
+export async function draftOptions(cfg: Config, req: { text?: string; answers?: any; edit?: string }, owner: string | null,
+                                   opts: { jurisdiction?: string; investor_class?: string; asked?: Record<string, number> } = {}) {
+  const r = await fetch(engineUrl(cfg) + "/options", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...req, jurisdiction: opts.jurisdiction ?? "DE", investor_class: opts.investor_class ?? "retail", use_llm: true,
+                           ...(owner ? { owner } : {}), ...(opts.asked && Object.keys(opts.asked).length ? { asked: opts.asked } : {}) }),
+  });
+  const out = await r.json();
+  if (!r.ok) {
+    const reasons = Array.isArray(out.reasons) ? out.reasons.join(" ") : out.detail ?? "";
+    const err: Error & { body?: any } = new Error(`${out.error ?? "The engine refused this"}${reasons ? `: ${reasons}` : ""}`);
+    err.body = out;
+    throw err;
+  }
+  return out as { options: any[]; chips: any[]; answers: any };
+}
