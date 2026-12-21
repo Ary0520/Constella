@@ -8,7 +8,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createBasket, draftThesis } from "../core/basket";
 import { assetName } from "../core/labels";
 import { loadProfile, stellaOpening, type Profile } from "../core/profile";
-import { BUILD_REQUEST, buildStage, differenceLines, fallbackThesis, plainReason, ruleMessages, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
+import { BUILD_REQUEST, buildStage, differenceLines, fallbackThesis, pastLines, plainReason, ruleMessages, startersFor, stellaTurn, type ChatMsg, type RuleMessage } from "../core/stella";
+import { newBasketStack } from "../core/stack";
 import { navigate } from "../router";
 import { useSession } from "../session";
 import { Logo } from "../ui/kit";
@@ -20,12 +21,6 @@ type Action = { label: string; act: () => void; primary?: boolean };
 
 const hours = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 24 ? "a day" : h >= 1 ? `${Math.round(h)} hours` : "under an hour");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const STARTERS: Record<string, string[]> = {
-  runway: ["Keep it in dollars, earning US Treasury yield", "Keep a quarter instantly available", "No lending, just Treasuries and cash"],
-  savings: ["Put my idle USDC into US Treasuries", "Savings, no lending", "A little lending, a quarter instant"],
-  reserve: ["A reserve I may need any time", "Keep half instantly available", "A reserve, no lending"],
-  exploring: ["Put my idle USDC into US Treasuries", "A little lending, a quarter instant", "What can a basket hold?"],
-};
 
 export function Orb({ size = 36 }: { size?: number }) {
   return <span className="c-orb" style={{ width: size, height: size }} aria-hidden="true" />;
@@ -167,6 +162,19 @@ export function Stella() {
         <li>If an issuer froze: {s.issuer_freeze_stress.description}</li>
       </ul>
       <small className="muted" data-disclaimer>{s.disclaimer}</small></>, "Stress test shown.", { pause: 300 });
+    // Step 20 P2-F: how a mix like this did in the past (hypothetical, never a forecast), and a harsher stress.
+    const past = pastLines(draft.current.history);
+    if (past) {
+      await say(<div data-past><b>And how a mix like this did in the past.</b> {past.headline}
+        <ul className="c-list">
+          {past.best && <li>{past.best}</li>}
+          {past.worst && <li>{past.worst}</li>}
+          {past.stress && <li>{past.stress}</li>}
+          {past.missing && <li>{past.missing}</li>}
+        </ul>
+        <small className="muted">{past.note} {past.sources}</small></div>,
+        [past.best, past.worst, past.stress, past.missing].filter(Boolean).join(" "), { pause: 300 });
+    }
     await say(<>That's everything. When you sign, these rules are engraved on your basket and code enforces them on every trade, not me. Your money only moves when you deposit.</>, null);
     setActions([{ label: "Sign and create my basket", primary: true, act: () => { setActions([]); sign(); } }]);
   };
@@ -191,7 +199,7 @@ export function Stella() {
     const p = profile.current;
     const open = p ? stellaOpening(p) : "Hi, I'm Stella. Tell me in your own words what this money is for and when you might need it. I'll turn it into a basket with rules that protect it.";
     const asked = new URLSearchParams(location.search).get("q")?.slice(0, 1000);
-    say(<>{open}</>, open, { pause: 350 }).then(() => (asked ? send(asked) : setSuggest(STARTERS[p?.goal ?? "exploring"])));
+    say(<>{open}</>, open, { pause: 350 }).then(() => (asked ? send(asked) : setSuggest(startersFor(newBasketStack(cfg), p?.goal ?? "exploring"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
