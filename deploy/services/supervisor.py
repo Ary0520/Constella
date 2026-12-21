@@ -1,6 +1,7 @@
 """Run every Constella service in one container and restart any that exits
 (exponential backoff, capped). The feeder runs once every FEEDER_INTERVAL
 seconds (ECB publishes on business days). Logs are prefixed per service."""
+import json
 import os
 import subprocess
 import sys
@@ -62,6 +63,25 @@ def feeders():
         env.update(FEEDER_KIND="redstone_mainnet", REDSTONE_FEED="USTRY", FEEDER_SECRET=base["USTRY_RS_FEEDER_SECRET"],
                    FEEDER_SOURCE_ID=base.get("USTRY_RS_SOURCE_ID", "REDSTONE_USTRY"))
         out.append(("feeder-ustry-rs", int(base.get("USTRY_FEEDER_INTERVAL", "1800")), env))
+    return out + extra_feeders(base)
+
+
+def extra_feeders(base):
+    """Step 20: more relays from EXTRA_FEEDERS, a JSON list of {tag, interval, source, secret, env}. `secret` NAMES the env var
+    that holds the relay's key, so no secret ever sits in the list; a relay whose key is not set is not started."""
+    out = []
+    for f in json.loads(base.get("EXTRA_FEEDERS") or "[]"):
+        extra = {str(k): str(v) for k, v in f.get("env", {}).items()}
+        if any("SECRET" in k for k in extra):
+            raise ValueError(f"{f.get('tag')}: a secret may not sit in EXTRA_FEEDERS; name its env var in 'secret'")
+        secret = base.get(f["secret"])
+        if not secret:
+            sys.stdout.write(f"[supervisor] {f['tag']}: {f['secret']} is not set; not started\n")
+            continue
+        env = {k: v for k, v in base.items() if not k.startswith("FEEDER_")}
+        env.update(extra)
+        env.update(FEEDER_SECRET=secret, FEEDER_SOURCE_ID=f["source"])
+        out.append((f["tag"], int(f.get("interval", 1800)), env))
     return out
 
 

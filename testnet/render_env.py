@@ -17,6 +17,30 @@ ct = c["contracts"]
 USTRY_SAC = "CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC"
 KNOWN_STUCK_EURO_BASKET = "CBVTIMFS6676XTM35LBJ4VF2L5HOEHRS7MNMDT7OIS6PA4OFITQWT62H"
 vaults = [v for v in (ct.get("vault_blend"), ct.get("vault_treasury"), ct.get("vault_eurc")) if v] or [ct["vault"]]
+# Step 20 (21 Dec 2026): stack 2, once testnet/stack2_deploy.py has run. Its shared basket joins the list when created.
+S2 = "s2_vault_factory" in ct
+if ct.get("s2_vault_world"):
+    vaults.append(ct["s2_vault_world"])
+S2_ASSETS = {"TGOLD": (c.get("s2_assets", {}).get("TGOLD") or {}).get("sac"), "TBTC": (c.get("s2_assets", {}).get("TBTC") or {}).get("sac"),
+             "CETES": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC", "TESOURO": "CCKA3OUWLZPX3YT335UNHIFMKSYA37M66VKGD5XZOX4BA4IKTYP4WBEE"}
+S2_POOLS = {code: p["pair"] for code, p in c.get("s2_pools", {}).items()}
+# The market helper's minimum stock of each new asset (about $18 each), for the watchdog.
+S2_HELPER_MIN = {"TGOLD": "0.005", "TBTC": "0.0004", "CETES": "300", "TESOURO": "80"}
+
+
+def s2_feeders():
+    """The relayed stack-2 sources (testnet/stack2_deploy.py SOURCES): one loop each, its key in its own variable."""
+    sys.path.insert(0, str(ROOT / "testnet"))
+    from stack2_deploy import SOURCES  # noqa: E402
+    out, secrets = [], {}
+    for src in SOURCES:
+        if src.how != "relay":
+            continue
+        var = f"S2_{src.feeder_key.upper()}_SECRET"
+        out.append({"tag": f"feeder-{src.source_id.lower().replace('_', '-')}", "interval": 1800, "source": src.source_id,
+                    "secret": var, "env": src.relay_env})
+        secrets[var] = k[src.feeder_key]
+    return out, secrets
 # Default = the hosted browser apps. (3 Dec 2026: re-rendering without an argument reset CORS to
 # localhost and cut the live app off from the services for ~25 minutes.) Pass a list to override.
 origin = sys.argv[1] if len(sys.argv) > 1 else "https://constella-app-rho.vercel.app,https://constella-sandbox.vercel.app"
@@ -48,7 +72,7 @@ env = {
     "FAUCET_SECRET": k["faucet"],  # its own key: the market maker's stays off the public service (security review, 19 Dec 2026)
     "FAUCET_ASSET": c["assets"]["USDC"], "FAUCET_AMOUNT": "1000000000",
     # keeper
-    "KEEPER_SECRET": k["keeper"], "KEEPER_VAULTS": ",".join(vaults), "KEEPER_FACTORIES": ",".join([ct["vault_factory"]] + [v for k, v in sorted(ct.items()) if k.startswith("vault_factory_v")]),
+    "KEEPER_SECRET": k["keeper"], "KEEPER_VAULTS": ",".join(vaults), "KEEPER_FACTORIES": ",".join([ct["vault_factory"]] + [v for k, v in sorted(ct.items()) if k.startswith("vault_factory_v")] + ([ct["s2_vault_factory"]] if S2 else [])),
     "KEEPER_INTERVAL_SECONDS": "120",
     "KEEPER_STATE_FILE": "/data/keeper_state.json",
     # Shared passkey entries no vault references (they fell to 3.7 days on 4 Dec 2026): renewed with the baskets.
@@ -67,28 +91,36 @@ env = {
         "USTRY_FEEDER_INTERVAL": "1800"} if "feeder_ustry_ef" in k else {}),
     # Step 19: stands in for other traders on our own test market; its own key, only a little test money. Testnet only.
     "TEST_MARKET_SECRET": k["test_market"], "TEST_MARKET_PAIR": c["ustry"]["soroswap_pair"], "TEST_MARKET_ASSET": USTRY_SAC,
-    "TEST_MARKET_ORACLE": ct["oracle"], "TEST_MARKET_ROUTER": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
+    "TEST_MARKET_ORACLE": ct["oracle"],
+    # step 20: every market the helper looks after (asset:pair; the oracle defaults to TEST_MARKET_ORACLE)
+    "TEST_MARKET_MARKETS": ";".join([f'{USTRY_SAC}:{c["ustry"]["soroswap_pair"]}'] + [f"{S2_ASSETS[code]}:{pair}" for code, pair in S2_POOLS.items()]), "TEST_MARKET_ROUTER": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
     "KEEPER_ACCOUNT_FACTORY": ct["account_factory"], "KEEPER_USDC": c["assets"]["USDC"],  # renew every passkey account
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
-    "WATCHDOG_FACTORIES": ",".join(v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")),
+    "WATCHDOG_FACTORIES": ",".join([v for k, v in sorted(ct.items()) if k == "vault_factory" or k.startswith("vault_factory_v")] + ([ct["s2_vault_factory"]] if S2 else [])),
     "WATCHDOG_TTL_MIN_DAYS": "30",  # alarm before the contracts' 29-day self-extension charges users
     "WATCHDOG_ACCOUNTS": ",".join(f"{n}:{pub(n)}:50" for n in ("relayer1", "relayer2", "keeper", "feeder1", "faucet")),
     "RELAYER_HEALTH_URL": "http://127.0.0.1:8787/health", "WATCHDOG_INTERVAL_SECONDS": "300",
     "WATCHDOG_URLS": "website=https://constella-app-rho.vercel.app/,app=https://constella-app-rho.vercel.app/app",
     # Step 19: our Treasury market, and the two euro baskets that wait for a working euro market (OPEN-ISSUES).
-    "WATCHDOG_POOLS": f'USTRY:{c["ustry"]["soroswap_pair"]}:{USTRY_SAC}', "WATCHDOG_USDC": c["assets"]["USDC"], "WATCHDOG_ORACLE": ct["oracle"],
+    "WATCHDOG_POOLS": ",".join([f'USTRY:{c["ustry"]["soroswap_pair"]}:{USTRY_SAC}'] + [f"{code}:{pair}:{S2_ASSETS[code]}" for code, pair in S2_POOLS.items()]), "WATCHDOG_USDC": c["assets"]["USDC"], "WATCHDOG_ORACLE": ct["oracle"],
     # 21 Dec 2026: a $1 first-time deposit into each shared basket, priced every round against the relayer's deposit cap.
-    "WATCHDOG_DEPOSIT_FEES": f'Cash Reserve:{ct["vault"]},Euro basket:{ct["vault_eurc"]},Treasury Reserve:{ct["vault_treasury"]}',
+    "WATCHDOG_DEPOSIT_FEES": f'Cash Reserve:{ct["vault"]},Euro basket:{ct["vault_eurc"]},Treasury Reserve:{ct["vault_treasury"]}'
+                             + (f',World Reserve:{ct["s2_vault_world"]}' if ct.get("s2_vault_world") else ""),
     "WATCHDOG_DEPOSIT_FROM": pub("faucet"),
-    "WATCHDOG_TOKENS": f'faucet:{pub("faucet")}:{c["assets"]["USDC"]}:500,market helper USDC:{pub("test_market")}:{c["assets"]["USDC"]}:40,market helper Treasuries:{pub("test_market")}:{USTRY_SAC}:40',
+    "WATCHDOG_TOKENS": ",".join([f'faucet:{pub("faucet")}:{c["assets"]["USDC"]}:500,market helper USDC:{pub("test_market")}:{c["assets"]["USDC"]}:40,market helper Treasuries:{pub("test_market")}:{USTRY_SAC}:40']
+                                + [f'market helper {code}:{pub("test_market")}:{S2_ASSETS[code]}:{S2_HELPER_MIN[code]}' for code in S2_POOLS]),
     "WATCHDOG_KNOWN_OFF_TARGET": ",".join([ct["vault_eurc"], KNOWN_STUCK_EURO_BASKET]),
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",
     # thesis API
     "REGISTRY_ID": ct["registry"], "ORACLE_ID": ct["oracle"], "READ_SOURCE": pub("admin"),
     "API_HOST": "127.0.0.1", "API_PORT": "8790", "API_CORS_ORIGIN": origin,
 }
+if S2:
+    feeders, secrets = s2_feeders()
+    env["EXTRA_FEEDERS"] = json.dumps(feeders, separators=(",", ":"))
+    env.update(secrets)
 out = Path(os.path.expanduser("~/.config/constella/testnet/services.env"))
 out.write_text("".join(f"{a}={b}\n" for a, b in env.items()))
 out.chmod(0o600)
