@@ -110,6 +110,8 @@ class FakeChain:
         self.pools, self.prices, self.sent = pools, prices, []
 
     def read(self, contract, fn, *args):
+        if contract == "BAD":
+            raise RuntimeError("no such pair")
         if fn == "get_reserves":
             return self.pools[contract]
         if fn == "token_0":
@@ -150,3 +152,28 @@ def test_an_old_single_market_day_record_still_counts():
     now = __import__("time").time()
     out = h([[TUSTRY, UC]], {"test_market": [[now, 149.8]]}, dry_run=True)
     assert out and "today" in out[0].get("held_back", "")
+
+
+def test_every_real_trade_is_recorded_in_dollars_even_when_another_market_fails():
+    """Attack review, 21 Dec: a failing second market used to lose the first market's record, so the $150 day never held."""
+    pools = {"P_BTC": (int(3_000 * ONE), int(3_000 / BTC * 0.988 * ONE))}
+    chain = FakeChain(pools, {TBTC: BTC, TGOLD: 3_650.0})
+    h = helper(chain, [(TBTC, "P_BTC", "O"), (TGOLD, "BAD", "O")])
+    state = {"test_market": []}  # the live state file's format before step 20
+    trades = 0
+    for _ in range(12):
+        out = h([[UC, TBTC], [UC, TGOLD]], state, dry_run=False)
+        assert any(o.get("market") == TGOLD and "error" in o for o in out), "the bad market is reported, not raised"
+        trades += sum(1 for o in out if "traded" in o)
+    book = state["test_market"][TBTC]
+    assert trades == len(book) == 5, "5 trades of $30, then the day is full"
+    assert all(abs(usd - 30.0) < 1e-6 for _, usd in book), "recorded in dollars"
+    assert len(chain.sent) == 5
+
+
+def test_an_old_day_record_counts_for_every_market():
+    now = __import__("time").time()
+    pools = {"P_BTC": (int(3_000 * ONE), int(3_000 / BTC * 0.988 * ONE)), "P": (int(2_154.5 * ONE), int(2_010.3 * ONE))}
+    h = helper(FakeChain(pools, {TBTC: BTC, TUSTRY: P}), [(TBTC, "P_BTC", "O"), (TUSTRY, "P", "O")])
+    out = h([[UC, TBTC], [TUSTRY, UC]], {"test_market": [[now, 149.8]]}, dry_run=True)
+    assert len(out) == 2 and all("today" in o.get("held_back", "") for o in out)

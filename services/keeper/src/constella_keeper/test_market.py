@@ -91,11 +91,17 @@ class TestMarket:
     def __call__(self, short: List[List[str]], state: Dict, dry_run: bool) -> List[Dict]:
         out: List[Dict] = []
         books = state.get("test_market", {})
-        if isinstance(books, list):  # before step 20: one market, one list
-            books = {self.markets[0][0]: books} if self.markets else {}
+        if not isinstance(books, dict):
+            # Before step 20: one market, one list of units (about a dollar each). It counts for every market for its last
+            # day: the cautious reading, since nothing says which market it was.
+            old = [e for e in books if isinstance(e, list) and len(e) == 2] if isinstance(books, list) else []
+            books = {asset: list(old) for asset, _, _ in self.markets}
+        state["test_market"] = books  # attached before any trade, so every trade is on record whatever fails later
         for asset, pair, oracle in self.markets:
-            out += self._one(asset, pair, oracle, short, books, dry_run)
-        state["test_market"] = books
+            try:
+                out += self._one(asset, pair, oracle, short, books, dry_run)
+            except Exception as e:  # one broken market never stops the others
+                out.append({"market": asset, "error": f"{type(e).__name__}: {e}"[:200]})
         return out
 
     def _one(self, asset: str, pair: str, oracle: str, short: List[List[str]], books: Dict, dry_run: bool) -> List[Dict]:
