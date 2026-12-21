@@ -124,9 +124,40 @@ by a second agent on 21 Dec):
 | A1 | App: stack-2 baskets, each holding's issuer and freeze powers | 8-12 |
 | E1 | Live proof as a new user, on a shared stack-2 basket (Stella learns the new assets in phase 2) | 4-8 |
 
-Open choice for phase 3 (decide before D1): give stack 2 its own price feed and borrowing market (needed if C5 is built), or reuse
-today's price feed so today's market can list stack-2 baskets after its one-week notice (saves a market; stack-1 fees rise a
-little). Test USDC is limited: the liquidity account holds 1,584, so new markets are sized to fit. Fair-priced test CETES (about
+Price sources (read live 21 Dec; notes in `research_notes/Step 20 build/price_feeds.md`):
+
+| Asset | Mainnet | Testnet |
+|---|---|---|
+| Gold | RedStone XAUm, Chainlink XAUM (both the Matrixdock token, 0.4-0.9% above spot), Reflector FX XAU (lags; daily fixing, frozen at weekends) | Chainlink XAUM, Reflector XAU (once a day) |
+| Bitcoin | RedStone, Chainlink, Reflector | the same three |
+| CETES, TESOURO, USTRY | RedStone only, and it matches Etherfuse's own number to 0.02%: **no independent second price exists** | RedStone CETES only; the rest relayed by us |
+
+- Largest gaps between sources in 7 days: bitcoin 2.09% (all three), 0.51% (RedStone and Chainlink); gold 1.83% (all three),
+  0.36% (the two XAUM feeds). Today's 2% pause would have stopped both. Suggested for owner decision 2: bitcoin 3%; gold 2% with
+  the two XAUM feeds, 3% if Reflector is one of them.
+- Chainlink on Stellar (read 21 Dec, notes in `research_notes/Step 20 build/chainlink.md`): the same 10 feeds on mainnet and
+  testnet: BTC, ETH, LINK, XLM, USDC, USDT, EURC (the token), the XAUM gold rate, and two funds (FLHY, USPC). No bond or fund
+  token of ours, no MXN/BRL/EUR exchange rate, no spot gold. Data Streams are live but need a paid subscription and a relayer;
+  CCIP is not live.
+- **Gold has one real source today.** Chainlink's XAUM feed is Matrixdock's own issuer rate ("SmartData - NAV"), about 0.6%
+  above spot; RedStone's XAUm very likely uses the same number. So "three gold feeds" is one issuer source plus Reflector's
+  daily fixing. Say this plainly wherever gold is offered.
+- Our price contract reads RedStone and Reflector directly, not Chainlink. Reading Chainlink directly is feasible (a new source
+  kind: `latest_round(data_id, 18)`, about 2M instructions; its own age limit per feed; reject future times; never a sleeve's only
+  source; a removed feed keeps returning its last value, so the age check is what catches it).
+- Bonds fail the mainnet gate "two independent prices" until a second provider exists; this already applies to USTRY today.
+- Price history for best and worst 12 months: `research_notes/Step 20 build/price_history.csv` (Dec 2021 to Dec 2026, sources and
+  licences in its header). Gold is a monthly average (World Bank, CC BY), which hides the extremes: worst 12 months -6.5% from
+  averages, -15.4% from month-end prices. Show the cautious figure or find an openly licensed month-end series before phase 2.
+  TESOURO's source (BCB) is ODbL, so a published derived table must stay ODbL.
+
+**Owner decision before D1: which price contract stack 2 uses.** Recommendation: (a).
+- (a) Reuse today's price contract on testnet. Bitcoin gets two sources it already reads directly (RedStone and Reflector, both
+  on testnet); gold gets Reflector plus a relayed issuer rate (a test stand-in either way). Today's borrowing market can then list
+  stack-2 baskets after its one-week notice. Saves about 20-25 hours (no second price contract, collateral feed, lending market or
+  per-market watchdog). The hourly move cap (C5) and direct Chainlink reading are built and tested in code and deployed with
+  mainnet, which starts from fresh contracts anyway; they are proven on a testnet deploy before mainnet.
+- (b) A new price contract now, with C5 and Chainlink reading: proves them live on testnet sooner; about 20-30 hours more. Test USDC is limited: the liquidity account holds 1,584, so new markets are sized to fit. Fair-priced test CETES (about
 $2,600) and TESOURO (about $10,000) are for sale on the testnet order book (offers since 23 Nov).
 
 **Phase 2: Stella and the app (about 3-4 days)**
@@ -176,6 +207,10 @@ Still open (needed before the phase named):
   gaps found (kind labels, the cash floor, "no crypto", feed limits) can lose money on today's contracts; each is fixed in stack 2.
   Etherfuse's business ramp can't take a contract as a customer today (phase 4 needs their answer; email draft in the notes).
   Started C1 on branch `feat/step20-stack2`.
+- **21 Dec, evening:** built test-first, each with a mutation check: C1 registry (14 tests, 8 of 8), C2 policy (65, 4 of 4),
+  S1 feeder profiles and dollar bond prices (45, 11 of 11), S2 several dollar-sized test markets (123, 7 of 7), S4 AI engine
+  kinds (291, 5 of 5). C3 basket code written; its full suite and mutation check running. Price and Chainlink research recorded
+  above; gold has one real source. An attack review of all of it is running. Nothing is deployed; nothing merged.
 - **21 Dec, attack review** (separate agent, verdict "fix"): seven claims corrected above (the backtest used mixes part A can't
   build; the vault can't reach the deeper market; issuers' freeze powers; access demand is for assets Stellar lacks; the legal
   posture; the estimate). Added: interviews before part A; safety settings for volatile holdings need the owner (rule 6).
