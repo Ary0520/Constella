@@ -1,6 +1,7 @@
 /** One basket (steps 10.3 + 10.5): what it holds against its signed rules,
  * your position, deposit / redeem, test USDC, open claims, policy. */
 import { useState } from "react";
+import { powersText } from "../core/powers";
 import { sv } from "../core/chain";
 import { myLoan } from "../core/borrow";
 import { asItIsText, exitText, previewAsItIs, readExit, waitText, type AsItIs } from "../core/exit";
@@ -137,6 +138,7 @@ export function Vault({ id }: { id: string }) {
                         })}
                       </div>
                       <small className="muted">Allowed {pct(lo)} – {pct(hi)}{out ? " · moving back into range" : ""}{s.weight_bps === null ? " · price unavailable" : ""}</small>
+                      {s.asset_id in v.powers && <small className="muted" data-powers>{powersText(v.powers[s.asset_id])}</small>}
                     </div>
                   );
                 })}
