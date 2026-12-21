@@ -174,6 +174,15 @@ def rent_keys(chain: Chain, vault: str, state: Dict):
     keys = [instance_key(c) for c in contracts]
     v = scalar_addr(vault)
     keys += [data_key(policy, enum_key(k, v)) for k in ("PolicyConfig", "SleeveTargets", "PendingUpdate", "NoticePeriod")]
+    # 21 Dec 2026: entries every deposit and withdrawal writes, shared by all holders. Left alone they decayed to 13 days
+    # and the next depositor paid to top them up (a $5 deposit cost 0.32 XLM, over the relayer's cap, and was refused).
+    keys += [data_key(vault, enum_key("TotalSupply")), data_key(vault, enum_key("NavHistory"))]
+    try:
+        holdings = [str(getattr(s["contract_address"], "address", s["contract_address"])) for s in chain.read(vault, "get_sleeves")]
+    except Exception as e:  # the rest is still renewed
+        holdings = []
+        log(action="rent-holdings-error", vault=vault, reason=f"{type(e).__name__}: {str(e)[:120]}")
+    keys += [data_key(t, enum_key("Balance", v)) for t in holdings]  # the vault's own balance in each token it holds
     for holder, asset in state.get(vault, {}).get("claims", []):
         keys.append(data_key(vault, enum_key("Claim", scalar_addr(holder), scalar_addr(asset))))
     for holder, asset in state.get(vault, {}).get("owed", []):
