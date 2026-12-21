@@ -35,7 +35,7 @@ The story: own a piece of the world from your wallet; see the best and worst yea
 | Website | `prototypes/landing/index.html` (deploy with the app) | 24 Dec | To do |
 | App words: Welcome, Onboarding, Vision, Facts, Stella | `app/src/screens/*`, `app/src/core/stella.ts` | with STEP-20 A | To do |
 | Stella: prompt, assets, best/worst year | `services/ai-engine` | with STEP-20 A | To do |
-| Deliverable 1 proof: video, links, one page | new, `docs/deliverables/` | 25 Dec | To do |
+| Deliverable 1 proof: video, links, one page | `docs/deliverables/DELIVERABLE-1-BORROW.md` | 25 Dec | Page written 21 Dec; video: the owner records it |
 | Grant form (Statement of Work) | blank in Downloads ("Document from Aryan.pdf") | draft 24 Dec | To do |
 | One-page business model (says "10% of borrow interest", wrong) | Downloads PDF | 24 Dec | To do |
 | DoraHacks description | Downloads txt, then the DoraHacks page (owner posts) | 28 Dec | To do |
