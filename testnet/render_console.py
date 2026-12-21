@@ -14,6 +14,8 @@ cfg = {
     "contracts": c["contracts"],
     "accounts": {"admin": c["accounts"]["admin"]},  # public key: simulation source for reads
     "services": {"relayer": f"{base}/relayer", "thesis_api": f"{base}/api", "thesis_api2": f"{base}/api2"},
+    # Step 20: the stack new baskets are made on, kept in the state file so re-rendering never moves them back (review 2).
+    "new_basket_stack": int(c.get("new_basket_stack", 1)),
 }
 assert "LOCAL_ONLY_secrets" not in cfg and not any(str(v).startswith("S") and len(str(v)) == 56 for v in cfg["accounts"].values())
 (ROOT / "app/config.testnet.json").write_text(json.dumps(cfg, indent=2))

@@ -86,3 +86,46 @@ def test_stack_one_sentences_read_as_before():
     assert third == {"EUR": pytest.approx(1 / 3, abs=1e-3), "USD": pytest.approx(2 / 3, abs=1e-3)}
     assert parse_thesis("20% in dollar T-bills", jurisdiction="DE").currency_exposure == approx({"USD": 1.0})
     assert parse_thesis("Keep 30% ready any day", jurisdiction="DE").min_liquidity_sleeve == pytest.approx(0.30)
+
+
+# Review 2 (21 Dec 2026): sentences the first version misread. A number belongs to an asset only when the sentence ties them.
+@pytest.mark.parametrize("text, floor", [
+    ("I get paid in reais so keep 25% instant cash.", 0.25),
+    ("As a Mexican freelancer I want 20% ready to take out.", 0.20),
+    ("Keep 20% on hand because bitcoin scares me.", 0.20),
+    ("Keep 30% ready in case I want gold or bitcoin later.", 0.30),
+    ("Keep 20% reserved for emergencies.", 0.20),
+])
+def test_a_cash_share_next_to_an_asset_word_stays_cash(text, floor):
+    d = parse_thesis(text, jurisdiction="DE", known_exposures=STACK2)
+    assert d.min_liquidity_sleeve == pytest.approx(floor), text
+    assert not set(d.currency_exposure) & {"XAU", "BTC", "MXN", "BRL"}, (text, d.currency_exposure)
+
+
+@pytest.mark.parametrize("text, kept_out", [("Put 30% in treasuries instead of gold.", "XAU"),
+                                            ("20% in anything except bitcoin.", "BTC")])
+def test_a_refused_asset_never_takes_the_number(text, kept_out):
+    assert kept_out not in split(text)
+
+
+def test_more_ways_people_write_numbers_on_stack_2():
+    assert split("12,5% in gold") == approx({"XAU": 0.125, "USD": 0.875})
+    assert split("20 percent in gold") == approx({"XAU": 0.2, "USD": 0.8})
+    d = parse_thesis("20% gold and no bitcoin", jurisdiction="DE", known_exposures=STACK2)
+    assert d.currency_exposure == approx({"XAU": 0.2, "USD": 0.8}) and "bitcoin" in d.exclusions
+    assert not any("together" in a for a in d.ambiguities)
+    assert parse_thesis("Never put more than 5% in bitcoin", jurisdiction="DE", known_exposures=STACK2).exposure_max == approx({"BTC": 0.05})
+
+
+def test_stack_one_regressions_from_review_2():
+    s1 = lambda t: parse_thesis(t, jurisdiction="DE", known_exposures={"USD", "EUR"})
+    assert s1("Keep 30% ready in case I want gold or bitcoin later.").min_liquidity_sleeve == pytest.approx(0.30)
+    assert s1("Keep 20% reserved for emergencies.").min_liquidity_sleeve == pytest.approx(0.20)
+    assert s1("60% in USDC, the rest in EURC").currency_exposure == approx({"USD": 0.6, "EUR": 0.4})
+    assert s1("30% in European bonds").currency_exposure == approx({"EUR": 0.3, "USD": 0.7})
+
+
+def test_a_nationality_is_not_asked_about_as_a_bond():
+    d = parse_thesis("As a Mexican freelancer paid in reais, I want 20% ready to take out.", jurisdiction="DE",
+                     known_exposures=STACK2)
+    assert not any("government bonds" in a for a in d.ambiguities), d.ambiguities

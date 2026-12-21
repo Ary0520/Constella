@@ -109,3 +109,31 @@ def test_at_most_ten_percent_bitcoin_never_builds_more_than_ten_percent():
                                                            "jurisdiction": "DE", "investor_class": "retail"})
     assert status == 200, out
     assert 0 < out["allocation"]["weights_bps"].get("TBTC", 0) <= 1000
+
+
+def test_stack_one_with_euros_switched_off_builds_as_before():
+    # Review 2, 21 Dec: with the live ASSETS_OFF=EURC these returned INFEASIBLE; on main they built all-dollar baskets.
+    from tests.fixtures import fixture_registry
+    eng = Engine(fixture_registry, assets_off=("EURC",))
+    for text in ("Park 18 months of runway safe, 70% dollar T-bill funds, 20% euro T-bills for payroll, 10% instant liquidity.",
+                 "60% in dollars, 20% in euros, keep 20% instant cash."):
+        status, out = eng.thesis({"text": text, "jurisdiction": "DE", "investor_class": "retail"})
+        assert status == 200, (text, out.get("reasons"))
+        assert out["draft"]["currency_exposure"] == {"USD": 1.0}
+
+
+def test_euros_on_stack_2_go_to_dollars_and_say_so():
+    # Review 2: "Savings in euros, 10% in gold" built 90% dollars with no message; "20% in euros and 10% in gold" failed.
+    eng = Engine(stack2_registry, stack=2)
+    for text in ("Savings in euros, 10% in gold.", "Keep 20% in euros and 10% in gold."):
+        status, out = eng.thesis({"text": text, "jurisdiction": "DE", "investor_class": "retail"})
+        assert status == 200, (text, out.get("reasons"))
+        assert any(d["what"] == "euro" for d in out["differences"]), text
+        assert out["allocation"]["weights_bps"].get("TGOLD", 0) >= 900
+
+
+def test_an_asset_left_out_for_want_of_a_share_says_how_to_add_it():
+    status, out = Engine(stack2_registry, stack=2).thesis({"text": "Savings in dollars, some gold.", "jurisdiction": "DE",
+                                                           "investor_class": "retail", "asked": {"gold": 10}})
+    gold = [d for d in out["differences"] if d["what"] == "gold"]
+    assert gold and "isn't available" not in gold[0]["why"] and "%" in gold[0]["why"]

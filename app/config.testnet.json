@@ -45,5 +45,6 @@
     "relayer": "https://constella-services-production.up.railway.app/relayer",
     "thesis_api": "https://constella-services-production.up.railway.app/api",
     "thesis_api2": "https://constella-services-production.up.railway.app/api2"
-  }
+  },
+  "new_basket_stack": 1
 }

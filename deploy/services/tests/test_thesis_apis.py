@@ -74,3 +74,15 @@ def test_health_reports_the_second_engine_only_when_it_is_configured():
     assert "thesis_api2" not in proxy.health({}, ok)
     h = proxy.health({"S2_REGISTRY_ID": "CREG2"}, ok)
     assert h["thesis_api2"] is True and 8791 in seen and h["thesis_api"] is True and h["relayer"] is True
+
+
+def test_engine_one_is_always_stack_one():
+    # Review 2: engine 1 inherited STELLA_STACK; set to 2 on Railway, stack-1 drafts would be labelled stack 2.
+    [(_, _, _, env)] = sup.thesis_apis(dict(BASE, STELLA_STACK="2"))
+    assert env["STELLA_STACK"] == "1"
+
+
+def test_the_model_never_ends_up_nowhere():
+    # Review 2: LLM_STACK=2 with no stack-2 registry turned the model off in every engine.
+    [(_, _, _, env)] = sup.thesis_apis(dict(BASE, LLM_STACK="2"))
+    assert env["LLM_ENABLED"] == "1"

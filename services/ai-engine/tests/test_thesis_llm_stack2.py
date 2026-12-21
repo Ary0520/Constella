@@ -81,15 +81,39 @@ def test_stack_one_keeps_todays_schema_and_prompt():
 
 
 def test_a_ceiling_only_the_model_understood_still_applies():
-    t = "Bitcoin: 10% tops."
-    assert not parse_thesis(t, jurisdiction="DE", known_exposures=STACK2).exposure_max  # the rule reader misses "tops"
-    d = merged(t, llm(n("bitcoin_max", 10, "10% tops")))
+    t = "10% in bitcoin, no higher."
+    assert not parse_thesis(t, jurisdiction="DE", known_exposures=STACK2).exposure_max  # the rules miss "no higher"
+    d = merged(t, llm(n("bitcoin_max", 10, "10% in bitcoin, no higher")))
     assert d.exposure_max == approx({"BTC": 0.10})
 
 
-def test_a_share_only_the_model_found_is_added_not_refused_as_over_100():
-    t = "20% in gold and 10 percent in bitcoin."
-    assert "BTC" not in parse_thesis(t, jurisdiction="DE", known_exposures=STACK2).currency_exposure  # rules need a % sign
-    d = merged(t, llm(n("gold", 20, "20% in gold"), n("bitcoin", 10, "10 percent in bitcoin")))
-    assert d.currency_exposure == approx({"XAU": 0.2, "BTC": 0.1, "USD": 0.7})
-    assert not any("more than 100%" in a for a in d.ambiguities)
+def test_a_model_reading_must_tie_its_number_to_the_asset():
+    # Review 2: grounding only checked that the number appears in the text.
+    for t, quote in (("Keep 30% instant cash. I'm curious about bitcoin.", "Keep 30% instant cash"),
+                     ("My 25 year old son wants some bitcoin.", "My 25 year old son")):
+        d = merged(t, llm(n("bitcoin", 30 if "30" in quote else 25, quote)))
+        assert "BTC" not in d.currency_exposure, t
+
+
+def test_one_number_for_two_assets_stays_unassigned_whatever_the_model_says():
+    t = "At most 10% in gold and bitcoin."
+    d = merged(t, llm(n("gold_max", 10, "At most 10% in gold"), n("bitcoin_max", 10, "10% in gold and bitcoin")))
+    assert "XAU" not in d.currency_exposure and "BTC" not in d.currency_exposure
+
+
+def test_a_cash_reading_next_to_an_asset_name_is_kept():
+    t = "As a Mexican freelancer I want 20% ready to take out."
+    d = merged(t, llm(n("min_cash", 20, "I want 20% ready to take out")))
+    assert d.min_liquidity_sleeve == pytest.approx(0.20)
+
+
+def test_stack_two_model_prompt_lists_only_stack_two_assets():
+    tail = parse_prompt(STACK2).split("unsupported_assets")[1]
+    assert "EURC" not in tail and "Blend" not in tail and "gold" in tail
+
+
+def test_a_cash_floor_only_the_model_read_survives_an_asset_word_in_its_quote():
+    t = "Mexican freelancer here, 20 percent should stay handy."
+    assert parse_thesis(t, jurisdiction="DE", known_exposures=STACK2).min_liquidity_sleeve == pytest.approx(0.10)
+    d = merged(t, llm(n("min_cash", 20, "Mexican freelancer here, 20 percent should stay handy")))
+    assert d.min_liquidity_sleeve == pytest.approx(0.20)

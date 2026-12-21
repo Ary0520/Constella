@@ -313,9 +313,11 @@ def _binding_notes(policy: PolicyDraft, cands: List[AssetCandidate], numeraire: 
             names = ", ".join(c.asset_id for c in cs)
             out.append(f"{iss} issues {names}: together they count toward one {policy.max_issuer_weight:.0%} issuer cap, "
                        f"and you asked for {asked:.0%} from it")
+    vault_cur = next((c.currency.upper() for c in cands if c.asset_id == numeraire), None)
     for cur, t in sorted(want.items()):
         only = [c for c in cands if c.currency.upper() == cur and c.asset_id != numeraire]
-        if len(only) == 1 and t > policy.max_single_asset_weight + CURRENCY_TOLERANCE + 1e-9:
+        # The vault's own currency is never "only one asset": its cash has no cap (review 2: "BLEND_USDC_SUPPLY is the only USD asset").
+        if cur != vault_cur and len(only) == 1 and t > policy.max_single_asset_weight + CURRENCY_TOLERANCE + 1e-9:
             out.append(f"{only[0].asset_id} is the only {cur} asset, and one asset is capped at {policy.max_single_asset_weight:.0%}")
     return out
 

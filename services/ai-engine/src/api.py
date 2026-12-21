@@ -29,10 +29,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
+from src import eligibility
 from src.differences import asked_from_text, clean_asked, plain_differences
 from src.explainer import generate_explanation
 from src.optimizer import InfeasibleAllocation, choose_numeraire, optimize_portfolio
-from src.parser import parse_thesis
+from src.parser import parse_thesis, wants_euros
 from src.retriever import AssetRegistry, retrieve_candidates
 from src.signer import assemble_canonical_policy, basket_name_for, compute_policy_hash, onchain_terms, validate_owner
 from src.simulator import simulate_portfolio
@@ -62,6 +63,8 @@ class DailyGuard:
 OFF_NAMES = {"EURC": "digital euros (EURC)", "USTRY": "US Treasuries (USTRY)"}
 NO_EUROS = {"what": "euro", "asked": "euros", "got": "0%",
             "why": "Euros can't be bought at a fair price on this network right now, so that part stays in dollars."}
+# Step 20 (review 2): stack 2's baskets hold no euros at all.
+NO_EUROS_HERE = dict(NO_EUROS, why="These baskets don't hold euros, so that part is in dollars.")
 
 
 class Engine:
@@ -144,10 +147,15 @@ class Engine:
             if body.get("use_llm"):
                 ai_note = "AI reading is disabled on this server; used the rule-based parser."
         no_euros = "EURC" in self.assets_off and draft.currency_exposure.get("EUR", 0) > 0
+        # Step 20: a registry with no euros (stack 2) - a euro share, or euros wanted without a number, goes to dollars and is said.
+        euros_absent = "EUR" not in known and (draft.currency_exposure.get("EUR", 0) > 0 or wants_euros(text))
+        no_euros = no_euros or euros_absent
         if no_euros:
             # Only the euro share moves to dollars (review 21 Dec: resetting to all dollars wiped the gold share too).
-            cur = {k: v for k, v in draft.currency_exposure.items() if k != "EUR"}
-            cur["USD"] = round(cur.get("USD", 0.0) + draft.currency_exposure["EUR"], 4)
+            # Dollars fill everything that isn't gold, bitcoin or a foreign bond: on stack 1 that is all dollars, as before
+            # (review 2, 21 Dec: adding only the euro share left "70% dollars, 20% euros" at 90% and the basket failed).
+            cur = {k: v for k, v in draft.currency_exposure.items() if k not in ("EUR", "USD")}
+            cur["USD"] = round(1.0 - sum(cur.values()), 4)
             draft = draft.model_copy(update={"currency_exposure": cur})
         cands = retrieve_candidates(draft, reg)
         ids = [c.asset_id for c in cands]
@@ -178,8 +186,10 @@ class Engine:
         return 200, {
             "parse_source": source, "ai_note": ai_note, "draft": draft.model_dump(), "allocation": opt.model_dump(),
             "simulation": sim.model_dump(), "explanation": exp.model_dump(), "ai_summary": summary,
-            "differences": ([dict(NO_EUROS, asked=f"{asked['euro']:g}% in euros" if "euro" in asked else "euros")] if no_euros else [])
-            + plain_differences({k: v for k, v in asked.items() if not (no_euros and k == "euro")}, draft, opt, cands),
+            "differences": ([dict(NO_EUROS_HERE if euros_absent else NO_EUROS,
+                                  asked=f"{asked['euro']:g}% in euros" if "euro" in asked else "euros")] if no_euros else [])
+            + plain_differences({k: v for k, v in asked.items() if not (no_euros and k == "euro")}, draft, opt, cands,
+                                {c.currency.upper() for c in eligibility.eligible_assets(reg.list_assets(), jur, cls)}),
             "policy": json.loads(canonical.model_dump_json()) if owner else None, "policy_hash": hex_hash,
             "signable": bool(owner), "bind_policy": onchain_terms(canonical),
             "numeraire_contract": next(c.contract_address for c in cands if c.asset_id == opt.numeraire),

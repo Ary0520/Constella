@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 
 from src.models import AssetCandidate, OptimizationResult, PolicyDraft
 from src.optimizer import MAX_LENDING_PER_POOL
@@ -83,7 +83,8 @@ def _built(opt: OptimizationResult) -> Dict[str, float]:
     }
 
 
-def _why(field: str, asked: float, got: float, policy: PolicyDraft, candidates: List[AssetCandidate]) -> str:
+def _why(field: str, asked: float, got: float, policy: PolicyDraft, candidates: List[AssetCandidate],
+         available: Optional[Set[str]] = None) -> str:
     lend_cap, cap = MAX_LENDING_PER_POOL * 100, policy.max_single_asset_weight * 100
     if field == "lending" and asked > got:
         if asked > lend_cap:
@@ -100,12 +101,17 @@ def _why(field: str, asked: float, got: float, policy: PolicyDraft, candidates: 
             return (f"Etherfuse issues the US, Mexican and Brazilian bond tokens, so together they count toward one "
                     f"{iss:g}% limit per company.")
     if field in EXPOSURE and got <= TOLERANCE:
+        if EXPOSURE[field] in (available or {c.currency.upper() for c in candidates}):
+            # Review 2: it was left out only because no share was given ("some gold"), not because it can't be held.
+            return f"It is left out until you give it a share as a percent, for example \"10% {LABEL[field]}\"."
         return "That asset isn't available to you in this basket."
     return "You set limits, not exact shares: the engine picks the mix inside them."
 
 
 def plain_differences(asked: Dict[str, float], policy: PolicyDraft, opt: OptimizationResult,
-                      candidates: List[AssetCandidate]) -> List[Dict[str, str]]:
+                      candidates: List[AssetCandidate], available: Optional[Set[str]] = None) -> List[Dict[str, str]]:
+    """`available`: the exposures this person is eligible for before the currency filter (step 20), so an asset left out only
+    for want of a share is told how to add it."""
     built, out = _built(opt), []
     for field in FIELDS:
         if field not in asked:
@@ -116,5 +122,5 @@ def plain_differences(asked: Dict[str, float], policy: PolicyDraft, opt: Optimiz
         if abs(gap) <= TOLERANCE or (field == "instant" and gap < 0):
             continue
         out.append({"what": field, "asked": f"{want:g}% {LABEL[field]}", "got": f"{round(got, 1):g}%",
-                    "why": _why(field, want, got, policy, candidates)})
+                    "why": _why(field, want, got, policy, candidates, available)})
     return out

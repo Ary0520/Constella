@@ -32,7 +32,7 @@ from pydantic import ValidationError
 
 from src.llm import LLMError
 from src.models import AssetCandidate, ExplanationReport, OptimizationResult, PolicyDraft
-from src.parser import _EXPOSURE_RX, DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, parse_thesis, wants_euros
+from src.parser import DEFAULT_MAX_ISSUER, DEFAULT_MAX_SINGLE_ASSET, joined_codes, parse_thesis, shares_in, wants_euros
 
 RISK_ORDER = ["conservative", "moderate", "growth"]
 YIELD_ORDER = ["none", "secondary", "maximize"]
@@ -110,14 +110,25 @@ def parse_prompt(known=None) -> str:
                                 "  max_issuer (maximum per issuer / company), max_single_asset (maximum per single asset);" + add)
     names = {"gold": "gold", "bitcoin": "bitcoin", "mexico_bonds": "Mexican government bonds",
              "brazil_bonds": "Brazilian government bonds"}
-    return text.replace("tokenized treasury / money-market funds, Blend USDC lending.",
-                        "tokenized treasury / money-market funds, Blend USDC lending, " + ", ".join(names[f] for f in extra) + ".")
+    # Stack 2 holds no euros and no lending (review 2: its prompt still listed EURC and Blend lending).
+    return text.replace("USDC, EURC, tokenized treasury / money-market funds, Blend USDC lending.",
+                        "USDC, US Treasuries (USTRY), " + ", ".join(names[f] for f in extra) + ".")
+
+
+def _ties_to_asset(quote: str, value: float, known) -> Optional[str]:
+    """The stack-2 asset the quote ties this number to, by the rule reader's own rule (review 2: merely mentioning an asset in
+    the quote must not throw away a correct cash reading)."""
+    for code, name in EXPOSURE_NAMES.items():
+        if any(abs(x * 100 - value) < 1e-6 for x in shares_in(quote, code, known)):
+            return name
+    return None
 
 
 def _names_exposure(text: str, known) -> Optional[str]:
-    """The stack-2 asset a quote is about, if any (a share filed under dollars or cash by mistake)."""
-    for code, rx in _EXPOSURE_RX.items():
-        if known and code in known and rx.search(text):
+    """Whether a name the model calls unsupported is one of this registry's assets (gold, bitcoin, Mexican or Brazilian bonds)."""
+    words = {"XAU": r"\bgold\b", "BTC": r"\bbitcoins?\b|\bbtc\b", "MXN": r"\bmexic|\bcetes\b", "BRL": r"\bbrazil|\btesouro\b"}
+    for code, rx in words.items():
+        if known and code in known and re.search(rx, text, re.I):
             return EXPOSURE_NAMES[code]
     return None
 
@@ -157,6 +168,7 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict, known_exposures=None)
     allowed = FIELDS + [x for f in _known_fields(known_exposures) for x in (f, f + "_max")]
 
     numbers = [n for n in llm.get("numbers", [])[:20] if isinstance(n, dict) and n.get("field") in allowed]
+    joined = joined_codes(thesis, known_exposures)
 
     def readings(field: str, label: str) -> List[float]:
         out: List[float] = []
@@ -164,9 +176,15 @@ def merge_parse(thesis: str, base: PolicyDraft, llm: Dict, known_exposures=None)
             if n["field"] != field:
                 continue
             v, q = float(n["pct"]), str(n["quote"])
-            misfiled = _names_exposure(q, known_exposures) if field in CASH_FIELDS else None
+            misfiled = _ties_to_asset(q, v, known_exposures) if field in CASH_FIELDS else None
+            code = EXPOSURE_FIELDS.get(field.removesuffix("_max"))
             if misfiled:
                 amb.append(f"AI reading put a {misfiled} share ({_num_str(v)}%) under {label}; ignored.")
+            elif code and code in joined:
+                continue  # one number for two assets: the rule reader already asked how much in each
+            elif code and not any(abs(x * 100 - v) < 1e-6 for x in shares_in(q, code, known_exposures)):
+                # Review 2: grounding only checked that the number appears; "Keep 30% instant cash" could become 30% bitcoin.
+                amb.append(f"AI reading of {label} ({_num_str(v)}%) does not tie that number to it in your words; ignored.")
             elif not grounded(v, q, thesis):
                 amb.append(f"AI reading of {label} ({_num_str(v)}%) is not stated in your text; ignored.")
             elif not (0 <= v <= 100):

@@ -22,7 +22,11 @@ def thesis_apis(base):
     (/api2, port 8791; step 20 P2-C). Stella's paid model runs in ONE of them (LLM_STACK, default 1): the other gets
     LLM_ENABLED=0, so the model's spend caps never double."""
     llm = base.get("LLM_STACK", "1")
+    if llm == "2" and not base.get("S2_REGISTRY_ID"):
+        sys.stdout.write("[supervisor] LLM_STACK=2 but S2_REGISTRY_ID is not set; the model stays on stack 1\n")
+        llm = "1"
     one = dict(base)
+    one["STELLA_STACK"] = "1"  # never inherited: a stack-1 draft must say stack 1
     if llm != "1":
         one["LLM_ENABLED"] = "0"
     out = [("thesis-api", THESIS_CMD, THESIS_CWD, one)]
