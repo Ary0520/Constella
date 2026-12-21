@@ -206,6 +206,20 @@ Phase 2 pieces, from the code (21 Dec, evening; checked by a separate agent befo
     name Etherfuse.
 - Missing step: moving Stella's model to engine 2 (`LLM_STACK=2` on Railway) is part of the switch. Until then `/api2` has no model.
 
+**Price history that may be published (research agent, 21 Dec; notes in `research_notes/Step 20 build/open_price_sources.md`):**
+- **Gold:** the National Bank of Ukraine (NBU) publishes a daily gold price as open data. Its terms: "Any person may freely copy, publish,
+  distribute, and use open data, including for commercial purposes … provided there is a mandatory reference to the source."
+  - Its hryvnia price divided by its own dollar rate, at month end, is within 0.27% of the Swiss National Bank's figure (median),
+    1.28% at most.
+  - Risk: the NBU builds its price from Bloomberg's BFIX rate (LBMA as a fallback), and Bloomberg's terms for this were not found.
+  - Not usable: the Swiss National Bank (non-commercial only), the IMF (averages, and permission needed), the Bundesbank (Deutsche
+    Marks, to 1998), the ECB (no gold).
+- **Bitcoin:** nothing publishable was found. Coinbase, Kraken, Gemini, CoinGecko and Blockchain.com allow personal or internal use
+  only; Coin Metrics and Binance files are non-commercial. So the bitcoin column of `price_history.csv` must not be published.
+- **Correction:** gold's best 12 months to Jan 2026 is +84.3% from month-end prices, not +97.6% (`price_feeds.md`). Recompute before use.
+- **Owner decision needed before P2-F and the switch to stack 2:** whether to use the NBU gold series, and how to get bitcoin history (a
+  written redistribution licence or a paid API; or show only a stress figure from public, citable facts).
+
 Claude's call (reported; the owner can reverse it): new baskets are made on stack 2, as phase 0 item 3 says. Stack 2's registry has
 no Blend lending and no euros, so for now those stay in stack 1's shared baskets. Stella on stack 2 says so if asked.
 

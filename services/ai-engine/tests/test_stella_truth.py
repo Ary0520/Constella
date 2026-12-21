@@ -92,7 +92,7 @@ def test_a_turn_reports_the_numbers_the_user_asked_for():
     assert out["asked"] == {"lending": 35.0, "instant": 3.6}
 
 
-@pytest.mark.parametrize("bad", [None, "x", 7, [1], [{"field": "gold", "pct": 5}], [{"field": "lending", "pct": 400}],
+@pytest.mark.parametrize("bad", [None, "x", 7, [1], [{"field": "stocks", "pct": 5}], [{"field": "lending", "pct": 400}],
                                  [{"field": "lending", "pct": "lots"}], [{"field": "lending", "pct": float("nan")}], [{"field": "lending", "pct": True}]])
 def test_bad_numbers_are_dropped_never_crash(bad):
     assert clean_asked(bad) == {}

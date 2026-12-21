@@ -364,10 +364,13 @@ def optimize_portfolio(
             lam = {"maximize": 0.05, "none": 0.0}.get(policy.target_yield_orientation, 0.01)
             # Step 4: pull each requested currency's share to what was asked
             # (the band above only bounds it; diversification alone drifts to the edge).
-            split = [(np.array([1.0 if c.currency.upper() == cur.upper() else 0.0 for c in candidates]), t)
+            # Step 20: a share named for gold, bitcoin or foreign bonds is pulled much harder to the number asked (20% asked
+            # landed at 21.6%: diversification kept nudging it up); dollar and euro splits keep their old pull.
+            split = [(np.array([1.0 if c.currency.upper() == cur.upper() else 0.0 for c in candidates]), t,
+                      10.0 if cur.upper() in ("USD", "EUR") else 1000.0)
                      for cur, t in policy.currency_exposure.items() if t > 0]
             w2 = _refine(w, rows, bounds, lambda x: float(np.sum(x ** 2) - lam * np.sum(x * yields)
-                                                         + 10.0 * sum((float(m @ x) - t) ** 2 for m, t in split)))
+                                                         + sum(k * (float(m @ x) - t) ** 2 for m, t, k in split)))
             if w2 is not w:
                 w, algorithm = w2, "CONSTRAINED_HEURISTIC"
         return _to_bps(w, n_idx, rows, bounds), algorithm
