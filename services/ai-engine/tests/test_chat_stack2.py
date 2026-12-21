@@ -78,3 +78,10 @@ def test_stack_two_stella_states_the_bitcoin_limit():
     c = Capture()
     chat_turn(HELLO, None, None, c, stack=2)
     assert "bitcoin at most 15%" in c.system.lower()
+
+
+def test_stack_two_stella_is_plain_and_factual():
+    # Owner, 21 Dec 2026: "with no particular tone, only factual".
+    c = Capture()
+    chat_turn(HELLO, None, None, c, stack=2)
+    assert "warm" not in c.system.lower() and "plain and factual" in c.system.lower()
