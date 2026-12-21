@@ -387,3 +387,24 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
     before launch.
   - **Still to do:** C6 (the fee sponsor trusts factory 2, so people can create their own stack-2 baskets), Stella and `/api2` for the new
     assets (phase 2), and borrowing (phase 3).
+- **21 Dec, night: phase 2, everything that does not wait on the owner** (branch `feat/step20-phase2`, 7 commits). Every piece was
+  written test first and mutation-checked; the plan was attacked by a separate agent before building (findings above).
+  - **P2-C, `/api2`:** a second engine reads stack 2's registry. Only one engine may use the paid model (`LLM_STACK`, default 1),
+    so the model's spend caps never double. Engine 2 has its own switched-off assets.
+  - **P2-E, the app:** it can make new baskets on stack 2 once its config says `new_basket_stack: 2`.
+    - Every draft carries its stack and is created only on that stack's factory.
+    - My baskets reads both factories.
+    - The relayer may sponsor creating a basket on factory 2: a six-holding basket costs 1.26 XLM to create, under the 12 XLM cap.
+  - **P2-A, the engine facts:** each new asset carries its own exposure (MXN, BRL, XAU, BTC), so none enters a basket unless asked
+    for.
+    - "100% gold" now answers with the nearest mix.
+    - An unmet split names the limit it runs into.
+  - **P2-B, the reading** (the rules, Stella's model reading, the engine's no-euros switch and the differences list). Every
+    misreading the review found is now a test.
+    - Named shares land within 0.05 points of the number asked.
+  - **P2-D, Stella on stack 2:** she knows what exists, who can freeze it, what isn't offered, and what can go wrong. Every example
+    sentence in her prompt is built by the engine in a test. Stack 1's Stella is unchanged.
+  - **The app's rule text** no longer promises that a holding can never pass its cap.
+  - **Tests:** engine 335, app 149, supervisor 13, testnet scripts 80, keeper 134, relayer 87, watchdog 33, feeder 50.
+  - **Not switched on:** new baskets stay on stack 1 until the owner decides the price-history question (P2-F: a price-fall case for
+    gold and bitcoin is needed before people make baskets with them) and P2-G (limits per asset kind).
