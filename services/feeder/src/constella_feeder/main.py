@@ -6,7 +6,7 @@ Environment:
   CONSTELLA_ORACLE_ID oracle contract id (C...)
   FEEDER_SOURCE_ID    oracle source id this feeder owns (e.g. ECB_EURC)
   FEEDER_SECRET       the source's feeder secret key (S...) - env only, never logged
-  FEEDER_KIND         ecb_eurc (default) | etherfuse | etherfuse_cost (step 20: dollar value, CETES/TESOURO) | redstone_mainnet
+  FEEDER_KIND         ecb_eurc (default) | etherfuse | etherfuse_cost (step 20: dollar value, CETES/TESOURO) | redstone_mainnet | reflector_fx (step 20: test gold, REFLECTOR_ASSET)
   ECB_URL             optional (file:// for offline replay); default: ECB daily XML
   ETHERFUSE_SYMBOL    stablebond priced by an etherfuse feeder (USTRY; must be USD-priced)
   ETHERFUSE_URL       optional (file:// for replay); default: Etherfuse production Lookup API
@@ -26,11 +26,12 @@ from stellar_sdk import Keypair
 
 from . import ecb, etherfuse
 from .redstone import MAINNET_ADAPTER, redstone_cross_usdc
+from .reflector import REFLECTOR_FX_TESTNET, reflector_usd
 from .chain import NETWORKS, OracleClient
 from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, in_usdc, profile_for, ustry_in_usdc
 
 # Step 20: RedStone feed id -> profile name, for relays of feeds that are not named after their asset.
-FEED_PROFILE = {"XAUm_FUNDAMENTAL": "GOLD"}
+FEED_PROFILE = {"XAUm_FUNDAMENTAL/USD": "GOLD", "XAUm_FUNDAMENTAL": "GOLD"}  # RedStone mainnet's id is the first (read 21 Dec)
 
 
 def profile_name(env: dict[str, str]) -> str:
@@ -65,6 +66,11 @@ def derive(env: dict[str, str]) -> tuple[Update, str, int]:
         profile = profile_for(profile_name(env))
         bond = etherfuse.parse_token_cost(etherfuse.fetch(env.get("ETHERFUSE_COST_URL", etherfuse.COST_URL.format(symbol=symbol))), symbol)
         return in_usdc(bond, profile), f"Etherfuse {symbol} ${bond.price} at {bond.as_of_unix}", profile.max_jump_bps
+    if kind == "reflector_fx":
+        asset = env["REFLECTOR_ASSET"]
+        profile = profile_for(profile_name(env))
+        data, decimals = read_reflector_testnet(asset, env)
+        return reflector_usd(data, decimals, profile), f"Reflector testnet FX {asset}/USD", profile.max_jump_bps
     if kind == "redstone_mainnet":
         feed = env.get("REDSTONE_FEED", "USTRY")
         profile = profile_for(profile_name(env))
@@ -88,6 +94,24 @@ def read_redstone_mainnet(feed: str, env: dict[str, str]) -> dict | None:
     if sim.error or not sim.results:
         return None
     return scval.to_native(SCVal.from_xdr(sim.results[0].xdr))
+
+
+def read_reflector_testnet(asset: str, env: dict[str, str]) -> tuple[dict | None, int]:
+    """Read-only simulation of Reflector FX's lastprice(Other(asset)) and decimals() on testnet."""
+    from stellar_sdk import Account, Network, SorobanServer, TransactionBuilder, scval
+    from stellar_sdk.xdr import SCVal
+    server = SorobanServer(env.get("REFLECTOR_TESTNET_RPC", NETWORKS["testnet"].rpc_url))
+    # any existing testnet account works as a simulation source (nothing is signed or sent); default: Circle's testnet USDC issuer
+    source = Account(env.get("REFLECTOR_READ_SOURCE", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"), 0)
+    def call(fn, args):
+        tx = (TransactionBuilder(source, Network.TESTNET_NETWORK_PASSPHRASE, base_fee=100)
+              .append_invoke_contract_function_op(env.get("REFLECTOR_FX_CONTRACT", REFLECTOR_FX_TESTNET), fn, args).set_timeout(60).build())
+        sim = server.simulate_transaction(tx)
+        if sim.error or not sim.results:
+            raise GateRejected(f"Reflector {fn} unreadable")
+        return scval.to_native(SCVal.from_xdr(sim.results[0].xdr))
+    other = scval.to_vec([scval.to_symbol("Other"), scval.to_symbol(asset)])
+    return call("lastprice", [other]), int(call("decimals", []))
 
 
 def run_once(env: dict[str, str]) -> tuple[str, str]:

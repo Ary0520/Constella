@@ -228,8 +228,8 @@ def test_the_feeder_kinds_and_profiles_the_relays_name_exist_in_services_feeder(
         if s.how == "relay" and profile:
             assert f'"{profile}": Profile' in pricing, f"{s.source_id}: no relay profile {profile}"
     blocked = [s.source_id for s in S.SOURCES if s.blocked_by]
-    assert blocked == ["TGOLD_REFLECTOR"]
-    assert "reflector_fx" not in built, "the Reflector FX relay now exists: remove blocked_by from TGOLD_REFLECTOR"
+    assert blocked == [], "21 Dec: the Reflector FX relay was written, so nothing waits for a feeder kind"
+    assert "reflector_fx" in built
 
 
 # ---------------------------------------------------------------- testnet only
@@ -362,13 +362,15 @@ def test_the_registry_step_writes_our_issuers_real_flags_not_a_guess(tmp_path):
 
 
 # ---------------------------------------------------------------- pools and USDC
-def test_default_pools_are_150_a_side_and_the_usdc_total_fits_the_lp_account():
+def test_default_pools_are_1250_a_side_so_baskets_can_trade_and_need_usdc_bought_first():
+    # 21 Dec: $150 a side absorbed about $1 per trade; $1,250 lets the keeper's $2+ steps through. lp holds about 1,584 USDC,
+    # so about 6,000 more is bought with friendbot XLM first (testnet/buy_test_usdc.py).
     fix = S.get_fix(S.Cfg())
     pools = S.size_pools(S.Cfg().pool_usd, S.REF_PRICE, fix)
-    assert {p.code: p.usdc_side for p in pools} == {"TGOLD": 150, "TBTC": 150, "TESOURO": 150, "CETES": 150}
+    assert {p.code: p.usdc_side for p in pools} == {"TGOLD": 1250, "TBTC": 1250, "TESOURO": 1250, "CETES": 1250}
     exp, worst = S.usdc_total(pools, fix)
-    assert Decimal("800") < exp < Decimal("815") and exp < worst < Decimal("835")
-    assert worst * S.HEADROOM < Decimal("1584")
+    assert Decimal("7200") < exp < Decimal("7300") and exp < worst < Decimal("7500")
+    assert worst * S.HEADROOM > Decimal("1584"), "more than lp holds: buy test USDC first"
 
 
 def test_the_total_is_pool_sides_plus_book_buys_plus_the_cetes_fix():
@@ -377,7 +379,9 @@ def test_the_total_is_pool_sides_plus_book_buys_plus_the_cetes_fix():
     tes = next(p for p in pools if p.code == "TESOURO")
     assert tes.from_book == tes.token_amount and tes.book_cost_expected == tes.token_amount * S.ORDER_BOOK_ASK["TESOURO"]
     exp, _ = S.usdc_total(pools, fix)
-    assert exp == 4 * 150 + fix.usdc_in + tes.book_cost_expected
+    # At $1,250 a side the CETES fix (about 2,900 CETES) no longer fills the CETES side, so CETES is also bought on the book.
+    assert exp == 4 * 1250 + fix.usdc_in + sum(p.book_cost_expected for p in pools)
+    assert next(p for p in pools if p.code == "CETES").from_book > 0
 
 
 def test_test_stand_ins_are_minted_not_bought_and_cost_no_usdc_beyond_their_side():
@@ -388,7 +392,7 @@ def test_test_stand_ins_are_minted_not_bought_and_cost_no_usdc_beyond_their_side
 
 def test_pool_size_is_a_flag_and_zero_skips_a_pool():
     cfg = S.cfg_from(S.parse(["--pool-tgold", "500", "--pool-tbtc", "0", "--pool-cetes", "0"]))
-    assert cfg.pool_usd == {"TGOLD": 500, "TBTC": 0, "TESOURO": 150, "CETES": 0}
+    assert cfg.pool_usd == {"TGOLD": 500, "TBTC": 0, "TESOURO": 1250, "CETES": 0}
     ids = [a.id for a in S.build_plan(base_state(), cfg)]
     assert "market:TGOLD:liquidity" in ids and "market:TBTC:liquidity" not in ids and "market:CETES:liquidity" not in ids
     assert "cetes_fix:swap" not in ids, "no CETES pool, no reason to touch the old pair"
@@ -401,7 +405,7 @@ def test_pool_size_is_a_flag_and_zero_skips_a_pool():
 def test_the_plan_prints_the_usdc_total_before_any_step():
     text = S.render_plan(base_state(), S.Cfg())
     assert text.index("USDC the liquidity account") < text.index("STEP 1")
-    assert "807.83" in text or re.search(r"about 80\d\.\d\d expected", text)
+    assert re.search(r"about 7,?24\d\.\d\d expected", text), text[:400]
 
 
 def test_a_pool_that_is_too_thin_for_baskets_is_said_out_loud():
@@ -456,11 +460,11 @@ def test_every_source_is_registered_on_the_fake_chain_before_the_first_price_is_
     assert fns[:4] == ["configure_sleeve"] * 4
     assert fns[4:] == ["register_redstone_source", "register_reflector_source", "register_source", "register_source", "register_redstone_source",
                        "register_source", "register_source", "register_source"]
-    assert [e[1] for e in events] == ["TGOLD_REDSTONE", "CETES_ETHERFUSE", "TESOURO_REDSTONE", "TESOURO_ETHERFUSE"]
-    assert left == 1, "the Reflector gold relay is skipped, not fatal, until the feeder kind exists"
+    assert [e[1] for e in events] == ["TGOLD_REDSTONE", "TGOLD_REFLECTOR", "CETES_ETHERFUSE", "TESOURO_REDSTONE", "TESOURO_ETHERFUSE"]
+    assert left == 0
     done = ctx.state["s2_done"]
     assert all(done.get(f"oracle:source:{s.source_id}") for s in S.SOURCES)
-    assert not done.get("oracle:price:TGOLD_REFLECTOR")
+    assert done.get("oracle:price:TGOLD_REFLECTOR")
 
 
 def test_a_first_price_refuses_if_a_sibling_source_is_not_registered(tmp_path):
@@ -581,8 +585,8 @@ def test_markets_skip_what_has_no_oracle_price_yet_and_stop_for_no_one_else(tmp_
     done = ctx.state["s2_done"]
     assert done.get("market:TBTC:mint") and done.get("market:TBTC:liquidity")
     assert not done.get("market:TGOLD:mint") and not done.get("market:TESOURO:buy") and not done.get("market:CETES:liquidity")
-    assert left == 5, "TGOLD (2 actions), TESOURO (2) and CETES (1) wait for a price"
-    assert ctx.state["s2_pools"]["TBTC"]["usdc"] == "150"
+    assert left == 6, "TGOLD (2 actions), TESOURO (2) and CETES (2: a book buy, then the pool) wait for a price"
+    assert ctx.state["s2_pools"]["TBTC"]["usdc"] == "1250"
 
 
 def test_an_existing_pair_far_from_the_oracle_price_blocks_seeding_it(tmp_path):

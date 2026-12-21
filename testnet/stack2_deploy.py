@@ -133,8 +133,10 @@ ASSETS = {a.code: a for a in [
     AssetSpec("USTRY", 1, "ETHERFUSE", 1, USTRY_SAC, blocked=("US",), powers=EF_POWERS),   # its sleeve TBILL and sources already exist
     AssetSpec("CETES", 9, "ETHERFUSE", 1, CETES_SAC, ("US",), "CETES", 100, EF_POWERS),
     AssetSpec("TESOURO", 9, "ETHERFUSE", 1, TESOURO_SAC, ("US",), "TESOURO", 100, EF_POWERS),
-    AssetSpec("TGOLD", 7, "CONSTELLA_TEST", 1, None, (), "TGOLD", 300),
-    AssetSpec("TBTC", 8, "CONSTELLA_TEST", 1, None, (), "TBTC", 300),
+    # Separate issuer names (21 Dec, Claude): they stand in for different real issuers (Matrixdock gold, Solv bitcoin), so the 30%
+    # per-issuer cap must treat them as two issuers, as it would on mainnet. Both are issued by our test_assets_issuer key.
+    AssetSpec("TGOLD", 7, "CONSTELLA_TEST_GOLD", 1, None, (), "TGOLD", 300),
+    AssetSpec("TBTC", 8, "CONSTELLA_TEST_BTC", 1, None, (), "TBTC", 300),
 ]}
 NEW_PRICED = ["TGOLD", "TBTC", "CETES", "TESOURO"]          # one oracle sleeve each, in this order
 REGISTRY_ORDER = ["USDC", "USTRY", "CETES", "TESOURO", "TGOLD", "TBTC"]
@@ -151,9 +153,10 @@ SOURCES = [
     # So both gold sources are relayed. The RedStone mainnet XAUm relay exists in services/feeder; a Reflector FX relay does not yet.
     SourceSpec("TGOLD_REDSTONE", "TGOLD", "relay", 26 * 3600, "feeder_tgold_rs",
                relay_env={"FEEDER_KIND": "redstone_mainnet", "REDSTONE_FEED": "XAUm_FUNDAMENTAL/USD", "FEEDER_PROFILE": "GOLD"}),
-    SourceSpec("TGOLD_REFLECTOR", "TGOLD", "relay", 26 * 3600, "feeder_tgold_rf",
-               relay_env={"FEEDER_KIND": "reflector_fx", "REFLECTOR_ASSET": "XAU", "FEEDER_PROFILE": "GOLD"},
-               blocked_by="services/feeder has no reflector_fx kind yet: write it before this source can have a first price"),
+    # Reflector FX freezes at weekends (research 21 Dec), so 74 hours: Friday's price stays valid until Monday. The relay
+    # (services/feeder kind reflector_fx) was written 21 Dec and read 3,656.12 live; RedStone XAUm read 3,667.57 (0.31% apart).
+    SourceSpec("TGOLD_REFLECTOR", "TGOLD", "relay", 74 * 3600, "feeder_tgold_rf",
+               relay_env={"FEEDER_KIND": "reflector_fx", "REFLECTOR_ASSET": "XAU", "FEEDER_PROFILE": "GOLD"}),
     # CETES: RedStone testnet directly, plus Etherfuse's production dollar value relayed. (Both are production values; never pair
     # a sandbox value with RedStone: the 3.6% gap would pause the asset.)
     SourceSpec("CETES_REDSTONE", "CETES", "redstone", 26 * 3600, redstone_feed="CETES"),
@@ -165,12 +168,14 @@ SOURCES = [
     SourceSpec("TESOURO_ETHERFUSE", "TESOURO", "relay", 3 * 3600, "feeder_tesouro_ef",
                relay_env={"FEEDER_KIND": "etherfuse_cost", "ETHERFUSE_SYMBOL": "TESOURO"}),
 ]
-SUPPORTED_FEEDER_KINDS = {"ecb_eurc", "etherfuse", "etherfuse_cost", "redstone_mainnet"}   # services/feeder/main.py, 21 Dec
+SUPPORTED_FEEDER_KINDS = {"ecb_eurc", "etherfuse", "etherfuse_cost", "redstone_mainnet", "reflector_fx"}   # services/feeder, 21 Dec
 FEEDER_KEYS = ["test_assets_issuer"] + [s.feeder_key for s in SOURCES if s.feeder_key]
 
 # Markets: our test stand-ins are minted; the bonds are bought on the order book (or come out of the CETES fix swap).
 POOLS = ["TGOLD", "TBTC", "TESOURO", "CETES"]
-DEFAULT_POOL_USD = Decimal("150")
+# 21 Dec: $150 a side absorbs about $1 per trade within 100 bps; $1,250 lets the keeper fill in its $2+ steps. Test USDC is
+# bought with friendbot XLM first (testnet/buy_test_usdc.py).
+DEFAULT_POOL_USD = Decimal("1250")
 REF_PRICE = {"TGOLD": Decimal("3650"), "TBTC": Decimal("45700"), "CETES": Decimal("0.0596"), "TESOURO": Decimal("0.2276")}  # 21 Dec, estimates only
 ORDER_BOOK_ASK = {"CETES": Decimal("0.0599977"), "TESOURO": Decimal("0.1969551")}   # one offer each, read 21 Dec; --verify re-reads
 BUY_CAP_ABOVE_ORACLE = Decimal("1.02")     # never pay more than 2% over the oracle value on the order book
@@ -948,7 +953,7 @@ def parse(argv=None) -> argparse.Namespace:
     ap.add_argument("--keys", default=str(KEYS_FILE))
     ap.add_argument("--wasm-dir", default=os.environ.get("WASM_DIR", str(WASM_DIR)))
     for c in POOLS:
-        ap.add_argument(f"--pool-{c.lower()}", type=Decimal, default=DEFAULT_POOL_USD, metavar="USD", help=f"{c}/USDC pool, USD per side (default 150; 0 skips it)")
+        ap.add_argument(f"--pool-{c.lower()}", type=Decimal, default=DEFAULT_POOL_USD, metavar="USD", help=f"{c}/USDC pool, USD per side (default 1250; 0 skips it)")
     ap.add_argument("--fix-max-usdc", type=Decimal, default=Decimal("150"), help="refuse a CETES fix that needs more USDC than this")
     return ap.parse_args(argv)
 
