@@ -7,12 +7,23 @@ it, this one wins. Update the "Status" column and the log at the bottom in the s
 By **25 December**: a person can borrow USDC against a basket on Stellar testnet, inside the app, and pay it back.
 By **30 December**: five people outside the project have tested the app, and the grant form is ready for review.
 
-## Next
-1. **22 December, after 12:50 IST:** switch on the new basket code ([STEP-19](STEP-19-EVERY-DEPOSIT-INVESTED.md), last section).
-2. **By 25 December:** deliverable 1 proof (borrowing, video, links, one page) and the grant form, with deliverables 2 and 3 as
-   approved on 21 Dec: **baskets of the world's assets** and **borrow against them** ([STEP-20](STEP-20-BROADER-BASKETS.md)).
-3. **Every material says the same thing** (owner, 21 Dec: "nothing will be left behind"): the checklist below.
-4. After the 25th: build STEP-20 part A on testnet.
+## Day by day, 21 December 2026 to 17 January 2027 (written 21 Dec, 13:00 IST)
+Nothing has been sent, edited or posted by the owner yet. "Claude" = built and tested here; "Owner" = only the owner can do it.
+| Day | Claude | Owner |
+|---|---|---|
+| Sun 21 Dec | Deliverable 1 proof page (`docs/deliverables/`) with the transaction links; a captioned screen recording of a real loan in the live app (proof video + the X clip); `docs/PITCH.md` and README rewritten to the new story | Finish the X profile; post D1 and pin it; read the grant draft and comment on it |
+| Mon 22 Dec | **12:50 IST: switch on the basket code** (`vault_wasm.py activate`), check both shared baskets, then a new user on the live app: deposit, take everything "as it is", the loan again. Then: a button for people to upgrade their own older baskets | 22:30 IST: one reply during the "Stellar 2026: Unwrapped" livestream |
+| Tue 23 Dec | Website and app words to the new story (deploy needs the owner's yes); one-page business model redone (no "10% of borrow interest") | D2 post; introduce Constella in the Stellar developer Discord |
+| Wed 24 Dec | Grant form revised from the owner's comments; traffic counts for the website and app (evidence the later form asks for) | Reply to the revised grant draft |
+| Thu 25 Dec | Deliverable 1 pack final: page, video, links | Send it to the mentor; D3 post |
+| Fri 26 Dec | Step 20 part A broken into tasks; a proposal for the borrowing limits of gold and bitcoin baskets (a safety setting: owner decides); drafts of the Etherfuse and Centrifuge requests | Build log #1 (D5); decide the borrowing limits; send the partner requests |
+| Sat 27 Dec | DoraHacks text rewritten (new story, what was built 14-29 Dec, what is not real yet); a new 2-3 minute walkthrough video (the old one tells the dollar story) | Check the video |
+| Sun 28 Dec | Every material checked against the checklist below; final fixes | Update the DoraHacks entry; post D8; grant form final with the mentor |
+| Tue 30 Dec, 01:30 IST | DoraHacks closes (29 Dec, 20:00 UTC) | Entry updated before this |
+| 30 Dec | Cohort ends: plan, log and open issues brought up to date | Five conversations or tester sessions done (P2) |
+| 4-10 Jan | Grant sprint week 1 (if approved): new asset registry and price setup; Mexican and Brazilian bonds; labelled test gold and bitcoin with two price sources each; best and worst 12 months from a stored price history | Weekly build log; interviews keep going |
+| 11-17 Jan | Week 2: Stella with a risk choice, best and worst year, who can freeze what, templates; app screens; attack review; live proof | Weekly build log |
+| 18-31 Jan | Weeks 3-4: borrowing against gold and bitcoin baskets with a forced sale tested; Etherfuse sandbox buying and redeeming at fund value; exits for every asset; the price-move cap; evidence pack | Weekly build log; evidence for the grant |
 
 ## Materials checklist (the new story everywhere)
 The story: own a piece of the world from your wallet; see the best and worst year before signing; borrow instead of selling. Never
