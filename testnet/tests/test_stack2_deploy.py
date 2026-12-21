@@ -665,3 +665,25 @@ def test_balances_are_read_by_code_and_issuer(tmp_path):
     assert ctx.balance("GLP", "XLM") == Decimal("141901")
     assert ctx.balance("GLP", "CETES") == 0
 
+
+
+def test_each_test_asset_gets_its_own_label_key():
+    # Found 21 Dec 2026 (grant-forms agent): both labels were written to one key on the shared issuer, so test bitcoin's label
+    # replaced test gold's on chain.
+    written = []
+
+    class Builder:
+        def append_manage_data_op(self, name, value):
+            written.append((name, value))
+            return self
+
+    class Net:
+        def classic(self, kp, build):
+            build(Builder())
+
+    ctx = SimpleNamespace(kp=lambda name: "KP", net=Net(), mark=lambda i: None)
+    for code in ("TGOLD", "TBTC"):
+        S.op_label(ctx, SimpleNamespace(id=f"assets:label:{code}", params={"code": code}))
+    names = [n for n, _ in written]
+    assert len(set(names)) == 2 and "TGOLD" in names[0] and "TBTC" in names[1]
+    assert all(len(n) <= 64 and len(v) <= 64 for n, v in written)

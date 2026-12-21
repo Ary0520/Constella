@@ -435,3 +435,8 @@ scaled to each asset's volatility, cautious pricing inside the gap, a pause only
     4. One passkey signature created the basket CD6YCKQ7… on stack 2's factory. It is sponsored through the factory trust (C6),
        so the user paid no network fee.
     5. The user deposited $10, and the keeper bought the 20% test gold.
+- **22 Dec, correction:** the log above says test gold and test bitcoin are both labelled on chain. They were not: both labels were
+  written to one data key on the shared issuer account, so test bitcoin's replaced test gold's (found by the grant-forms agent).
+  - Fixed: one key per asset in `stack2_deploy.py` (with a test).
+  - On chain, tx 44805d77…: `constella_test_standin_TGOLD` and `constella_test_standin_TBTC` were written, and the old shared key
+    was removed.

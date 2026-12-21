@@ -604,7 +604,9 @@ def op_key(ctx: Ctx, a: Action) -> None:
 
 def op_label(ctx: Ctx, a: Action) -> None:
     iss = ctx.kp("test_assets_issuer")
-    ctx.net.classic(iss, lambda b: b.append_manage_data_op("constella_test_standin", f"{a.params['code']}: test stand-in, not real"[:64]))
+    # One key per asset (21 Dec 2026: a single shared key let test bitcoin's label replace test gold's).
+    ctx.net.classic(iss, lambda b: b.append_manage_data_op(f"constella_test_standin_{a.params['code']}",
+                                                           f"{a.params['code']}: test stand-in, not real"[:64]))
     ctx.mark(a.id)
 
 
