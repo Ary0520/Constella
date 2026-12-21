@@ -6,11 +6,13 @@ Environment:
   CONSTELLA_ORACLE_ID oracle contract id (C...)
   FEEDER_SOURCE_ID    oracle source id this feeder owns (e.g. ECB_EURC)
   FEEDER_SECRET       the source's feeder secret key (S...) - env only, never logged
-  FEEDER_KIND         ecb_eurc (default) | etherfuse
+  FEEDER_KIND         ecb_eurc (default) | etherfuse | etherfuse_cost (step 20: dollar value, CETES/TESOURO) | redstone_mainnet
   ECB_URL             optional (file:// for offline replay); default: ECB daily XML
   ETHERFUSE_SYMBOL    stablebond priced by an etherfuse feeder (USTRY; must be USD-priced)
   ETHERFUSE_URL       optional (file:// for replay); default: Etherfuse production Lookup API
   REDSTONE_FEED       feed relayed by a redstone_mainnet feeder (USTRY), cross-rated through RedStone USDC
+  ETHERFUSE_COST_URL  optional (file:// for replay); default: Etherfuse /lookup/tokens/cost/{symbol}
+  FEEDER_PROFILE      optional: the feed's sane range and largest jump (pricing.PROFILES); default from the feed's name
   REDSTONE_MAINNET_RPC optional mainnet RPC; REDSTONE_READ_SOURCE optional existing mainnet account for simulation
 Exit codes: 0 submitted or nothing to do; 2 refused by a safety gate; 1 error.
 """
@@ -25,7 +27,19 @@ from stellar_sdk import Keypair
 from . import ecb, etherfuse
 from .redstone import MAINNET_ADAPTER, redstone_cross_usdc
 from .chain import NETWORKS, OracleClient
-from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, ustry_in_usdc
+from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, in_usdc, profile_for, ustry_in_usdc
+
+# Step 20: RedStone feed id -> profile name, for relays of feeds that are not named after their asset.
+FEED_PROFILE = {"XAUm_FUNDAMENTAL": "GOLD"}
+
+
+def profile_name(env: dict[str, str]) -> str:
+    if env.get("FEEDER_PROFILE"):
+        return env["FEEDER_PROFILE"]
+    if env.get("FEEDER_KIND") == "redstone_mainnet":
+        feed = env.get("REDSTONE_FEED", "USTRY")
+        return FEED_PROFILE.get(feed, feed)
+    return env.get("ETHERFUSE_SYMBOL", "USTRY")
 
 
 def decide_for(kind: str, update: Update, current, ledger_now: int, max_jump: int) -> str:
@@ -46,10 +60,16 @@ def derive(env: dict[str, str]) -> tuple[Update, str, int]:
         symbol = env.get("ETHERFUSE_SYMBOL", "USTRY")
         bond = etherfuse.parse_bond_price(etherfuse.fetch(env.get("ETHERFUSE_URL", etherfuse.LOOKUP_URL)), symbol, expect_currency="USD")
         return ustry_in_usdc(bond), f"Etherfuse {symbol} {bond.price} at {bond.as_of_unix}", USTRY_MAX_JUMP_BPS
+    if kind == "etherfuse_cost":
+        symbol = env["ETHERFUSE_SYMBOL"]
+        profile = profile_for(profile_name(env))
+        bond = etherfuse.parse_token_cost(etherfuse.fetch(env.get("ETHERFUSE_COST_URL", etherfuse.COST_URL.format(symbol=symbol))), symbol)
+        return in_usdc(bond, profile), f"Etherfuse {symbol} ${bond.price} at {bond.as_of_unix}", profile.max_jump_bps
     if kind == "redstone_mainnet":
         feed = env.get("REDSTONE_FEED", "USTRY")
-        upd = redstone_cross_usdc(read_redstone_mainnet(feed, env), read_redstone_mainnet("USDC", env))
-        return upd, f"RedStone mainnet {feed}/USDC", USTRY_MAX_JUMP_BPS
+        profile = profile_for(profile_name(env))
+        upd = redstone_cross_usdc(read_redstone_mainnet(feed, env), read_redstone_mainnet("USDC", env), profile)
+        return upd, f"RedStone mainnet {feed}/USDC", profile.max_jump_bps
     raise ValueError(f"unknown FEEDER_KIND {kind!r}")
 
 

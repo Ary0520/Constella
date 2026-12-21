@@ -61,14 +61,44 @@ USTRY_SANE_MAX = Decimal("1.50")
 USTRY_MAX_JUMP_BPS = 50
 
 
-def ustry_in_usdc(p: BondPrice) -> Update:
-    """USTRY is priced in USD; USDC redeems 1:1 for USD (as for EURC). Round DOWN."""
+@dataclass(frozen=True)
+class Profile:
+    """Step 20: what is sane for one relayed feed, in US dollars: outside [low, high] is a data error; a move above
+    max_jump_bps between runs needs a human (the source goes stale and the sleeve fails closed)."""
+    low: Decimal
+    high: Decimal
+    max_jump_bps: int
+
+
+# Step 20 (21 Dec 2026). USTRY's gates are unchanged. CETES (about $0.0597) and TESOURO (about $0.228) carry their
+# currency's moves against the dollar; gold (about $3,650 an ounce) moved at most a few percent a day in 2020-2026.
+# Ranges are wide enough for years of moves and narrow enough to catch a wrong unit or a decimal slip.
+PROFILES = {
+    "USTRY": Profile(USTRY_SANE_MIN, USTRY_SANE_MAX, USTRY_MAX_JUMP_BPS),
+    "CETES": Profile(Decimal("0.03"), Decimal("0.12"), 300),
+    "TESOURO": Profile(Decimal("0.10"), Decimal("0.50"), 300),
+    "GOLD": Profile(Decimal("1000"), Decimal("10000"), 400),
+}
+
+
+def profile_for(name: str) -> Profile:
+    """The profile of a feed; a feed without one is refused (KeyError), never given a default."""
+    return PROFILES[name]
+
+
+def in_usdc(p: BondPrice, profile: Profile) -> Update:
+    """A dollar price in oracle units under the feed's profile; USDC redeems 1:1 for USD. Round DOWN."""
     if p.currency != "USD":
         raise GateRejected(f"{p.symbol} is priced in {p.currency}, not USD")
-    if not (USTRY_SANE_MIN <= p.price <= USTRY_SANE_MAX):
-        raise GateRejected(f"{p.symbol} {p.price} outside sanity band [{USTRY_SANE_MIN}, {USTRY_SANE_MAX}]")
+    if not (profile.low <= p.price <= profile.high):
+        raise GateRejected(f"{p.symbol} {p.price} outside sanity band [{profile.low}, {profile.high}]")
     units = (p.price * (Decimal(10) ** ORACLE_DECIMALS)).to_integral_value(rounding=ROUND_DOWN)
     return Update(price=int(units), timestamp=p.as_of_unix)
+
+
+def ustry_in_usdc(p: BondPrice) -> Update:
+    """USTRY is priced in USD; USDC redeems 1:1 for USD (as for EURC). Round DOWN."""
+    return in_usdc(p, PROFILES["USTRY"])
 
 
 def decide(update: Update, current: OnChain | None, ledger_now: int, max_jump_bps: int = MAX_JUMP_BPS) -> str:
