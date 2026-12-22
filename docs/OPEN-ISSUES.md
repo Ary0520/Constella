@@ -139,11 +139,19 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   near a network's storage target. Testnet's prices stay high until its state shrinks or SDF acts: a $1 first deposit costs 28-37 XLM
   in network fees there now, over the relayer's 0.30 cap (mainnet is at 55% of its 3 GB target: the same renewal costs about
   3,000 times less).
-- **Testnet relayer caps raised for the rent spike (temporary, owner, 22 Dec 2026 ~23:00 IST):** on Railway only, deposit and
-  redeem go from 3000000 to 600000000 stroops (0.30 to 60 XLM) so people can still put money in and take it out while testnet's
-  rent is ~340x normal. `testnet/render_env.py` keeps the normal 0.30 XLM, so pushing it reverts the override. **Put them back** when
-  testnet's live contract storage is under its 7 GB target again: the watchdog's `relayer-cap:revert` check says so ("testnet
-  rent is normal again: put the relayer deposit/redeem caps back to 0.30 XLM"). Mainnet is not affected.
+- **Testnet relayer caps raised for the rent spike (temporary, owner, 22 Dec 2026 ~23:00 IST):** on Railway only, by hand, so people
+  can still put money in and take it out while testnet's rent is ~340x normal. Live at 22 Dec night: deposit 1500000000 and redeem
+  600000000 stroops (150 and 60 XLM; normal 3000000, 0.30 XLM); other caps such as ACCOUNT_MAX_FEE_STROOPS may be raised too.
+  `testnet/render_env.py` keeps the normal values and must not carry the raised ones. **While the override is active, a full
+  `push_railway_env.py` would undo it: push only the keeper and watchdog keys**
+  (`python testnet/push_railway_env.py --only KEEPER_*,WATCHDOG_*`). **Put the caps back** when testnet's live contract storage is
+  under its 7 GB target again: the watchdog's `relayer-cap:revert` check says so ("testnet rent is normal again: put the relayer
+  deposit/redeem caps back to 0.30 XLM"); then a full push restores every normal value. Mainnet is not affected.
+- **The testnet keeper's rent budget cannot hold all our code at today's price (owner decision):** all our shared code totals about
+  580 KB, about 18,700 XLM a day to hold steady at testnet's spiked price (the branch review's estimate, 22 Dec), against a 4,000 XLM
+  daily budget (`KEEPER_RENT_BUDGET_XLM_PER_DAY`). The keeper renews what runs out first. Read live 22 Dec: the basket code has 15
+  days after the manual prepay, the rest of our code 49-69 days, so only the basket code is close; a long spike means either a
+  larger budget funded from friendbot, or letting unused code (retired factories) lapse. Not changed here.
 - **Rent on large code is a real running cost (medium, mainnet):** on testnet today the 89.7 KB basket code costs about 0.09 XLM per
   KB-day (427 XLM to extend it from 7 to 60 days). The keeper now renews it in steps it can afford. Before mainnet, price each contract's
   code rent and decide who pays.
