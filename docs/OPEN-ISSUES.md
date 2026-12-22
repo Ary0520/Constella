@@ -139,6 +139,11 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   near a network's storage target. Testnet's prices stay high until its state shrinks or SDF acts: a $1 first deposit costs 28-37 XLM
   in network fees there now, over the relayer's 0.30 cap (mainnet is at 55% of its 3 GB target: the same renewal costs about
   3,000 times less).
+- **Testnet relayer caps raised for the rent spike (temporary, owner, 22 Dec 2026 ~23:00 IST):** on Railway only, deposit and
+  redeem go from 3000000 to 600000000 stroops (0.30 to 60 XLM) so people can still put money in and take it out while testnet's
+  rent is ~340x normal. `testnet/render_env.py` keeps the normal 0.30 XLM, so pushing it reverts the override. **Put them back** when
+  testnet's live contract storage is under its 7 GB target again: the watchdog's `relayer-cap:revert` check says so ("testnet
+  rent is normal again: put the relayer deposit/redeem caps back to 0.30 XLM"). Mainnet is not affected.
 - **Rent on large code is a real running cost (medium, mainnet):** on testnet today the 89.7 KB basket code costs about 0.09 XLM per
   KB-day (427 XLM to extend it from 7 to 60 days). The keeper now renews it in steps it can afford. Before mainnet, price each contract's
   code rent and decide who pays.

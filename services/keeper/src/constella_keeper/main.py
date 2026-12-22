@@ -15,7 +15,8 @@ KEEPER_DRY_RUN, KEEPER_STATE_FILE, KEEPER_DEADLINE_SECONDS (300),
 KEEPER_TTL_MIN_DAYS (35), KEEPER_TTL_EXTEND_DAYS (60) - above the contracts' own 29-day self-extension, KEEPER_SHARED_CONTRACTS and
 KEEPER_SHARED_WASM (shared passkey entries renewed with the baskets), KEEPER_RENT_BUDGET_XLM_PER_DAY (500) and
 KEEPER_RENT_RESERVE_XLM (50): what renewals may spend in a day, and the balance they never touch, KEEPER_PROBE_ACCOUNT (an
-account holding a little USDC: a $1 deposit into each static vault is simulated to find the shared entries it reads).
+account holding a little USDC: a $1 deposit into each of KEEPER_PROBE_VAULTS, default the static vaults, is simulated to find the
+shared entries it reads).
 
 Storage rent (A1): contracts renew what a transaction touches; the keeper
 renews whatever is idle - the vault / policy / oracle / registry instances
@@ -686,7 +687,8 @@ def cli() -> None:
             log(action="balance-error", reason=f"{type(e).__name__}: {str(e)[:120]}")
         rent = {"budget": budget_from_env(env, state, time.time(), balance), "upgradable": vaults,
                 "factories": factories + ([env["KEEPER_ACCOUNT_FACTORY"]] if env.get("KEEPER_ACCOUNT_FACTORY") else []),
-                "probe": env.get("KEEPER_PROBE_ACCOUNT") or None, "probe_vaults": vaults}
+                "probe": env.get("KEEPER_PROBE_ACCOUNT") or None,
+                "probe_vaults": [x.strip() for x in env.get("KEEPER_PROBE_VAULTS", "").split(",") if x.strip()] or vaults}
         tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", TTL_MIN_DAYS)),
              int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env),
              {"factory": env["KEEPER_ACCOUNT_FACTORY"], "vault_factories": factories, "usdc": env["KEEPER_USDC"]}
