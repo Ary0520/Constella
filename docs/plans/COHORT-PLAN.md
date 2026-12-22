@@ -218,3 +218,6 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
   Paid ahead by hand (to 15 days) and fixed for good on `ops/rent-safety` (not merged; the owner approves the PR): the keeper renews
   waiting code and what a deposit reads, steps and keeps a daily budget; activation refuses under 30 days of rent; the watchdog
   alarms near a storage target. Not grant work; no contract, relayer cap or app change. Details in OPEN-ISSUES.
+  SDF raised testnet's storage target to 9 GB at 18:40 UTC and rent fell to 0.05 XLM per KB-day; the relayer caps the owner had
+  raised for the spike were set back to normal at ~20:00 UTC, and sign-up, deposit and withdraw (Cash and World), borrow, repay and
+  unlock all passed live at the normal caps.

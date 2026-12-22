@@ -11,8 +11,8 @@ Inputs: ~/.config/constella/railway.env (RAILWAY_API_TOKEN),
     python testnet/push_railway_env.py                          # every variable in services.env
     python testnet/push_railway_env.py --only KEEPER_*,WATCHDOG_*   # only these (exact names, or a prefix ending in *)
 
-`--only` (22 Dec 2026): while a value is overridden on Railway by hand - the relayer's deposit/redeem caps during testnet's rent
-spike (OPEN-ISSUES) - a full push would put it back. Push only the keys you changed.
+`--only` (22 Dec 2026): push only the keys you changed. A full push writes every value in services.env, including any set
+differently on Railway by hand.
 """
 import json
 import os

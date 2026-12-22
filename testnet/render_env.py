@@ -61,8 +61,8 @@ env = {
     # (measured 0.11-5.96 XLM on testnet 24 Nov 2026, the higher with restores).
     # create_vault_with_policy: 12 XLM (measured 8.67 XLM on 12 Dec 2026 after the shared entries were renewed; the
     # vault deploy writes and prepays its own storage). One-time per basket.
-    # 22 Dec 2026 ~23:00 IST: during testnet's rent spike the owner raised deposit and redeem to 600000000 on Railway only. These
-    # are the normal values: the watchdog says when to put them back ("relayer-cap:revert"); pushing this file puts them back.
+    # 22 Dec 2026: raised by hand on Railway for testnet's rent spike and set back to these values the same night (OPEN-ISSUES).
+    # The watchdog's "relayer-cap:revert" check alarms if deposit/redeem stay above 0.30 XLM once the network's rent is normal.
     "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000,submit:15000000",
     # Step 11: complete Circle CCTP transfers into Stellar (forwarder whitelisted by deploy.py).
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
@@ -98,8 +98,9 @@ env = {
     "TEST_MARKET_MARKETS": ";".join([f'{USTRY_SAC}:{c["ustry"]["soroswap_pair"]}'] + [f"{S2_ASSETS[code]}:{pair}" for code, pair in S2_POOLS.items()]), "TEST_MARKET_ROUTER": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
     "KEEPER_ACCOUNT_FACTORY": ct["account_factory"], "KEEPER_USDC": c["assets"]["USDC"],  # renew every passkey account
     # 22 Dec 2026 (rent safety): what a $1 deposit into each dollar basket reads is found by simulating one from the faucet (it
-    # holds test USDC; nothing is signed), and kept alive. Rent budget: testnet's rent is ~340x normal while its storage is over
-    # target, and keeping the basket code alive alone costs ~2,900 XLM a day; the mainnet default is 500.
+    # holds test USDC; nothing is signed), and kept alive. Rent budget: on 22 Dec testnet's rent was ~340x normal while its storage
+    # was over target (keeping the basket code alive alone cost ~2,900 XLM a day) until SDF raised the target to 9 GB; the budget
+    # stays at 4,000 for the next spike. The mainnet default is 500.
     "KEEPER_PROBE_ACCOUNT": pub("faucet"),
     "KEEPER_PROBE_VAULTS": ",".join(v for v in (ct["vault"], ct["vault_treasury"], ct.get("s2_vault_world")) if v),
     "KEEPER_RENT_BUDGET_XLM_PER_DAY": "4000", "KEEPER_RENT_RESERVE_XLM": "500",
