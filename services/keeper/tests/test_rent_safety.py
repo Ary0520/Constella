@@ -315,3 +315,22 @@ def test_our_own_entries_found_by_the_probe_keep_our_longer_rule():
     K.renew_storage(net, [V], {}, K.TTL_MIN_DAYS, K.TTL_EXTEND_DAYS, False, probe=PROBE, probe_vaults=[V], now=1.0)
     tos = {x: t for xs, t, _ in net.sent for x in xs}
     assert tos[instance_key(V).to_xdr()] == K.TTL_EXTEND_DAYS * D and tos[code_key(ACTIVE).to_xdr()] == K.TTL_EXTEND_DAYS * D
+
+
+# ---------------------------------------------------------------- review, 22 Dec: new reads must not take the rent pass down
+def test_a_network_error_looking_up_waiting_code_keeps_the_last_answer_and_renews_the_rest():
+    class Flaky(Net):
+        def try_read(self, c, fn, *a):
+            raise ConnectionError("rpc reset")  # not a ChainError: try_read does not swallow it
+    supply = data_key(V, enum_key("TotalSupply")).to_xdr()
+    state = {"waiting_code": {"at": 0, "hashes": [PENDING.hex()]}}
+    net = Flaky(left={supply: 3, code_key(PENDING).to_xdr(): 4})
+    out = K.renew_storage(net, [V], state, 35, 60, False, upgradable=[V], factories=[F], now=10 ** 6)
+    assert supply in extended(net) and code_key(PENDING).to_xdr() in extended(net), "the last known waiting code is still renewed"
+    assert state["waiting_code"]["hashes"] == [PENDING.hex()] and out["waiting_code"] == 1
+
+
+def test_an_entry_held_by_an_account_is_described_without_crashing():
+    k = xdr.LedgerKey(type=xdr.LedgerEntryType.CONTRACT_DATA, contract_data=xdr.LedgerKeyContractData(
+        contract=Address(PROBE).to_xdr_sc_address(), key=scval.to_symbol("X"), durability=xdr.ContractDataDurability.PERSISTENT))
+    assert PROBE[:8] in K.describe(k.to_xdr())

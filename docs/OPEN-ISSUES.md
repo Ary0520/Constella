@@ -133,7 +133,7 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   more day for the 89.7 KB basket code: about 2,900 XLM). The Cash and Treasury Reserves had just been switched to the step-19 code,
   which had 4.6 days of rent left; the basket tops its code up to 7 days whenever it is used with under 6, so every deposit and
   withdrawal tried to pay that and was refused. The keeper renewed only code already in use, and gave up when not even its minimum
-  renewal fit one transaction. Paid ahead by hand the same night (to 15 days, about 26,000 test XLM from friendbot). The fix: the
+  renewal fit one transaction. Paid ahead by hand the same night, to 15 days (about 27,600 test XLM from friendbot in two runs). The fix: the
   keeper renews code waiting to be switched on, the token contracts and price entries a deposit reads, steps when a renewal is too
   large, and spends within a daily budget and above a reserve; switching code on refuses under 30 days of rent; the watchdog alarms
   near a network's storage target. Testnet's prices stay high until its state shrinks or SDF acts: a $1 first deposit costs 28-37 XLM

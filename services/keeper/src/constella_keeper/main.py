@@ -33,7 +33,7 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from stellar_sdk import StrKey, scval, xdr
+from stellar_sdk import Address, StrKey, scval, xdr
 
 from constella_keeper.chain import (MAX_FOOTPRINT_FEE, Chain, ChainError, TooCostly, code_key, data_key, enum_key, instance_key, proposal_scval,
                                     scalar_addr)
@@ -326,7 +326,10 @@ def describe(k: str) -> str:
         return "code " + key.contract_code.hash.hash.hex()[:8]
     if key.type != xdr.LedgerEntryType.CONTRACT_DATA:
         return key.type.name
-    cid = StrKey.encode_contract(key.contract_data.contract.contract_id.contract_id.hash)
+    try:
+        cid = Address.from_xdr_sc_address(key.contract_data.contract).address
+    except Exception:
+        cid = "?"
     inner = key.contract_data.key
     what = "instance" if inner.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE else str(scval.to_native(inner))[:40]
     return f"{cid[:8]} {what}"
@@ -482,13 +485,17 @@ def waiting_code(chain: Chain, upgradable, factories, state: Dict, now: float) -
         return [bytes.fromhex(h) for h in c["hashes"]]
     found: List[bytes] = []
     pick = lambda r, field: bytes(r[field]) if isinstance(r, dict) and r.get(field) is not None else None
-    for v in upgradable:
-        found.append(pick(chain.try_read(v, "get_pending_upgrade"), "wasm_hash"))
-    for f in factories:
-        found.append(pick(chain.try_read(f, "get_pending_vault_wasm"), "wasm_hash"))
-        found.append(pick(chain.try_read(f, "get_pending_account_wasm"), "wasm_hash"))
-        settings = chain.try_read(f, "get_settings")
-        found += [pick(settings, "vault_wasm_hash"), pick(settings, "account_wasm_hash")]
+    try:
+        for v in upgradable:
+            found.append(pick(chain.try_read(v, "get_pending_upgrade"), "wasm_hash"))
+        for f in factories:
+            found.append(pick(chain.try_read(f, "get_pending_vault_wasm"), "wasm_hash"))
+            found.append(pick(chain.try_read(f, "get_pending_account_wasm"), "wasm_hash"))
+            settings = chain.try_read(f, "get_settings")
+            found += [pick(settings, "vault_wasm_hash"), pick(settings, "account_wasm_hash")]
+    except Exception as e:  # the network, not the answer: keep the last list and look again next round
+        log(action="waiting-code-error", reason=f"{type(e).__name__}: {str(e)[:160]}")
+        return [bytes.fromhex(h) for h in (c or {}).get("hashes", [])]
     hashes = list(dict.fromkeys(h for h in found if h))
     state["waiting_code"] = {"at": now, "hashes": [h.hex() for h in hashes]}
     return hashes
