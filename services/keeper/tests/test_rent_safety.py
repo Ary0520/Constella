@@ -334,3 +334,71 @@ def test_an_entry_held_by_an_account_is_described_without_crashing():
     k = xdr.LedgerKey(type=xdr.LedgerEntryType.CONTRACT_DATA, contract_data=xdr.LedgerKeyContractData(
         contract=Address(PROBE).to_xdr_sc_address(), key=scval.to_symbol("X"), durability=xdr.ContractDataDurability.PERSISTENT))
     assert PROBE[:8] in K.describe(k.to_xdr())
+
+
+# ---------------------------------------------------------------- independent review, 22 Dec night
+class Archive(Net):
+    """Restoring costs `restore_xlm` per key; refuses above max_fee (default: one transaction's limit) like Chain does."""
+    def __init__(self, restore_xlm=1.0, **kw):
+        super().__init__(**kw)
+        self.restore_xlm, self.restored = restore_xlm, []
+
+    def restore(self, keys, max_fee=K.MAX_FOOTPRINT_FEE):
+        cost = self.restore_xlm * len(keys)
+        if cost > min(max_fee, K.MAX_FOOTPRINT_FEE) / 10_000_000:
+            raise TooCostly(f"restore would cost {cost:.0f} XLM")
+        for k in keys:
+            self.left[k.to_xdr()] = 0.5
+            self.restored.append(k.to_xdr())
+        return {"hash": "r", "fee": int(cost * 10_000_000)}
+
+
+def test_a_restore_is_paid_from_the_same_budget_and_booked():
+    gone = code_key(b"\x0b" * 32).to_xdr()
+    net = Archive(restore_xlm=40.0, left={gone: -1})
+    state = {}
+    budget = K.RentBudget(state.setdefault("rent_spend", []), now=1.0, per_day_xlm=1000, balance_xlm=None, reserve_xlm=0)
+    out = K.renew_keys(net, {gone: (days(-1), None)}, LATEST, 35, 60, budget=budget)
+    assert net.restored == [gone] and out["restored"] == 1
+    assert state["rent_spend"][0][1] == pytest.approx(40.0), "the restore is booked against today's budget"
+
+
+def test_a_restore_over_the_limit_or_the_budget_is_deferred_and_said(monkeypatch):
+    logs = []
+    monkeypatch.setattr(K, "log", lambda **kw: logs.append(kw))
+    gone = code_key(b"\x0c" * 32).to_xdr()
+    big = Archive(restore_xlm=300.0, left={gone: -1})  # over one transaction's 250 XLM even with no budget
+    out = K.renew_keys(big, {gone: (days(-1), None)}, LATEST, 35, 60)
+    assert big.restored == [] and out["deferred"] == 1 and out["failed"] == 0
+    assert any(x.get("action") == "rent-restore-deferred" for x in logs)
+    poor = Archive(restore_xlm=40.0, left={gone: -1})
+    budget = K.RentBudget([], now=1.0, per_day_xlm=30, balance_xlm=None, reserve_xlm=0)
+    out = K.renew_keys(poor, {gone: (days(-1), None)}, LATEST, 35, 60, budget=budget)
+    assert poor.restored == [] and out["deferred"] == 1
+
+
+def test_a_restore_never_carries_more_than_one_transactions_limit(monkeypatch):
+    from constella_keeper.chain import Chain
+    seen = []
+    monkeypatch.setattr(Chain, "_footprint", lambda self, what, op, data, max_fee=None: seen.append((what, max_fee)) or {"hash": "h"})
+    c = Chain.__new__(Chain)
+    c.restore([code_key(ACTIVE)])
+    c.restore([code_key(ACTIVE)], max_fee=10 ** 12)
+    c.restore([code_key(ACTIVE)], max_fee=7 * 10_000_000)
+    assert seen == [("restore", K.MAX_FOOTPRINT_FEE), ("restore", K.MAX_FOOTPRINT_FEE), ("restore", 7 * 10_000_000)]
+
+
+def test_one_failed_send_does_not_stop_the_rest_of_the_renewal(monkeypatch):
+    logs = []
+    monkeypatch.setattr(K, "log", lambda **kw: logs.append(kw))
+    first, second = code_key(b"\x0d" * 32).to_xdr(), code_key(b"\x0e" * 32).to_xdr()
+
+    class Busy(Net):
+        def extend(self, keys, to, max_fee=None):
+            if keys[0].to_xdr() == first and to < 60 * D:  # its stepped send is rejected by the network
+                raise K.ChainError("extend not accepted: TRY_AGAIN_LATER")
+            return super().extend(keys, to, max_fee)
+    net = Busy(left={first: 3, second: 4}, per_day={first: 10.0, second: 1.0})  # first: 60 days won't fit, so it steps
+    out = K.renew_keys(net, {first: (days(3), None), second: (days(4), None)}, LATEST, 35, 60)
+    assert second in extended(net), "the next entry is still renewed"
+    assert out["failed"] == 1 and any(x.get("action") == "extend-error" and "TRY_AGAIN_LATER" in x.get("reason", "") for x in logs)

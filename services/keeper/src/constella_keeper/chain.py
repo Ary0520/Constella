@@ -206,9 +206,11 @@ class Chain:
         fp = xdr.SorobanTransactionData.from_xdr(sim.transaction_data).resources.footprint
         return list(fp.read_only) + list(fp.read_write)
 
-    def restore(self, keys: List[xdr.LedgerKey]) -> Dict[str, Any]:
-        """RestoreFootprint: bring expired entries back (permissionless; the keeper pays)."""
-        return self._footprint("restore", lambda b: b.append_restore_footprint_op(), SorobanDataBuilder().set_read_write(keys).build())
+    def restore(self, keys: List[xdr.LedgerKey], max_fee: int = MAX_FOOTPRINT_FEE) -> Dict[str, Any]:
+        """RestoreFootprint: bring expired entries back (permissionless; the keeper pays). Refuses (TooCostly) above `max_fee`,
+        never above MAX_FOOTPRINT_FEE (review, 22 Dec 2026: restores had no limit at all)."""
+        return self._footprint("restore", lambda b: b.append_restore_footprint_op(), SorobanDataBuilder().set_read_write(keys).build(),
+                               min(max_fee, MAX_FOOTPRINT_FEE))
 
     def _footprint(self, what: str, op, data, max_fee: Optional[int] = None) -> Dict[str, Any]:
         acct = self.server.load_account(self.keeper)

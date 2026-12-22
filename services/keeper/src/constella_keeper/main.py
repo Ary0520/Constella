@@ -344,11 +344,26 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
     low = [k for k, (until, _) in found.items() if latest <= (until or 0) < latest + tier(k)[0] * DAY_LEDGERS]
     out = {"due": len(dead) + len(low), "restored": 0, "failed": 0}
     parse = lambda ks: [xdr.LedgerKey.from_xdr(k) for k in ks]
+
+    def paid(send, keys, *args):
+        """One footprint transaction, within one transaction's limit and, if set, today's budget and the reserve; booked."""
+        if budget is None:
+            return send(keys, *args)
+        fee = budget.max_fee()
+        if fee <= 0:
+            raise OutOfBudget("today's rent budget is used")
+        res = send(keys, *args, max_fee=fee)
+        budget.spend(int(res.get("fee", fee)))
+        return res
+
     for k in dead:  # one by one: restoring is rare and can be expensive
         try:
-            chain.restore(parse([k]))
+            paid(chain.restore, parse([k]))
             out["restored"] += 1
             low.append(k)
+        except TooCostly as e:  # review, 22 Dec 2026: restores obey the same limits as renewals
+            out["deferred"] = out.get("deferred", 0) + 1
+            log(action="rent-restore-deferred", entry=describe(k), reason=str(e)[:200])
         except Exception as e:
             out["failed"] += 1
             log(action="restore-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
@@ -360,15 +375,7 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
         batches += [rest[i:i + RENEW_BATCH] for i in range(0, len(rest), RENEW_BATCH)]
     batches.sort(key=lambda b: min(left[k] for k in b))  # what runs out first is renewed first
 
-    def ext(keys, to):
-        if budget is None:
-            return chain.extend(keys, to)
-        fee = budget.max_fee()
-        if fee <= 0:
-            raise OutOfBudget("today's rent budget is used")
-        res = chain.extend(keys, to, max_fee=fee)
-        budget.spend(int(res.get("fee", fee)))
-        return res
+    ext = lambda keys, to: paid(chain.extend, keys, to)
 
     for i, batch in enumerate(batches):
         if budget is not None and budget.max_fee() <= 0:
@@ -381,7 +388,12 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
             out.update(ext(parse(batch), hi))
         except TooCostly:
             for k in batch:   # one at a time, each as far as one transaction allows
-                got = _extend_as_far_as_fits(ext, xdr.LedgerKey.from_xdr(k), lo, hi, left[k])
+                try:
+                    got = _extend_as_far_as_fits(ext, xdr.LedgerKey.from_xdr(k), lo, hi, left[k])
+                except Exception as e:  # review, 22 Dec 2026: one rejected send must not stop the rest of the pass
+                    out["failed"] += 1
+                    log(action="extend-error", entry=describe(k), reason=f"{type(e).__name__}: {str(e)[:200]}")
+                    continue
                 if got == 0 and budget is not None and budget.max_fee() <= 0:
                     out["deferred"] = out.get("deferred", 0) + 1
                 elif got == 0:
