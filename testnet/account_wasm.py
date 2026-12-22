@@ -71,10 +71,9 @@ def main() -> None:
         waiting = {"account factory": bytes(p["wasm_hash"])} if p else {}
         rent = lambda h: code_rent.code_days_left(net.server, h)
         if cmd == "prepay":
-            args = [a for a in sys.argv[2:] if not a.startswith("--")]
-            target = float(args[0]) if args else code_rent.PREPAY_DAYS
-            if "--fund" in sys.argv:
-                code_rent.fund_from_friendbot(TESTNET, admin, int(sys.argv[sys.argv.index("--fund") + 1]))
+            target, fund = code_rent.prepay_args(sys.argv[2:])
+            if fund:
+                code_rent.fund_from_friendbot(TESTNET, admin, fund)
             payer = Chain(RPC, TESTNET, admin.secret)
             for where, h in waiting.items():
                 done = code_rent.prepay(payer.extend, lambda: rent(h), code_key(h), target, print)

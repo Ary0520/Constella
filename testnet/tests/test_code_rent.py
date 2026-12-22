@@ -98,3 +98,24 @@ def test_both_upgrade_scripts_switch_code_on_only_through_the_rent_check(script,
 def test_prepay_refuses_any_network_but_testnet_for_friendbot_funding():
     with pytest.raises(SystemExit):
         C.fund_from_friendbot("Public Global Stellar Network ; September 2015", object(), 1)
+
+
+# review, 22 Dec 2026: `prepay --fund 2` read the 2 as the target days.
+@pytest.mark.parametrize("argv, want", [
+    ([], (C.PREPAY_DAYS, 0)), (["40"], (40.0, 0)), (["--fund", "2"], (C.PREPAY_DAYS, 2)),
+    (["--fund", "2", "40"], (40.0, 2)), (["40", "--fund", "3"], (40.0, 3)),
+])
+def test_prepay_arguments(argv, want):
+    assert C.prepay_args(argv) == want
+
+
+@pytest.mark.parametrize("argv", [["--fund"], ["--fund", "x"], ["40", "50"], ["--bogus"], ["-5"]])
+def test_bad_prepay_arguments_are_refused(argv):
+    with pytest.raises(SystemExit):
+        C.prepay_args(argv)
+
+
+@pytest.mark.parametrize("script", ["vault_wasm.py", "account_wasm.py"])
+def test_both_scripts_read_prepay_arguments_one_way(script):
+    src = (ROOT / script).read_text()
+    assert "code_rent.prepay_args(sys.argv[2:])" in src and 'sys.argv.index("--fund")' not in src

@@ -106,10 +106,9 @@ def main() -> None:
         if why:
             sys.exit(f"refused, nothing sent: {why}")
     elif cmd == "prepay":
-        args = [a for a in sys.argv[2:] if not a.startswith("--")]
-        target = float(args[0]) if args else code_rent.PREPAY_DAYS
-        if "--fund" in sys.argv:
-            code_rent.fund_from_friendbot(TESTNET, admin, int(sys.argv[sys.argv.index("--fund") + 1]))
+        target, fund = code_rent.prepay_args(sys.argv[2:])
+        if fund:
+            code_rent.fund_from_friendbot(TESTNET, admin, fund)
         payer = Chain("https://soroban-testnet.stellar.org", TESTNET, keys["admin"])
         for where, h in waiting().items():
             print(f"{where}: code {h.hex()[:8]}…, {days(h)}; paying ahead to {target:g} days")

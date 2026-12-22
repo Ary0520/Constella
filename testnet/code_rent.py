@@ -86,6 +86,29 @@ def prepay(ext: Callable, days_left: Callable[[], Optional[float]], key, target_
     return {"reached": d is not None and d >= target_days, "days": d, "spent_xlm": spent, "why": "stopped after the round limit"}
 
 
+def prepay_args(argv) -> tuple:
+    """`prepay [DAYS] [--fund N]` in any order: (target days, friendbot accounts). Anything else is refused."""
+    days, fund, rest = PREPAY_DAYS, 0, list(argv)
+    seen_days = False
+    while rest:
+        a = rest.pop(0)
+        if a == "--fund":
+            if not rest or not rest[0].isdigit():
+                raise SystemExit("--fund needs a whole number of friendbot accounts")
+            fund = int(rest.pop(0))
+        elif not seen_days and not a.startswith("-"):
+            try:
+                days = float(a)
+            except ValueError:
+                raise SystemExit(f"prepay: {a!r} is not a number of days")
+            seen_days = True
+        else:
+            raise SystemExit(f"prepay: unexpected {a!r} (usage: prepay [DAYS] [--fund N])")
+    if days <= 0:
+        raise SystemExit("prepay: days must be above 0")
+    return days, fund
+
+
 def fund_from_friendbot(passphrase: str, payer: Keypair, n: int, horizon: str = "https://horizon-testnet.stellar.org") -> None:
     """Testnet only: create `n` friendbot accounts (10,000 test XLM each) and merge them into `payer`."""
     if passphrase != Network.TESTNET_NETWORK_PASSPHRASE:
