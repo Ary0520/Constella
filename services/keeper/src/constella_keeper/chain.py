@@ -174,14 +174,37 @@ class Chain:
                 out[e.key] = (e.live_until_ledger, e.xdr)
         return out
 
-    def wasm_hash(self, instance_entry_xdr: str) -> bytes:
+    def wasm_hash(self, instance_entry_xdr: str) -> Optional[bytes]:
+        """The code an instance runs; None for a built-in token contract (22 Dec 2026: token instances joined the renewal set)."""
         data = xdr.LedgerEntryData.from_xdr(instance_entry_xdr)
-        return bytes(data.contract_data.val.instance.executable.wasm_hash.hash)
+        ex = data.contract_data.val.instance.executable
+        if ex.type != xdr.ContractExecutableType.CONTRACT_EXECUTABLE_WASM:
+            return None
+        return bytes(ex.wasm_hash.hash)
 
-    def extend(self, keys: List[xdr.LedgerKey], extend_to: int) -> Dict[str, Any]:
-        """ExtendFootprintTTL (permissionless; the keeper pays) for `keys`. Refuses (TooCostly) above MAX_FOOTPRINT_FEE."""
+    def extend(self, keys: List[xdr.LedgerKey], extend_to: int, max_fee: int = MAX_FOOTPRINT_FEE) -> Dict[str, Any]:
+        """ExtendFootprintTTL (permissionless; the keeper pays) for `keys`. Refuses (TooCostly) above `max_fee`, never above
+        MAX_FOOTPRINT_FEE."""
         return self._footprint("extend", lambda b: b.append_extend_footprint_ttl_op(extend_to),
-                               SorobanDataBuilder().set_read_only(keys).build(), MAX_FOOTPRINT_FEE)
+                               SorobanDataBuilder().set_read_only(keys).build(), min(max_fee, MAX_FOOTPRINT_FEE))
+
+    def balance_xlm(self) -> float:
+        """The keeper's own XLM, from the ledger (the RPC; no Horizon)."""
+        key = xdr.LedgerKey(type=xdr.LedgerEntryType.ACCOUNT,
+                            account=xdr.LedgerKeyAccount(account_id=Keypair.from_public_key(self.keeper).xdr_account_id()))
+        e = self.server.get_ledger_entries([key]).entries
+        if not e:
+            raise ChainError("keeper account not found")
+        return xdr.LedgerEntryData.from_xdr(e[0].xdr).account.balance.int64 / 10_000_000
+
+    def deposit_footprint(self, vault: str, probe: str, amount: int = 10_000_000) -> List[xdr.LedgerKey]:
+        """Every ledger entry a $1 deposit by `probe` would touch (a simulation; nothing is signed or sent)."""
+        tx = self._tx(vault, "deposit", [scval.to_int128(amount), scval.to_address(probe), scval.to_address(probe), scval.to_address(probe)])
+        sim = self.server.simulate_transaction(tx)
+        if sim.error:
+            raise ChainError(f"deposit simulation failed: {sim.error[:300]}")
+        fp = xdr.SorobanTransactionData.from_xdr(sim.transaction_data).resources.footprint
+        return list(fp.read_only) + list(fp.read_write)
 
     def restore(self, keys: List[xdr.LedgerKey]) -> Dict[str, Any]:
         """RestoreFootprint: bring expired entries back (permissionless; the keeper pays)."""
@@ -205,7 +228,7 @@ class Chain:
         while time.time() < deadline:
             r = self.server.get_transaction(sent.hash)
             if r.status == GetTransactionStatus.SUCCESS:
-                return {"hash": sent.hash, "ledger": r.ledger}
+                return {"hash": sent.hash, "ledger": r.ledger, "fee": tx.transaction.fee}
             if r.status == GetTransactionStatus.FAILED:
                 raise ChainError(f"{what} failed on chain: {sent.hash}")
             time.sleep(1)

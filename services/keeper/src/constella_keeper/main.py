@@ -13,7 +13,9 @@ factories whose index - vault_count / vault_at - lists users' own vaults;
 step 3), KEEPER_INTERVAL_SECONDS (300), KEEPER_ONCE,
 KEEPER_DRY_RUN, KEEPER_STATE_FILE, KEEPER_DEADLINE_SECONDS (300),
 KEEPER_TTL_MIN_DAYS (35), KEEPER_TTL_EXTEND_DAYS (60) - above the contracts' own 29-day self-extension, KEEPER_SHARED_CONTRACTS and
-KEEPER_SHARED_WASM (shared passkey entries renewed with the baskets).
+KEEPER_SHARED_WASM (shared passkey entries renewed with the baskets), KEEPER_RENT_BUDGET_XLM_PER_DAY (500) and
+KEEPER_RENT_RESERVE_XLM (50): what renewals may spend in a day, and the balance they never touch, KEEPER_PROBE_ACCOUNT (an
+account holding a little USDC: a $1 deposit into each static vault is simulated to find the shared entries it reads).
 
 Storage rent (A1): contracts renew what a transaction touches; the keeper
 renews whatever is idle - the vault / policy / oracle / registry instances
@@ -30,7 +32,7 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from stellar_sdk import scval, xdr
+from stellar_sdk import StrKey, scval, xdr
 
 from constella_keeper.chain import (MAX_FOOTPRINT_FEE, Chain, ChainError, TooCostly, code_key, data_key, enum_key, instance_key, proposal_scval,
                                     scalar_addr)
@@ -242,34 +244,100 @@ RENEW_BATCH = 20
 MAX_RENEW_FEE_XLM = MAX_FOOTPRINT_FEE / 10_000_000
 
 
-def _extend_as_far_as_fits(chain, key, lo: int, hi: int) -> int:
-    """The furthest target in [lo, hi] ledgers one transaction can pay for, by halving; 0 if not even lo fits."""
-    try:
-        chain.extend([key], hi)
+# 22 Dec 2026: testnet's rent rose ~340x and not even the keeper's minimum renewal of the basket code (to 35 days) fit in one
+# transaction, so it gave up and the code decayed under the basket's own 6-day top-up. A step short of the minimum is still a
+# step away from that threshold: an hour is the smallest worth a transaction.
+MIN_STEP_LEDGERS = 720
+
+
+def _extend_as_far_as_fits(ext, key, lo: int, hi: int, floor: int = 0) -> int:
+    """The furthest target in [lo, hi] ledgers one transaction can pay for, by halving. If not even `lo` fits, the furthest
+    step above `floor` (the ledgers the entry has left) that fits, at least an hour; 0 if nothing fits. `ext(keys, to)` pays."""
+    def fits(to: int) -> bool:
+        try:
+            ext([key], to)
+            return True
+        except TooCostly:
+            return False
+    if fits(hi):
         return hi
-    except TooCostly:
-        pass
-    try:
-        chain.extend([key], lo)
-    except TooCostly:
+    if fits(lo):
+        best = lo
+    elif floor > 0 and lo - floor > MIN_STEP_LEDGERS and fits(floor + MIN_STEP_LEDGERS):
+        best, hi = floor + MIN_STEP_LEDGERS, lo
+    else:
         return 0
-    best = lo
     for _ in range(10):
         mid = (best + hi) // 2
         if mid <= best:
             break
-        try:
-            chain.extend([key], mid)
+        if fits(mid):
             best = mid
-        except TooCostly:
+        else:
             hi = mid
     return best
 
 
-def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, extend_days: int) -> Dict:
-    """Restore what has expired, then extend everything below `min_days`, in batches that fail on their own."""
+# 22 Dec 2026: nothing bounded what the keeper spends on rent. A day's budget (KEEPER_RENT_BUDGET_XLM_PER_DAY) and a reserve
+# it never spends into (KEEPER_RENT_RESERVE_XLM), so a rent spike cannot drain the account it trades and settles claims with.
+# On mainnet a day's renewals cost a few XLM; testnet sets its own budget while its rent is high.
+RENT_BUDGET_XLM_PER_DAY = 500
+RENT_RESERVE_XLM = 50
+# Less room than this and today's budget counts as used (a budget spent in halving steps never reaches exactly zero).
+MIN_RENT_FEE = 10_000_000
+
+
+class OutOfBudget(TooCostly):
+    """Today's rent budget, or the keeper's balance above its reserve, is used up; nothing was sent."""
+
+
+class RentBudget:
+    def __init__(self, book: List, now: float, per_day_xlm: float, balance_xlm: Optional[float], reserve_xlm: float):
+        book[:] = [e for e in book if now - e[0] < 86400]  # [[time, xlm], ...] kept in the keeper's state
+        self.book, self.now, self.per_day, self.balance, self.reserve = book, now, per_day_xlm, balance_xlm, reserve_xlm
+
+    def spent(self) -> float:
+        return sum(x for _, x in self.book)
+
+    def max_fee(self) -> int:
+        """Stroops the next renewal may cost: one transaction's own limit, today's budget, and the balance above the reserve."""
+        room = self.per_day - self.spent()
+        if self.balance is not None:
+            room = min(room, self.balance - self.reserve)
+        fee = min(MAX_FOOTPRINT_FEE, int(room * 10_000_000))
+        return fee if fee >= MIN_RENT_FEE else 0
+
+    def spend(self, stroops: int) -> None:
+        self.book.append([self.now, stroops / 10_000_000])
+        if self.balance is not None:
+            self.balance -= stroops / 10_000_000
+
+
+def budget_from_env(env, state: Dict, now: float, balance_xlm: Optional[float]) -> RentBudget:
+    return RentBudget(state.setdefault("rent_spend", []), now, float(env.get("KEEPER_RENT_BUDGET_XLM_PER_DAY", RENT_BUDGET_XLM_PER_DAY)),
+                      balance_xlm, float(env.get("KEEPER_RENT_RESERVE_XLM", RENT_RESERVE_XLM)))
+
+
+def describe(k: str) -> str:
+    """A ledger key in a log line: 'code 26fbd1e4' or 'CDE52J3M instance'."""
+    key = xdr.LedgerKey.from_xdr(k)
+    if key.type == xdr.LedgerEntryType.CONTRACT_CODE:
+        return "code " + key.contract_code.hash.hash.hex()[:8]
+    if key.type != xdr.LedgerEntryType.CONTRACT_DATA:
+        return key.type.name
+    cid = StrKey.encode_contract(key.contract_data.contract.contract_id.contract_id.hash)
+    inner = key.contract_data.key
+    what = "instance" if inner.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE else str(scval.to_native(inner))[:40]
+    return f"{cid[:8]} {what}"
+
+
+def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, extend_days: int, budget: Optional[RentBudget] = None,
+               tiers: Optional[Dict[str, tuple]] = None) -> Dict:
+    """Restore what has expired, then extend everything below its minimum, most urgent first, in batches that fail on their
+    own. `tiers` gives some keys their own (min_days, extend_days); `budget` bounds what is spent."""
+    tier = lambda k: (tiers or {}).get(k, (min_days, extend_days))
     dead = [k for k, (until, _) in found.items() if (until or 0) < latest]
-    low = [k for k, (until, _) in found.items() if latest <= (until or 0) < latest + min_days * DAY_LEDGERS]
+    low = [k for k, (until, _) in found.items() if latest <= (until or 0) < latest + tier(k)[0] * DAY_LEDGERS]
     out = {"due": len(dead) + len(low), "restored": 0, "failed": 0}
     parse = lambda ks: [xdr.LedgerKey.from_xdr(k) for k in ks]
     for k in dead:  # one by one: restoring is rare and can be expensive
@@ -280,20 +348,47 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
         except Exception as e:
             out["failed"] += 1
             log(action="restore-error", reason=f"{type(e).__name__}: {str(e)[:200]}")
+    left = {k: max(0, (found[k][0] or 0) - latest) for k in low}
     is_code = lambda k: xdr.LedgerKey.from_xdr(k).type == xdr.LedgerEntryType.CONTRACT_CODE
     batches = [[k] for k in low if is_code(k)]
-    rest = [k for k in low if not is_code(k)]
-    batches += [rest[i:i + RENEW_BATCH] for i in range(0, len(rest), RENEW_BATCH)]
-    for batch in batches:
+    for t in dict.fromkeys(tier(k) for k in low if not is_code(k)):
+        rest = sorted((k for k in low if not is_code(k) and tier(k) == t), key=lambda k: left[k])
+        batches += [rest[i:i + RENEW_BATCH] for i in range(0, len(rest), RENEW_BATCH)]
+    batches.sort(key=lambda b: min(left[k] for k in b))  # what runs out first is renewed first
+
+    def ext(keys, to):
+        if budget is None:
+            return chain.extend(keys, to)
+        fee = budget.max_fee()
+        if fee <= 0:
+            raise OutOfBudget("today's rent budget is used")
+        res = chain.extend(keys, to, max_fee=fee)
+        budget.spend(int(res.get("fee", fee)))
+        return res
+
+    for i, batch in enumerate(batches):
+        if budget is not None and budget.max_fee() <= 0:
+            out["deferred"] = out.get("deferred", 0) + sum(len(b) for b in batches[i:])
+            log(action="rent-budget-used", spent_today_xlm=round(budget.spent(), 2), per_day_xlm=budget.per_day,
+                deferred=out["deferred"], first=describe(batch[0]))
+            break
+        lo, hi = (d * DAY_LEDGERS for d in tier(batch[0]))
         try:
-            out.update(chain.extend(parse(batch), extend_days * DAY_LEDGERS))
+            out.update(ext(parse(batch), hi))
         except TooCostly:
             for k in batch:   # one at a time, each as far as one transaction allows
-                got = _extend_as_far_as_fits(chain, xdr.LedgerKey.from_xdr(k), min_days * DAY_LEDGERS, extend_days * DAY_LEDGERS)
-                if got == 0:
+                got = _extend_as_far_as_fits(ext, xdr.LedgerKey.from_xdr(k), lo, hi, left[k])
+                if got == 0 and budget is not None and budget.max_fee() <= 0:
+                    out["deferred"] = out.get("deferred", 0) + 1
+                elif got == 0:
                     out["failed"] += 1
-                    log(action="extend-error", reason=f"too costly even to {min_days} days in one transaction")
-                elif got < extend_days * DAY_LEDGERS:
+                    log(action="rent-unaffordable", entry=describe(k), days_left=round(left[k] / DAY_LEDGERS, 2),
+                        reason=f"not even an hour more fits in one transaction "
+                               f"({(budget.max_fee() if budget else MAX_FOOTPRINT_FEE) / 10_000_000:.0f} XLM at most)")
+                elif got < lo:
+                    out["stepped"] = out.get("stepped", 0) + 1
+                    log(action="rent-stepped", entry=describe(k), days_left=round(got / DAY_LEDGERS, 2), wanted=lo // DAY_LEDGERS)
+                elif got < hi:
                     out["shortened"] = out.get("shortened", 0) + 1
         except Exception as e:
             out["failed"] += len(batch)
@@ -302,7 +397,7 @@ def renew_keys(chain: Chain, found: Dict[str, Any], latest: int, min_days: int, 
 
 
 def renew_accounts(chain: Chain, account_factory: str, vault_factories, vaults, usdc: str, state: Dict, min_days: int, extend_days: int,
-                   dry_run: bool) -> Dict:
+                   dry_run: bool, budget: Optional[RentBudget] = None) -> Dict:
     """Every passkey account we created: its contract and its USDC balance (live 19 Dec 2026: an idle account expired after
     30 days, and restoring it cost more than the relayer may pay, so its owner was locked out)."""
     st = state.setdefault("accounts", {"cursor": None, "known": [], "owners_checked": []})
@@ -329,26 +424,108 @@ def renew_accounts(chain: Chain, account_factory: str, vault_factories, vaults, 
     out = {"action": "account-rent", "accounts": len(st["known"])}
     if dry_run:
         return out
-    return {**out, **renew_keys(chain, found, latest, min_days, extend_days)}
+    return {**out, **renew_keys(chain, found, latest, min_days, extend_days, budget=budget)}
+
+
+# 22 Dec 2026: shared things other contracts top up on the user's account. The test-token contracts (built in, no code of their
+# own) top their instance up to 7 days when used with under 6; a deposit also reads price entries of other contracts (RedStone's
+# CETES at 2.1 days). Kept above 12 days: past the 6-day rules, and the watchdog's 10-day alarm then means renewal is failing.
+TOUCHED_MIN_DAYS = 12
+TOUCHED_EXTEND_DAYS = 30
+# What a deposit reads, found by simulating one (KEEPER_PROBE_ACCOUNT holds a little of the basket's currency; nothing is sent).
+PROBE_EVERY_S = 6 * 3600
+PROBE_AMOUNT = 10_000_000
+WAITING_CODE_EVERY_S = 3600
+
+
+def shared_in_footprint(keys, probe: str) -> List[xdr.LedgerKey]:
+    """The entries of a deposit's footprint that every holder shares: persistent contract data and code, minus anything of the
+    probe's own (its balance, its signature nonce) and classic entries (accounts, trust lines: no rent)."""
+    mine = StrKey.decode_ed25519_public_key(probe)
+    out = []
+    for k in keys:
+        if k.type == xdr.LedgerEntryType.CONTRACT_CODE:
+            out.append(k)
+        elif (k.type == xdr.LedgerEntryType.CONTRACT_DATA and k.contract_data.durability == xdr.ContractDataDurability.PERSISTENT
+              and mine not in k.contract_data.key.to_xdr_bytes()):
+            out.append(k)
+    return out
+
+
+def probe_keys(chain: Chain, probe: Optional[str], vaults, state: Dict, now: float) -> List[str]:
+    """Every shared entry a $1 deposit into each of `vaults` reads, re-simulated every PROBE_EVERY_S; a failed simulation keeps
+    the last answer."""
+    if not probe:
+        return []
+    cache = state.setdefault("probe", {})
+    out: List[str] = []
+    for v in vaults:
+        c = cache.get(v)
+        if c is None or now - c.get("at", 0) >= PROBE_EVERY_S:
+            try:
+                keys = [k.to_xdr() for k in shared_in_footprint(chain.deposit_footprint(v, probe), probe)]
+                c = cache[v] = {"at": now, "keys": keys}
+            except Exception as e:
+                log(action="rent-probe-error", vault=v, reason=f"{type(e).__name__}: {str(e)[:160]}")
+        out += (c or {}).get("keys", [])
+    return list(dict.fromkeys(out))
+
+
+def waiting_code(chain: Chain, upgradable, factories, state: Dict, now: float) -> List[bytes]:
+    """Code that is not in use yet but will be: a shared basket's pending upgrade, a factory's pending code and the code it
+    deploys for new baskets or accounts (22 Dec 2026: the new basket code went live with 4.6 days of rent). Looked up hourly."""
+    if not upgradable and not factories:
+        return []
+    c = state.get("waiting_code")
+    if c and now - c.get("at", 0) < WAITING_CODE_EVERY_S:
+        return [bytes.fromhex(h) for h in c["hashes"]]
+    found: List[bytes] = []
+    pick = lambda r, field: bytes(r[field]) if isinstance(r, dict) and r.get(field) is not None else None
+    for v in upgradable:
+        found.append(pick(chain.try_read(v, "get_pending_upgrade"), "wasm_hash"))
+    for f in factories:
+        found.append(pick(chain.try_read(f, "get_pending_vault_wasm"), "wasm_hash"))
+        found.append(pick(chain.try_read(f, "get_pending_account_wasm"), "wasm_hash"))
+        settings = chain.try_read(f, "get_settings")
+        found += [pick(settings, "vault_wasm_hash"), pick(settings, "account_wasm_hash")]
+    hashes = list(dict.fromkeys(h for h in found if h))
+    state["waiting_code"] = {"at": now, "hashes": [h.hex() for h in hashes]}
+    return hashes
 
 
 def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days: int, dry_run: bool,
-                  shared_contracts=(), shared_wasm=()) -> Dict:
+                  shared_contracts=(), shared_wasm=(), upgradable=(), factories=(), probe: Optional[str] = None, probe_vaults=(),
+                  budget: Optional[RentBudget] = None, now: Optional[float] = None) -> Dict:
+    now = time.time() if now is None else now
     # Vaults share entries (tokens, registry, code): the RPC rejects a request
     # naming a key twice, so every key appears once (found live 1 Dec 2026).
     uniq: Dict[str, xdr.LedgerKey] = {}
+    touched: Dict[str, xdr.LedgerKey] = {}
     for v in vaults:
+        mine = scalar_addr(v).to_xdr()
         for k in rent_keys(chain, v, state):
             uniq.setdefault(k.to_xdr(), k)
+            # the vault's balance in a token: that token contract's instance is touched by every deposit too
+            inner = k.contract_data.key if k.type == xdr.LedgerEntryType.CONTRACT_DATA else None
+            if inner is not None and inner.type == xdr.SCValType.SCV_VEC and inner.vec and len(inner.vec.sc_vec) == 2 \
+                    and inner.vec.sc_vec[0] == scval.to_symbol("Balance") and inner.vec.sc_vec[1].to_xdr() == mine:
+                t = instance_key(StrKey.encode_contract(k.contract_data.contract.contract_id.contract_id.hash))
+                touched.setdefault(t.to_xdr(), t)
     # Shared passkey entries (found live 4 Dec 2026): renewed in the same pass.
     shared = {instance_key(c).to_xdr() for c in shared_contracts}
     for c in shared_contracts:
         uniq.setdefault(instance_key(c).to_xdr(), instance_key(c))
     keys = list(uniq.values())
     found = chain.live_until(keys)
-    codes = {chain.wasm_hash(x) for k, (_, x) in found.items()
-             if xdr.LedgerKey.from_xdr(k).contract_data.key.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE}
+    codes = set()
+    for k, (_, x) in found.items():
+        if xdr.LedgerKey.from_xdr(k).contract_data.key.type == xdr.SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE:
+            h = chain.wasm_hash(x)
+            if h:  # a built-in token contract has no code of its own
+                codes.add(h)
     codes |= set(shared_wasm)
+    waiting = waiting_code(chain, upgradable, factories, state, now)
+    codes |= set(waiting)
     shared |= {code_key(h).to_xdr() for h in shared_wasm}
     code_keys = list({ck.to_xdr(): ck for ck in (code_key(h) for h in codes)}.values())
     found.update(chain.live_until(code_keys))
@@ -356,9 +533,7 @@ def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days:
     due = [k for k, (until, _) in found.items() if (until or 0) - latest < min_days * DAY_LEDGERS]
     missing = len({k.to_xdr() for k in keys}) - len([k for k in found if k not in {c.to_xdr() for c in code_keys}])
     result = {"action": "rent", "checked": len(found), "due": len(due), "absent": missing,
-              "shared": len([k for k in found if k in shared])}
-    if due and not dry_run:
-        result.update(renew_keys(chain, {k: found[k] for k in due}, latest, min_days, extend_days))
+              "shared": len([k for k in found if k in shared]), "waiting_code": len(waiting)}
     # Blend's own rule needs a longer horizon (see BLEND_MIN_DAYS).
     blend: Dict[str, xdr.LedgerKey] = {}
     for v in vaults:
@@ -370,8 +545,20 @@ def renew_storage(chain: Chain, vaults, state: Dict, min_days: int, extend_days:
     bfound = chain.live_until(list(blend.values())) if blend else {}
     bdue = [k for k, (until, _) in bfound.items() if (until or 0) - latest < BLEND_MIN_DAYS * DAY_LEDGERS]
     result["blend_due"] = len(bdue)
-    if bdue and not dry_run:
-        result["blend"] = renew_keys(chain, {k: bfound[k] for k in bdue}, latest, BLEND_MIN_DAYS, BLEND_EXTEND_DAYS)
+    # What other contracts top up on the user's account: the tokens' instances and what a deposit reads (TOUCHED_MIN_DAYS).
+    for x in probe_keys(chain, probe, probe_vaults, state, now):
+        touched.setdefault(x, xdr.LedgerKey.from_xdr(x))
+    for x in list(touched):
+        if x in found or x in bfound:  # already kept on a longer rule
+            del touched[x]
+    tfound = chain.live_until(list(touched.values())) if touched else {}
+    tdue = [k for k, (until, _) in tfound.items() if (until or 0) - latest < TOUCHED_MIN_DAYS * DAY_LEDGERS]
+    result["touched_due"] = len(tdue)
+    if (due or bdue or tdue) and not dry_run:
+        tiers = {**{k: (BLEND_MIN_DAYS, BLEND_EXTEND_DAYS) for k in bdue}, **{k: (TOUCHED_MIN_DAYS, TOUCHED_EXTEND_DAYS) for k in tdue}}
+        todo = {**{k: found[k] for k in due}, **{k: bfound[k] for k in bdue}, **{k: tfound[k] for k in tdue}}
+        done = renew_keys(chain, todo, latest, min_days, extend_days, budget=budget, tiers=tiers)
+        result.update({k: v for k, v in done.items() if k != "due"})
     return result
 
 
@@ -420,7 +607,11 @@ def discover_vaults(read: Callable[..., Any], static: List[str], factories: List
 
 
 def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
-         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None, helper=None) -> None:
+         ttl_min_days: int = TTL_MIN_DAYS, ttl_extend_days: int = TTL_EXTEND_DAYS, shared=((), ()), accounts=None, helper=None,
+         rent: Optional[Dict] = None) -> None:
+    """`rent` (optional): {"budget": RentBudget, "upgradable": shared baskets, "factories": factories whose next code is
+    renewed, "probe": an account holding a little USDC, "probe_vaults": baskets whose deposit is simulated}."""
+    rent = rent or {}
     short = []  # trades our test market could not take in full
     for v in vaults:
         try:
@@ -445,12 +636,15 @@ def tick(chain: Chain, vaults, state: Dict, dry_run: bool, deadline_s: int,
         except Exception as e:
             log(action="test-market-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
     try:
-        log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run, *shared))
+        log(**renew_storage(chain, vaults, state, ttl_min_days, ttl_extend_days, dry_run, *shared, upgradable=rent.get("upgradable", ()),
+                            factories=rent.get("factories", ()), probe=rent.get("probe"), probe_vaults=rent.get("probe_vaults", ()),
+                            budget=rent.get("budget")))
     except Exception as e:
         log(action="rent-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
     if accounts:
         try:
-            log(**renew_accounts(chain, accounts["factory"], accounts["vault_factories"], vaults, accounts["usdc"], state, ttl_min_days, ttl_extend_days, dry_run))
+            log(**renew_accounts(chain, accounts["factory"], accounts["vault_factories"], vaults, accounts["usdc"], state, ttl_min_days, ttl_extend_days, dry_run,
+                                 budget=rent.get("budget")))
         except Exception as e:
             log(action="account-rent-error", reason=f"{type(e).__name__}: {str(e)[:300]}")
 
@@ -485,10 +679,18 @@ def cli() -> None:
     log(action="start", keeper=chain.keeper, vaults=vaults, factories=factories, dry_run=dry)
     while True:
         state = load_state(state_file)
+        try:
+            balance = chain.balance_xlm()
+        except Exception as e:  # unreadable for a moment: today's budget still binds
+            balance = None
+            log(action="balance-error", reason=f"{type(e).__name__}: {str(e)[:120]}")
+        rent = {"budget": budget_from_env(env, state, time.time(), balance), "upgradable": vaults,
+                "factories": factories + ([env["KEEPER_ACCOUNT_FACTORY"]] if env.get("KEEPER_ACCOUNT_FACTORY") else []),
+                "probe": env.get("KEEPER_PROBE_ACCOUNT") or None, "probe_vaults": vaults}
         tick(chain, discover_vaults(chain.read, vaults, factories, state), state, dry, deadline_s, int(env.get("KEEPER_TTL_MIN_DAYS", TTL_MIN_DAYS)),
              int(env.get("KEEPER_TTL_EXTEND_DAYS", TTL_EXTEND_DAYS)), shared_from_env(env),
              {"factory": env["KEEPER_ACCOUNT_FACTORY"], "vault_factories": factories, "usdc": env["KEEPER_USDC"]}
-             if env.get("KEEPER_ACCOUNT_FACTORY") and env.get("KEEPER_USDC") else None, helper)
+             if env.get("KEEPER_ACCOUNT_FACTORY") and env.get("KEEPER_USDC") else None, helper, rent)
         save_state(state_file, state)
         if env.get("KEEPER_ONCE") == "1":
             return

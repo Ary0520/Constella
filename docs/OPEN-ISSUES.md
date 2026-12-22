@@ -128,6 +128,17 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   the USDC on hand and the 10% cash floor (`check_redemption_liquidity`); exits over about 39% of the basket are refused by that floor.
   The keeper sells back down afterwards. A separate review on 21 Dec found that no mix of these assets avoids it. Leaving "as it is"
   (in kind) is not affected.
+- **New code went live with almost no rent, and the shared dollar baskets froze (high) - 22 Dec 2026, fix on branch
+  `ops/rent-safety`, open until merged:** testnet's live contract storage passed its 7 GB target and rent rose about 340 times (one
+  more day for the 89.7 KB basket code: about 2,900 XLM). The Cash and Treasury Reserves had just been switched to the step-19 code,
+  which had 4.6 days of rent left; the basket tops its code up to 7 days whenever it is used with under 6, so every deposit and
+  withdrawal tried to pay that and was refused. The keeper renewed only code already in use, and gave up when not even its minimum
+  renewal fit one transaction. Paid ahead by hand the same night (to 15 days, about 26,000 test XLM from friendbot). The fix: the
+  keeper renews code waiting to be switched on, the token contracts and price entries a deposit reads, steps when a renewal is too
+  large, and spends within a daily budget and above a reserve; switching code on refuses under 30 days of rent; the watchdog alarms
+  near a network's storage target. Testnet's prices stay high until its state shrinks or SDF acts: a $1 first deposit costs 28-37 XLM
+  in network fees there now, over the relayer's 0.30 cap (mainnet is at 55% of its 3 GB target: the same renewal costs about
+  3,000 times less).
 - **Rent on large code is a real running cost (medium, mainnet):** on testnet today the 89.7 KB basket code costs about 0.09 XLM per
   KB-day (427 XLM to extend it from 7 to 60 days). The keeper now renews it in steps it can afford. Before mainnet, price each contract's
   code rent and decide who pays.
