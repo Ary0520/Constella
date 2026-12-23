@@ -132,6 +132,8 @@ Nobody outside the project should test the app before this is done.
 | P4 | DoraHacks submission, with the "built during this hackathon" section filled in | Both | Submitted before 29 Dec, 20:00 UTC | To do |
 
 ### Step 5: Grant form (draft 24 Dec, final 28 Dec)
+- **Current (23 Dec): the sprint plan is [MAINNET-BETA.md](MAINNET-BETA.md), and form version 3 is with the mentor.** The deliverables
+  and the budget in the two points below are replaced by it.
 - **Drafted 21 Dec:** [Constella Instawards Statement of Work](https://claude.ai/artifact/TXFccYT7aLUN837NPZAigE) (a shared doc
   the owner reviews and pastes into the form). Its open items are listed at its end (name, email, chapter lead, budget).
 - Deliverables, approved 21 Dec: (1) **baskets of the world's assets** (bonds of three countries, labelled test gold and bitcoin,
@@ -183,6 +185,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 23 Dec | Grant draft v3: a capped, invite-only, clearly unaudited mainnet beta with USDC and USTRY; CETES is the next asset (table in OPEN-ISSUES, "Mainnet: which assets are ready"). It changes STEP-20's "mainnet only after an outside audit" for this small beta only | Owner (sent to the mentor 23 Dec) |
 | 23 Dec | USTRY relies on one price source (RedStone) for now, in the small capped beta: an exception to the two-source rule | Owner |
 | 23 Dec | Grant deliverable 2 also covers Stella's option cards (built, to be finished and released) and building a basket by hand, on testnet with every asset, switched off on mainnet until personal baskets open there. Total stays $3,000 with a detailed breakdown; sprint start 30 Dec | Owner |
+| 23 Dec | A simple testnet/mainnet switch inside the app, so people can still try everything that isn't ready for mainnet. Planned for the grant sprint, not built before it (MAINNET-BETA.md) | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
