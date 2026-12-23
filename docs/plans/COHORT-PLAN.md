@@ -180,7 +180,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 22 Dec | Until the grant starts (4 Jan): non-grant work only (step-19 switch-on, fixes, open issues, polish, user conversations). Grant deliverables 2 and 3 are not built before then | Owner |
 | 22 Dec | The grant budget needs a full rework around a mainnet product: every service and launch cost audited and calculated (service names stay out of the form, per the mentor), before the SOW is final | Owner |
 | 23 Dec | Mainnet belongs in the grant, with at least one asset besides USDC. Nothing is removed for mainnet: each asset and feature gets a per-network switch | Owner |
-| 23 Dec | Grant draft v3: a capped, invite-only, clearly unaudited mainnet beta with USDC and USTRY; CETES is the next asset (table in OPEN-ISSUES, "Mainnet: which assets are ready"). It changes STEP-20's "mainnet only after an outside audit" for this small beta only | Proposed, owner reviewing |
+| 23 Dec | Grant draft v3: a capped, invite-only, clearly unaudited mainnet beta with USDC and USTRY; CETES is the next asset (table in OPEN-ISSUES, "Mainnet: which assets are ready"). It changes STEP-20's "mainnet only after an outside audit" for this small beta only | Owner (sent to the mentor 23 Dec) |
 | 23 Dec | USTRY relies on one price source (RedStone) for now, in the small capped beta: an exception to the two-source rule | Owner |
 | 23 Dec | Grant deliverable 2 also covers Stella's option cards (built, to be finished and released) and building a basket by hand, on testnet with every asset, switched off on mainnet until personal baskets open there. Total stays $3,000 with a detailed breakdown; sprint start 30 Dec | Owner |
 
@@ -216,7 +216,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 - **21-22 Dec, night:** STEP-20 phase 2 released (PRs #19-#22). **New baskets are made on stack 2:** Stella knows gold, bitcoin
   and Mexican and Brazilian bonds, and shows each basket's past range before signing. A new user built and funded a world basket live
   (STEP-20 log). Next: Stella v2's options and cards (`docs/plans/STELLA-V2.md`).
-- **23 Dec:** the mid-program build update is submitted (owner). Grant draft v3 is with the owner for review, not sent. Mainnet
+- **23 Dec:** the mid-program build update is submitted (owner). Grant draft v3 is sent to the mentor for review (owner); the chapter lead's name and the video link are still to come. Mainnet
   findings and the asset table are in OPEN-ISSUES. Waiting: the owner's yes to a pull request for
   `ops/rent-safety` (rent monitoring and renewal, built and tested, not released); the deliverable 1 video (25 Dec).
 - **21 Dec, evening:** STEP-20 phase 1 is live on testnet.
