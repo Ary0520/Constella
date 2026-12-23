@@ -127,21 +127,18 @@ feeds for every asset. Assets that aren't ready stay in the code, switched off o
 | Asset | Problem on mainnet | What we can do | Status |
 |---|---|---|---|
 | USDC | None found | Use it | Ready |
-| US Treasuries (USTRY) | One real price source (RedStone, which mirrors Etherfuse's own price). Soroswap pool about $93k, so about $90-150 per buy | Find a second independent source, or the owner approves an exception; buy in small steps | Planned for the beta, **price check proposed below** |
+| US Treasuries (USTRY) | One real price source (RedStone, which mirrors Etherfuse's own price). Soroswap pool about $93k, so about $90-150 per buy | Owner accepted one source for now (23 Dec), with the hourly price-move limit; say so on the risk page; buy in small steps | Planned for the beta **on one price source** (owner, 23 Dec) |
 | **Mexican bonds (CETES)** | The market is good (about $2.2M) but on Aquarius, which our baskets can't reach; the Soroswap pool is empty. Same single price source. Peso risk | **Build a small connector with Soroswap's interface that trades on Aquarius (no basket change expected; not built or tested yet), and find a second price source.** The connector would also open Aquarius's $2.2M USTRY pool | **Next in line**; a bonus in the grant sprint, not promised |
 | Brazilian bonds (TESOURO) | Aquarius only, about $113k: selling $1,000 costs about 1%, over our 0.5% rule. Same single price source. Real (BRL) risk | Reuse the CETES connector once the market is deeper | Wait |
 | Bitcoin (SolvBTC) | No direct USDC pair, only through XLM on Aquarius; the token contract carries a "migrating" flag; one key can pause or block it. Price feeds exist | Wait for the migration to settle, then a two-step route through the connector | Wait |
 | Gold (XAUM) | The USDC pool holds $3.80; selling about $1,000 through the other pool loses about 8.6%. Both price feeds come from the issuer | Nothing to build; re-check when a real market exists | Not possible now |
-| Euro (EURC), the fallback second asset | Three price feeds, but the Soroswap pool is only about $16k; Aquarius about $526k | Use it if USTRY's second price source can't be found | Fallback |
+| Euro (EURC), the fallback second asset | Three price feeds, but the Soroswap pool is only about $16k; Aquarius about $526k | Use it if USTRY becomes unusable | Fallback |
 
 **Second price for the bonds (checked 23 Dec).** No second provider found: Pyth lists none of the three bonds, Chainlink has no bond
-feed, and RedStone repeats Etherfuse's price. Proposal, **waiting for the owner's yes** because it is a check and not a full second
-feed: keep RedStone as the price, compare it with the real market price (Aquarius's USTRY and CETES pools, about $2.2M each), and stop
-buying and new deposits when they differ too much. The market price can only stop the basket, never set its value. Add a limit on
-how far the price may move in a day. Evidence: on Stellar's order book, USTRY's daily average stayed within about 0.1% of
-Etherfuse's price from 16 to 22 Dec, but single trades went as low as $1.00 on small volume ($100-1,400 a day), so the check must
-use a pool or an average, never the last trade. To prove first: reading the pool from our price contract, what it costs to force a
-stop, and that people can still leave during one. If refused or it fails: EURC.
+feed, and RedStone repeats Etherfuse's price. **Owner decision, 23 Dec: USTRY relies on RedStone alone for now.** The two-source rule still stands for every other asset. A
+stop based on the Aquarius market price was proposed and not taken; revisit it before the caps are raised. Known risk: if RedStone
+or Etherfuse publishes a wrong price, nothing independent catches it; the low caps and the hourly price-move limit (decided 21 Dec,
+not built yet) reduce the damage.
 
 USTRY, CETES and TESOURO can all be frozen or taken back by their issuer, also when a basket holds them.
 
