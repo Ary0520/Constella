@@ -44,7 +44,7 @@ Details: [docker/README-stellar-build.md](../docker/README-stellar-build.md).
 After building the release WASMs:
 
 ```bash
-./localnet/up.sh      # local Stellar node + every contract + relayer, keeper, watchdog, thesis API, mail sink
+./localnet/up.sh      # local Stellar node + core contracts + relayer, keeper, watchdog, thesis API, mail sink
 cd app && npm install && npm run dev:local   # http://localhost:5180
 ./localnet/down.sh    # stop it
 ```

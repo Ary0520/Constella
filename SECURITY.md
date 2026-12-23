@@ -2,8 +2,8 @@
 
 ## Status
 
-Constella runs on **Stellar testnet** only. Its contracts have **not been externally audited yet**; an audit comes
-before any mainnet launch. Testnet assets have no real value. The internal pre-audit review is in
+Constella runs on **Stellar testnet** only. Its contracts have **not been externally audited yet**; an outside audit
+comes before any public launch. A small, capped, invite-only mainnet beta, marked as not audited, may come first. Testnet assets have no real value. The internal pre-audit review is in
 [docs/audit](docs/audit/AUDIT-2026-11-15.md), and known issues are in [docs/OPEN-ISSUES.md](docs/OPEN-ISSUES.md).
 
 ## Reporting a vulnerability
@@ -36,7 +36,7 @@ to them directly.
 
 The model only drafts. Only a signed policy, bound on chain by its hash, can move funds:
 - the AI can choose only from the on-chain registry;
-- prices need at least two independent sources and fail closed;
-- admin keys cannot move user funds.
+- prices other than USDC (counted as $1) need at least two valid feeds and fail closed (for the bonds, both follow the issuer's own price);
+- no admin function withdraws user funds. Constella can change a shared basket's code or loosen its rules, only after 48 hours' public notice.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

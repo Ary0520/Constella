@@ -165,3 +165,12 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   figures to users (STEP-20, "Decided 21 Dec, night").
 - **Gold's past prices come from the National Bank of Ukraine's open data:** free to use with attribution, but the NBU builds its
   price from Bloomberg's rate, whose terms were not found. Covered by the same paid licence before mainnet.
+
+## Found 23 Dec 2026 while refreshing the README (open)
+- **A new basket shows a frightening yearly return.** The World Reserve page said "Realised -26.19% a year" two days after launch, with
+  a share worth 1.0002. `realisedApr` (`app/src/core/vaults.ts:65`) stretches any history of one day or more to a full year. Show the plain
+  change since the start until there is enough history (suggested: 90 days), and test it with a two-day history. App change, not deployed.
+- **The facts page is behind.** It leaves the World Reserve out of the baskets Constella runs, omits two admin powers (`set_pause_authority`,
+  `set_sleeves`), and says an audit comes before mainnet, while the plan is a capped, unaudited beta first (`app/src/core/facts.ts`).
+- **No on-chain limit on sudden price jumps.** Only our feeders have one, and test bitcoin is read without a feeder. The hourly price-move
+  limit in the grant plan covers this.
