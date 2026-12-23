@@ -67,9 +67,9 @@ bitcoin and foreign bonds were added.
 | **Your own basket** | Created with one signature. Deposit, withdraw, or see what it holds |
 | **Shared baskets** | **Cash Reserve** (dollars and lending), **Treasury Reserve** (adds US Treasuries) and **World Reserve** (dollars, three countries' bonds, test gold and test bitcoin) |
 | **Assets** | USDC, USDC lending on Blend, Etherfuse bonds from the US (USTRY), Mexico (CETES) and Brazil (TESOURO), plus test gold (TGOLD) and test bitcoin (TBTC) |
-| **Limits** | Part always kept in cash, a maximum per asset and per company, a maximum trade loss, and 48 hours' notice before rules can be loosened. Stella keeps bitcoin to 15% or less |
+| **Limits** | Part always kept in cash, a maximum per asset and per company (dollars excepted), a maximum trade loss, and 48 hours' notice before rules can be loosened. Stella keeps bitcoin to 15% or less |
 | **Borrowing** | Lock part of the Cash or Treasury Reserve and borrow USDC, then repay and unlock. The app stops at 70% of the real limit and tells you when your basket could be sold |
-| **Leaving** | Take dollars as fast as the markets allow, or take your share of each asset as it is (newer baskets and all three shared ones) |
+| **Leaving** | Take dollars as fast as the markets allow, or take your share of each asset as it is when dollars run short (newer baskets and all three shared ones). In shared baskets, a new deposit waits a day for that second way out |
 | **Freeze powers** | Each basket page says which issuers can freeze their token or take it back |
 | **Bridge** | USDC from Base or Ethereum test networks through Circle CCTP V2 |
 
@@ -81,6 +81,7 @@ bitcoin and foreign bonds were added.
 - **You can't borrow against** the World Reserve or your own private basket yet.
 - **The bonds really have one price source.** The contract needs two valid feeds (Etherfuse and RedStone), but both
   follow the issuer's own price.
+- **We relay most bond and gold prices ourselves** on testnet, from Etherfuse, RedStone and Reflector.
 - **Issuers can freeze their tokens.** Circle can freeze USDC. Etherfuse can freeze its bonds or take them back, and they
   are not available to US persons.
 - **Testnet markets are small,** so large trades fill slowly and part of a new basket can wait in cash.
@@ -99,7 +100,7 @@ flowchart LR
     U -- "one passkey signature" --> F[Basket factory]
     F --> V[Your basket<br/>one token]
     P[Policy contract<br/>your signed rules] --> V
-    O[Price oracle<br/>2 valid feeds needed] --> V
+    O[Price oracle<br/>2 valid feeds per asset,<br/>USDC counts as $1] --> V
     K[Keeper] -- "proposes trades" --> V
     V --> A[USDC · bonds · gold · bitcoin]
     SB[Shared basket token] -- "locked as collateral" --> L[Lending market]
@@ -110,15 +111,15 @@ flowchart LR
   ticker can't get in.
 - **Signed rules:** every trade is checked on chain against the rules you signed. If one check fails, the whole trade is
   undone.
-- **Careful pricing:** prices never come from the exchange we trade on. If feeds go stale, disagree or jump, the price stops
-  and so does trading in that asset.
+- **Careful pricing:** prices never come from the exchange we trade on. If feeds go stale or disagree, the price stops and
+  so does trading in that asset.
 
 ### Who controls what
 
 - **Your own basket:** you are its admin.
 - **Shared baskets:** Constella is the admin. It has no function to withdraw your money. It can pause a basket for up to 7
-  days, and it can change the code or trading route, but only after 48 hours' public notice.
-- **Every admin power** is listed on the [facts page](https://constella-app-rho.vercel.app/app/facts).
+  days, and it can change the code or trading route or loosen the rules, but only after 48 hours' public notice.
+- **The main basket admin powers** are listed on the [facts page](https://constella-app-rho.vercel.app/app/facts).
 
 More detail: **[Architecture](docs/ARCHITECTURE.md)** · [Build specification](docs/build-spec/README.md)
 
@@ -151,7 +152,7 @@ app/          React 19 + Vite product app (served at /app) and its tests / e2e f
 contracts/    Soroban smart contracts (Rust): vaults, policy, registry, oracles, accounts, recovery
 services/     Python services: thesis API (ai-engine), relayer, keeper, feeder, watchdog
 deploy/       One-container deployment (supervisor + proxy) used on Railway
-localnet/     One command: a local Stellar network with every contract and service
+localnet/     One command: a local Stellar network with the core contracts and services
 testnet/      Deployment and end-to-end scripts for Stellar testnet
 prototypes/   The landing page (served at /)
 docs/         Architecture, build spec, plans, audit, media
@@ -163,7 +164,7 @@ docs/         Architecture, build spec, plans, audit, media
 | `vault-factory` | Creates a user's own vault and binds its signed policy in one call |
 | `policy` | Stores each vault's signed rules (by hash) and validates every proposed rebalance |
 | `registry` | The closed, diligenced asset universe the AI may choose from |
-| `nav-oracle` | Multi-source prices with staleness, deviation and jump guards |
+| `nav-oracle` | Multi-source prices with staleness and deviation guards |
 | `collateral-oracle` | Quotes a basket's token to the lending market at its conservative value |
 | `smart-account` | Passkey smart account (OpenZeppelin `stellar-accounts`) |
 | `webauthn-verifier` | Shared passkey (secp256r1) signature verifier |

@@ -14,8 +14,8 @@ A short map of how the pieces fit. The full design lives in the
    hash, can make anything happen.
 3. **Closed universe:** the AI chooses only from assets that are active in the on-chain registry.
 4. **No network fees for passkey users:** fees, reserves and storage rent are sponsored, within daily limits.
-5. **Conservative pricing:** at least two valid feeds. Lenders see the lowest, shares use the middle value, and anything
-   stale or jumpy fails closed. For the bonds, both feeds follow the issuer's own price, so that is really one source.
+5. **Conservative pricing:** at least two valid feeds. Lenders and withdrawals use the lowest, deposits the median, and
+   stale or disagreeing feeds fail closed. For the bonds, both feeds follow the issuer's own price, so that is really one source.
 6. **Built on audited primitives:** OpenZeppelin `stellar-contracts` (accounts, vault maths). Constella's own
    contracts are **not audited yet**.
 
@@ -85,10 +85,10 @@ flowchart TB
    A plan outside the signed rules fails on chain.
 
 **3. Prices**
-- The NAV oracle needs two valid feeds for each asset: Etherfuse and RedStone for the bonds (USTRY, CETES, TESOURO),
+- The NAV oracle counts USDC as $1 and needs two valid feeds for every other asset: Etherfuse and RedStone for the bonds (USTRY, CETES, TESOURO),
   RedStone and Reflector for test gold and test bitcoin.
-- Each pushed source has its own feeder key. Staleness, deviation and jump guards apply. Collateral uses the
-  **lowest valid price**; share prices and trades use the median.
+- Each pushed source has its own feeder key. Staleness and deviation guards apply on chain; our feeders
+  also refuse sudden jumps. Lenders and withdrawals use the **lowest valid price**; deposits and trade checks use the median.
 - The collateral oracle quotes a vault share to lenders at its **conservative NAV**. That is the Collateral
   Passport.
 

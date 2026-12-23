@@ -36,7 +36,7 @@ to them directly.
 
 The model only drafts. Only a signed policy, bound on chain by its hash, can move funds:
 - the AI can choose only from the on-chain registry;
-- prices need at least two valid feeds and fail closed (for the bonds, both follow the issuer's own price);
-- no admin function withdraws user funds. Constella can change a shared basket's code, only after 48 hours' public notice.
+- prices other than USDC (counted as $1) need at least two valid feeds and fail closed (for the bonds, both follow the issuer's own price);
+- no admin function withdraws user funds. Constella can change a shared basket's code or loosen its rules, only after 48 hours' public notice.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
