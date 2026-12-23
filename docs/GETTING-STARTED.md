@@ -93,3 +93,5 @@ The production build puts the app under `/app` and the landing page (`prototypes
 `testnet/deploy.py` deploys the contracts, and `testnet/render_env.py` writes the services' environment.
 `testnet/push_railway_env.py` pushes that environment to the hosted container, which is defined in
 `deploy/services/`. Keys live outside the repository, in `~/.config/constella/testnet/`; never commit them.
+`--only KEY[,KEY...]` (exact names, or a prefix ending in `*`) pushes just those keys; without it, every key is pushed. After any
+push, check that the live app still reaches `/api` and `/relayer`.

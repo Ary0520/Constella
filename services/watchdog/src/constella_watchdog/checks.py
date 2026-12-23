@@ -18,8 +18,20 @@ STROOPS = 10_000_000
 class Reader:
     def __init__(self, rpc_url: str, passphrase: str, source: str):
         self.server = SorobanServer(rpc_url)
+        self.rpc_url = rpc_url
         self.passphrase = passphrase
         self.source = source
+
+    def state_size(self, rpc_url: Optional[str] = None):
+        """(live contract storage, its target) in bytes, on this network or the one at `rpc_url`."""
+        return state_size(self.server if rpc_url in (None, self.rpc_url) else SorobanServer(rpc_url))
+
+    def code_hash_days_left(self, wasm_hash: bytes) -> Optional[float]:
+        resp = self.server.get_ledger_entries([xdr.LedgerKey(type=xdr.LedgerEntryType.CONTRACT_CODE,
+                                                             contract_code=xdr.LedgerKeyContractCode(hash=xdr.Hash(wasm_hash)))])
+        if not resp.entries:
+            return None
+        return (resp.entries[0].live_until_ledger - resp.latest_ledger) / DAY_LEDGERS
 
     def read(self, contract: str, fn: str, *args: xdr.SCVal) -> Any:
         tx = (TransactionBuilder(self.server.load_account(self.source), self.passphrase, base_fee=100)
@@ -83,6 +95,58 @@ class Reader:
 
 def addr(a: Any) -> str:
     return getattr(a, "address", str(a))
+
+
+# 22 Dec 2026: testnet's live contract storage passed its 7 GB target and rent rose about 340 times; nothing warned.
+STATE_WARN = 0.9
+# The keeper keeps code, waiting code and the token contracts a basket holds above 12 days; under 10 means renewal is failing
+# and users are days from paying (the basket's code and the token contracts top themselves up under 6 days, on the user).
+RENT_FLOOR_DAYS = 10.0
+
+
+def state_size_from_entries(cost_xdr: str, window_xdr: str):
+    """(live contract storage, target) in bytes, from the CONTRACT_LEDGER_COST_V0 and LIVE_SOROBAN_STATE_SIZE_WINDOW settings."""
+    cost = xdr.LedgerEntryData.from_xdr(cost_xdr).config_setting.contract_ledger_cost
+    window = xdr.LedgerEntryData.from_xdr(window_xdr).config_setting.live_soroban_state_size_window
+    return int(window[-1].uint64), int(cost.soroban_state_target_size_bytes.int64)
+
+
+def state_size(server):
+    ids = (xdr.ConfigSettingID.CONFIG_SETTING_CONTRACT_LEDGER_COST_V0, xdr.ConfigSettingID.CONFIG_SETTING_LIVE_SOROBAN_STATE_SIZE_WINDOW)
+    keys = [xdr.LedgerKey(type=xdr.LedgerEntryType.CONFIG_SETTING, config_setting=xdr.LedgerKeyConfigSetting(config_setting_id=i)) for i in ids]
+    entries = server.get_ledger_entries(keys).entries
+    return state_size_from_entries(entries[0].xdr, entries[1].xdr)
+
+
+def check_state_size(label: str, live: int, target: int, warn: float = STATE_WARN) -> Finding:
+    pct = live * 100 / target
+    return Finding(f"state:{label}", live <= target * warn,
+                   f"{label} contract storage {live / 1e9:.2f} GB, {pct:.0f}% of its {target / 1e9:.0f} GB target",
+                   "Past the target, rent rises steeply for everyone on the network (testnet, 22 Dec 2026: about 340 times). Check "
+                   "that the keeper is funded and its rent budget covers the code it keeps alive; expect sponsored deposits to cost "
+                   "more than the relayer pays.")
+
+
+def check_rent_floor(label: str, days: Optional[float], floor: float = RENT_FLOOR_DAYS) -> Finding:
+    return Finding(f"rent-floor:{label}", days is not None and days >= floor,
+                   f"{label}: {days:.1f} days of rent left" if days is not None else f"{label}: ARCHIVED or missing",
+                   f"Under {floor:g} days the keeper's renewal is failing (it keeps these above 12). Read its 'rent-unaffordable' and "
+                   "'rent-budget-used' lines; on testnet, `python testnet/vault_wasm.py prepay` pays code ahead by hand.")
+
+
+def check_cap_revert(network: str, live: int, target: int, caps: Dict[str, int], normal: int) -> Finding:
+    """The relayer's deposit/redeem caps were raised for testnet's rent spike (owner, 22 Dec 2026 ~23:00 IST): once the network's
+    storage is back under its target, they go back."""
+    raised = {fn: c for fn, c in caps.items() if c > normal}
+    if not raised:
+        return Finding("relayer-cap:revert", True, f"relayer deposit/redeem caps at their normal {normal / STROOPS:.2f} XLM or less")
+    which = ", ".join(f"{fn} {c / STROOPS:g} XLM" for fn, c in sorted(raised.items()))
+    if live < target:
+        return Finding("relayer-cap:revert", False,
+                       f"{network} rent is normal again: put the relayer deposit/redeem caps back to {normal / STROOPS:.2f} XLM",
+                       f"Raised now: {which}. Storage {live / 1e9:.2f} GB of its {target / 1e9:.0f} GB target. Set RELAYER_FN_MAX_FEE "
+                       "on Railway back to testnet/render_env.py's values, then check the app still reaches /api and /relayer.")
+    return Finding("relayer-cap:revert", True, f"relayer caps raised for the rent spike ({which}); they go back once {network} storage is under its target")
 
 
 def check_balance(r: Reader, label: str, account: str, min_xlm: float) -> Finding:

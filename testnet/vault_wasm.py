@@ -9,7 +9,12 @@ Users' own baskets are upgraded only by their owners (each user is their basket'
     python testnet/vault_wasm.py status
     python testnet/vault_wasm.py propose [WASM]   # uploads it (default target/.../constella_vault_strategy.wasm), proposes everywhere
     python testnet/vault_wasm.py activate         # after the delays; safe to run again, skips what is done
+    python testnet/vault_wasm.py prepay [DAYS] [--fund N]   # pays the waiting code's rent ahead (default 35 days)
     python testnet/vault_wasm.py cancel           # withdraws every pending change
+
+`activate` refuses unless every code it switches on has 30 days of rent (22 Dec 2026: code switched on with 4.6 days froze the
+shared baskets while testnet's rent was high). `prepay` pays it from the admin account in steps one transaction can carry;
+`--fund N` first adds N x 10,000 test XLM from friendbot.
 
 Keys: ~/.config/constella/testnet/keys.json (admin). State: testnet/state/config.json.
 """
@@ -28,6 +33,10 @@ _ld = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ld)
 from stellar_sdk import Keypair, Network, scval  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "testnet"))
+import code_rent  # noqa: E402
+from constella_keeper.chain import Chain, code_key  # noqa: E402  (code_rent put this checkout's keeper first on the path)
+
 TESTNET = Network.TESTNET_NETWORK_PASSPHRASE
 WASM = ROOT / "contracts/target/wasm32v1-none/release/constella_vault_strategy.wasm"
 STATE = ROOT / "testnet/state/config.json"
@@ -42,14 +51,28 @@ def main() -> None:
     factory = cfg["contracts"]["vault_factory"]
     shared = {n: cfg["contracts"][k] for n, k in (("Cash Reserve", "vault"), ("Treasury Reserve", "vault_treasury")) if cfg["contracts"].get(k)}
     v = lambda c, fn: net.view(c, fn, [], admin.public_key)
+    rent = lambda h: code_rent.code_days_left(net.server, h)
+    days = lambda h: f"{rent(h):.1f} days of rent" if rent(h) is not None else "NOT LIVE"
+
+    def waiting() -> dict:
+        """{where: wasm hash} of every code waiting to be switched on."""
+        out = {}
+        p = v(factory, "get_pending_vault_wasm")
+        if p:
+            out["basket factory"] = bytes(p["wasm_hash"])
+        for name, vault in shared.items():
+            u = v(vault, "get_pending_upgrade")
+            if u:
+                out[name] = bytes(u["wasm_hash"])
+        return out
 
     def status() -> None:
         s = v(factory, "get_settings")
-        print("factory deploys:", bytes(s["vault_wasm_hash"]).hex())
+        print("factory deploys:", bytes(s["vault_wasm_hash"]).hex(), f"({days(bytes(s['vault_wasm_hash']))})")
         p = v(factory, "get_pending_vault_wasm")
         if p:
             eta = int(p.get("effective_at", p.get("executable_at", 0)))
-            print("factory pending:", bytes(p["wasm_hash"]).hex(), f"(in {max(0, eta - int(time.time()))} s)")
+            print("factory pending:", bytes(p["wasm_hash"]).hex(), f"(in {max(0, eta - int(time.time()))} s; {days(bytes(p['wasm_hash']))})")
         for name, vault in shared.items():
             u = v(vault, "get_pending_upgrade")
             try:
@@ -69,15 +92,28 @@ def main() -> None:
         cfg.setdefault("pending_wasm", {})["vault_strategy"] = h.hex()
         STATE.write_text(json.dumps(cfg, indent=1))
     elif cmd == "activate":
-        if v(factory, "get_pending_vault_wasm"):
-            net.invoke(admin, factory, "activate_vault_wasm", [])
-        for vault in shared.values():
-            if v(vault, "get_pending_upgrade"):
-                net.invoke(admin, vault, "execute_upgrade", [])
-        new = cfg.get("pending_wasm", {}).pop("vault_strategy", None)
-        if new:
-            cfg["wasm_hashes"]["vault_strategy"] = new
-        STATE.write_text(json.dumps(cfg, indent=1))
+        def switch_on() -> None:
+            if v(factory, "get_pending_vault_wasm"):
+                net.invoke(admin, factory, "activate_vault_wasm", [])
+            for vault in shared.values():
+                if v(vault, "get_pending_upgrade"):
+                    net.invoke(admin, vault, "execute_upgrade", [])
+            new = cfg.get("pending_wasm", {}).pop("vault_strategy", None)
+            if new:
+                cfg["wasm_hashes"]["vault_strategy"] = new
+            STATE.write_text(json.dumps(cfg, indent=1))
+        why = code_rent.guarded_activation(waiting(), rent, switch_on)
+        if why:
+            sys.exit(f"refused, nothing sent: {why}")
+    elif cmd == "prepay":
+        target, fund = code_rent.prepay_args(sys.argv[2:])
+        if fund:
+            code_rent.fund_from_friendbot(TESTNET, admin, fund)
+        payer = Chain("https://soroban-testnet.stellar.org", TESTNET, keys["admin"])
+        for where, h in waiting().items():
+            print(f"{where}: code {h.hex()[:8]}…, {days(h)}; paying ahead to {target:g} days")
+            done = code_rent.prepay(payer.extend, lambda: rent(h), code_key(h), target, print)
+            print(f"  {'done' if done['reached'] else 'stopped: ' + done['why']}: {done['days']} days, {done['spent_xlm']:.0f} XLM")
     elif cmd == "cancel":
         if v(factory, "get_pending_vault_wasm"):
             net.invoke(admin, factory, "cancel_vault_wasm", [])

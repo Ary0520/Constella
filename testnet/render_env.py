@@ -61,6 +61,8 @@ env = {
     # (measured 0.11-5.96 XLM on testnet 24 Nov 2026, the higher with restores).
     # create_vault_with_policy: 12 XLM (measured 8.67 XLM on 12 Dec 2026 after the shared entries were renewed; the
     # vault deploy writes and prepays its own storage). One-time per basket.
+    # 22 Dec 2026: raised by hand on Railway for testnet's rent spike and set back to these values the same night (OPEN-ISSUES).
+    # The watchdog's "relayer-cap:revert" check alarms if deposit/redeem stay above 0.30 XLM once the network's rent is normal.
     "RELAYER_FN_MAX_FEE": "deposit:3000000,redeem:3000000,add_device:30000000,create_vault_with_policy:120000000,set_guardians:30000000,finish:120000000,mint_and_forward:30000000,submit:15000000",
     # Step 11: complete Circle CCTP transfers into Stellar (forwarder whitelisted by deploy.py).
     "BRIDGE_ENABLED": "1", "BRIDGE_STATE_FILE": "/data/bridge.json",
@@ -95,6 +97,13 @@ env = {
     # step 20: every market the helper looks after (asset:pair; the oracle defaults to TEST_MARKET_ORACLE)
     "TEST_MARKET_MARKETS": ";".join([f'{USTRY_SAC}:{c["ustry"]["soroswap_pair"]}'] + [f"{S2_ASSETS[code]}:{pair}" for code, pair in S2_POOLS.items()]), "TEST_MARKET_ROUTER": "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD",
     "KEEPER_ACCOUNT_FACTORY": ct["account_factory"], "KEEPER_USDC": c["assets"]["USDC"],  # renew every passkey account
+    # 22 Dec 2026 (rent safety): what a $1 deposit into each dollar basket reads is found by simulating one from the faucet (it
+    # holds test USDC; nothing is signed), and kept alive. Rent budget: on 22 Dec testnet's rent was ~340x normal while its storage
+    # was over target (keeping the basket code alive alone cost ~2,900 XLM a day) until SDF raised the target to 9 GB; the budget
+    # stays at 4,000 for the next spike. The mainnet default is 500.
+    "KEEPER_PROBE_ACCOUNT": pub("faucet"),
+    "KEEPER_PROBE_VAULTS": ",".join(v for v in (ct["vault"], ct["vault_treasury"], ct.get("s2_vault_world")) if v),
+    "KEEPER_RENT_BUDGET_XLM_PER_DAY": "4000", "KEEPER_RENT_RESERVE_XLM": "500",
     # watchdog (log-only until the alert email is set up - see reminder)
     "WATCHDOG_NETWORK": "testnet", "WATCHDOG_SOURCE": pub("admin"), "WATCHDOG_VAULTS": ",".join(vaults),
     # Every basket the factories created; alarm at 15 days (keeper renews at 20).
@@ -113,6 +122,11 @@ env = {
                                 + [f'market helper {code}:{pub("test_market")}:{S2_ASSETS[code]}:{S2_HELPER_MIN[code]}' for code in S2_POOLS]),
     "WATCHDOG_KNOWN_OFF_TARGET": ",".join([ct["vault_eurc"], KNOWN_STUCK_EURO_BASKET]),
     "WATCHDOG_STATE_FILE": "/data/watchdog_state.json", "WATCHDOG_STATUS_FILE": "/data/watchdog_status.json",
+    # 22 Dec 2026 (rent safety): each network's storage against its target; code (current and waiting), shared contracts and the
+    # dollar and world baskets' token contracts under 10 days of rent.
+    "WATCHDOG_STATE_RPCS": "mainnet=https://mainnet.sorobanrpc.com",
+    "WATCHDOG_RENT_FACTORIES": ",".join([ct["vault_factory"], ct["account_factory"]] + ([ct["s2_vault_factory"]] if S2 else [])),
+    "WATCHDOG_RENT_TOKENS_OF": ",".join(v for v in (ct["vault"], ct["vault_treasury"], ct.get("s2_vault_world")) if v),
     # thesis API
     "REGISTRY_ID": ct["registry"], "ORACLE_ID": ct["oracle"], "READ_SOURCE": pub("admin"),
     "API_HOST": "127.0.0.1", "API_PORT": "8790", "API_CORS_ORIGIN": origin,
@@ -128,6 +142,7 @@ if S2:
     # 21 Dec, signed for 60 ledgers as the app signs), under create_vault_with_policy's 12 XLM cap; the fee sponsor trusts
     # factory 2 and has it whitelisted (C6).
     env["SPONSOR_ALLOWED"] += f';{ct["s2_vault_factory"]}:create_vault_with_policy'
+env["WATCHDOG_RENT_CONTRACTS"] = env["KEEPER_SHARED_CONTRACTS"]  # what every passkey transaction touches
 out = Path(os.path.expanduser("~/.config/constella/testnet/services.env"))
 out.write_text("".join(f"{a}={b}\n" for a, b in env.items()))
 out.chmod(0o600)
