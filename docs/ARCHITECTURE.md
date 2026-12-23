@@ -8,13 +8,14 @@ A short map of how the pieces fit. The full design lives in the
 
 ## Principles
 
-1. **Non-custodial:** users own their vault shares, and admin keys cannot move user funds.
+1. **Non-custodial:** users own their vault shares, and no admin function withdraws user funds. Constella is the admin of
+   the shared baskets and can change their code, only after 48 hours' public notice. You are the admin of your own basket.
 2. **AI proposes, contracts dispose:** the model only drafts. Only a signed, bounded policy, bound on chain by its
    hash, can make anything happen.
 3. **Closed universe:** the AI chooses only from assets that are active in the on-chain registry.
-4. **Zero gas for users:** fees, reserves and storage rent are sponsored.
-5. **Conservative pricing:** at least two independent sources, the lower value wins, and anything stale or jumpy
-   fails closed.
+4. **No network fees for passkey users:** fees, reserves and storage rent are sponsored, within daily limits.
+5. **Conservative pricing:** at least two valid feeds. Lenders see the lowest, shares use the middle value, and anything
+   stale or jumpy fails closed. For the bonds, both feeds follow the issuer's own price, so that is really one source.
 6. **Built on audited primitives:** OpenZeppelin `stellar-contracts` (accounts, vault maths). Constella's own
    contracts are **not audited yet**.
 
@@ -84,10 +85,10 @@ flowchart TB
    A plan outside the signed rules fails on chain.
 
 **3. Prices**
-- The NAV oracle combines several sources for each asset: Reflector, an ECB-derived EURC price, Etherfuse's
-  published USTRY price and a RedStone relay.
-- Each pushed source has its own feeder key. Staleness, deviation and jump guards apply, and the **minimum valid
-  price** is used.
+- The NAV oracle needs two valid feeds for each asset: Etherfuse and RedStone for the bonds (USTRY, CETES, TESOURO),
+  RedStone and Reflector for test gold and test bitcoin.
+- Each pushed source has its own feeder key. Staleness, deviation and jump guards apply. Collateral uses the
+  **lowest valid price**; share prices and trades use the median.
 - The collateral oracle quotes a vault share to lenders at its **conservative NAV**. That is the Collateral
   Passport.
 
@@ -125,10 +126,18 @@ container sits behind a small path proxy, and `/data` is a persistent volume.
 
 ## Live on testnet
 
+There are two sets of contracts. The first holds the Cash and Treasury Reserves. The second, since 21 December 2026, adds gold,
+bitcoin and foreign bonds; it holds the World Reserve and every new personal basket. They share the price oracle and accounts.
+
 Network: Stellar **testnet**. Links open in [stellar.expert](https://stellar.expert/explorer/testnet).
 
 | Contract | Address |
 |---|---|
+| World Reserve (shared basket) | [`CBGYOPIQ…HBGMV3AQ`](https://stellar.expert/explorer/testnet/contract/CBGYOPIQ66PRD3XEJ3UD6C6JHMIS2HYQ2HTXKTBJ3GYBC4F6HBGMV3AQ) |
+| Registry, second set | [`CCACF6WR…QXTV3LJZ`](https://stellar.expert/explorer/testnet/contract/CCACF6WRPL27SD3VVTHUVUBIJJ4M24XHBYF6JRADJC7H2Z54QXTV3LJZ) |
+| Policy, second set | [`CDSG26KI…4IERWEVU`](https://stellar.expert/explorer/testnet/contract/CDSG26KI37M7XPU6UI3WV23AGZAEML5ANWBQHD25KQAS2VDV4IERWEVU) |
+| Vault factory, second set | [`CCOZZT47…HBOFFH7N`](https://stellar.expert/explorer/testnet/contract/CCOZZT47EW76BGESN7HWUUQBABRDUWXVK73QDK3ASBQMJXBWHBOFFH7N) |
+| Cash Reserve (shared basket) | [`CD2NXS6S…W5Y5K63R`](https://stellar.expert/explorer/testnet/contract/CD2NXS6SELXXLZLE4AWHG7QWSY3ZQBJZYTDQDR3CI6BS5IN4W5Y5K63R) |
 | Registry | [`CDLZ6W2Y…IS66W3`](https://stellar.expert/explorer/testnet/contract/CDLZ6W2YJ7FTEBV4FI2WFCQPKSFHOZG35RM3G44XD4BZ7MYZJYIS66W3) |
 | NAV oracle | [`CCQEPZH4…PZAL74`](https://stellar.expert/explorer/testnet/contract/CCQEPZH4HFEBARYSKXBY7TTQXMI4I4OSLDX7XXFD5Y7QNKSGHDPZAL74) |
 | Policy | [`CA5OXHLX…M4A4IPP`](https://stellar.expert/explorer/testnet/contract/CA5OXHLX7OZV44VYZ3EXIV3CADVACXJB6ULEK2RLDNBWPG7O7M4A4IPP) |
