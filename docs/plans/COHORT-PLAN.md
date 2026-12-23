@@ -213,4 +213,11 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
     above what one transaction can carry, and the watchdog over-read deposit fees by 0.095 XLM.
   - Next: C6 (people create their own stack-2 baskets); at 12:50 IST on 22 Dec, the STEP-19 basket code is activated; then
     phase 2 (Stella and `/api2`). Details are in the STEP-20 log.
-
+- **22 Dec, night: the shared dollar baskets froze on testnet rent.** Testnet passed its storage target and rent rose about 340
+  times; the step-19 code activated at 12:50 had 4.6 days of rent, so every deposit and withdrawal tried to top it up and was refused.
+  Paid ahead by hand (to 15 days) and fixed for good on `ops/rent-safety` (not merged; the owner approves the PR): the keeper renews
+  waiting code and what a deposit reads, steps and keeps a daily budget; activation refuses under 30 days of rent; the watchdog
+  alarms near a storage target. Not grant work; no contract, relayer cap or app change. Details in OPEN-ISSUES.
+  SDF raised testnet's storage target to 9 GB at 18:40 UTC and rent fell to 0.05 XLM per KB-day; the relayer caps the owner had
+  raised for the spike were set back to normal at ~20:00 UTC, and sign-up, deposit and withdraw (Cash and World), borrow, repay and
+  unlock all passed live at the normal caps.

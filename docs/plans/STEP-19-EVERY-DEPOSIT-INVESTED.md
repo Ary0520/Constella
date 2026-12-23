@@ -87,7 +87,8 @@ The 0.5% price rule, the caps, the maximums, the cash floor, withdrawals, and lo
 - **Notice started 20 Dec, 12:49 IST,** for the factory, the Cash Reserve and the Treasury Reserve. New code `26fbd1e4…`.
 
 ## On 22 December, after 12:50 IST
-1. `python testnet/vault_wasm.py activate`, then `status`.
+1. `python testnet/vault_wasm.py activate`, then `status`. Since 22 Dec night it refuses unless the new code has 30 days of rent;
+   `python testnet/vault_wasm.py prepay` pays it first (it went live with 4.6 days and froze both shared baskets; see OPEN-ISSUES).
 2. Check both shared baskets: same balances, `trade_loss` answers, the keeper trades.
 3. As a new user on the live app: deposit, full exit "as it is", and the borrowing test again.
 4. People's own baskets: their owner upgrades (the app needs a button for this; until then they keep the old code).
