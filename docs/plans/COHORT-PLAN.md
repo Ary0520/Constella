@@ -216,9 +216,12 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 - **21-22 Dec, night:** STEP-20 phase 2 released (PRs #19-#22). **New baskets are made on stack 2:** Stella knows gold, bitcoin
   and Mexican and Brazilian bonds, and shows each basket's past range before signing. A new user built and funded a world basket live
   (STEP-20 log). Next: Stella v2's options and cards (`docs/plans/STELLA-V2.md`).
+- **23 Dec, evening:** released PR #23 (owner approved): automatic storage renewal and early rent warnings. Tests 837 passed, 3
+  skipped; an independent review found nothing blocking. Live: the first pass renewed the two entries that were low (0.06 XLM), the
+  sponsorship limits are unchanged, CORS checked, only the eight new settings pushed. The test CETES market was 70% under fair value
+  (someone outside sold about 40,000 test CETES into our public pool); our liquidity was taken out and put back at the oracle price.
 - **23 Dec:** the mid-program build update is submitted (owner). Grant draft v3 is sent to the mentor for review (owner); the chapter lead's name and the video link are still to come. Mainnet
-  findings and the asset table are in OPEN-ISSUES. Waiting: the owner's yes to a pull request for
-  `ops/rent-safety` (rent monitoring and renewal, built and tested, not released); the deliverable 1 video (25 Dec).
+  findings and the asset table are in OPEN-ISSUES. Waiting: the deliverable 1 video (25 Dec).
 - **21 Dec, evening:** STEP-20 phase 1 is live on testnet.
   - Stack 2 (bonds of three countries, labelled test gold and bitcoin, and who can freeze each) and the World Reserve, its first
     shared basket. The keeper filled it in 6 minutes.

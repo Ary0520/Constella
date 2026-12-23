@@ -120,6 +120,15 @@ person on sponsored actions, and one key did too many jobs on the public server 
 - **Leaving "as it is" when all price feeds lag (low):** new shares wait a day, so it can't be done in one go, but a patient person could
   still gain a little. Before mainnet, price deposits at the higher of the two feeds.
 
+## Found 23 Dec 2026 (after releasing storage renewal)
+- **Anyone can push our test CETES market off its price** (testnet, low). Test CETES comes from outside, so it can be sold into our
+  public pool; baskets then can't sell CETES at a fair price. Fixed by hand on 23 Dec; it can happen again. The watchdog's
+  `pool:CETES` alarm saw it, but alarms only reach the server logs.
+- **Rent budget misses unconfirmed renewals** (low). A renewal that lands but isn't confirmed in time isn't counted in the day's
+  budget (`services/keeper/src/constella_keeper/main.py`, `paid`). The reserve still holds from one round to the next.
+- **The keeper's balance alarm (50 XLM) is below its rent reserve (500 XLM)**, so renewals stop before it fires (low). Raise the alarm
+  above 500.
+
 ## Mainnet: which assets are ready (chain and market reads, 22 Dec 2026; re-check before use)
 Our baskets trade only through Soroswap, in one direct pair, within a 0.5% price rule. The project rule is two independent price
 feeds for every asset. Assets that aren't ready stay in the code, switched off on mainnet and live on testnet.
