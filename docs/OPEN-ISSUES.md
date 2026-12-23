@@ -120,6 +120,30 @@ person on sponsored actions, and one key did too many jobs on the public server 
 - **Leaving "as it is" when all price feeds lag (low):** new shares wait a day, so it can't be done in one go, but a patient person could
   still gain a little. Before mainnet, price deposits at the higher of the two feeds.
 
+## Mainnet: which assets are ready (chain and market reads, 22 Dec 2026; re-check before use)
+Our baskets trade only through Soroswap, in one direct pair, within a 0.5% price rule. The project rule is two independent price
+feeds for every asset. Assets that aren't ready stay in the code, switched off on mainnet and live on testnet.
+
+| Asset | Problem on mainnet | What we can do | Status |
+|---|---|---|---|
+| USDC | None found | Use it | Ready |
+| US Treasuries (USTRY) | One real price source (RedStone, which mirrors Etherfuse's own price). Soroswap pool about $93k, so about $90-150 per buy | Find a second independent source, or the owner approves an exception; buy in small steps | Planned for the beta, **price source open** |
+| **Mexican bonds (CETES)** | The market is good (about $2.2M) but on Aquarius, which our baskets can't reach; the Soroswap pool is empty. Same single price source. Peso risk | **Build a small connector with Soroswap's interface that trades on Aquarius (no basket change expected; not built or tested yet), and find a second price source.** The connector would also open Aquarius's $2.2M USTRY pool | **Next in line**; a bonus in the grant sprint, not promised |
+| Brazilian bonds (TESOURO) | Aquarius only, about $113k: selling $1,000 costs about 1%, over our 0.5% rule. Same single price source. Real (BRL) risk | Reuse the CETES connector once the market is deeper | Wait |
+| Bitcoin (SolvBTC) | No direct USDC pair, only through XLM on Aquarius; the token contract carries a "migrating" flag; one key can pause or block it. Price feeds exist | Wait for the migration to settle, then a two-step route through the connector | Wait |
+| Gold (XAUM) | The USDC pool holds $3.80; selling about $1,000 through the other pool loses about 8.6%. Both price feeds come from the issuer | Nothing to build; re-check when a real market exists | Not possible now |
+| Euro (EURC), the fallback second asset | Three price feeds, but the Soroswap pool is only about $16k; Aquarius about $526k | Use it if USTRY's second price source can't be found | Fallback |
+
+USTRY, CETES and TESOURO can all be frozen or taken back by their issuer, also when a basket holds them.
+
+### Other gaps before a mainnet beta (found 22 Dec)
+- The app has no Send or Receive screen. Funds aren't locked, but a person can't move USDC to another wallet from the app.
+- A pause blocks every exit for up to 7 days, and an upgrade can take effect during it.
+- No per-network settings for assets and features, and no mainnet deployment script. The faucet, friendbot, explorer link and bridge
+  ids are testnet values.
+- Passkeys are tied to the web address. Accounts made on the current address won't work on `get-constella.xyz` (bought 23 Dec, not
+  connected), so move before mainnet accounts exist.
+
 ## Found 21 Dec 2026 (step 20 phase 1 release)
 Two bugs found in the first hour were fixed and released the same hour (PR #16 keeper renewals, PR #17 watchdog fee reading). Still open:
 - **A large dollar exit can push a World Reserve holding over its cap (medium):** a dollar exit is paid from the basket's USDC, so the

@@ -239,6 +239,9 @@ plan and evidence updated.
 **Not building now:** tokenized stocks (check Soroswap's bridged Robinhood tokens first), issuer-approved funds, euro baskets (until
 that market works), the payday split, anything on mainnet.
 
+(23 Dec: a small capped, unaudited beta is proposed as an exception, owner reviewing; asset status is in
+[OPEN-ISSUES](../OPEN-ISSUES.md), "Mainnet: which assets are ready".)
+
 **Mainnet only after:** an outside audit; two independent price feeds for every asset; deep enough exits; a liquidation bot; the
 admin keys split (multisig); watchdog alerts that reach a person; a lawyer (KYC-gated tokens for users, adviser and broker status,
 the fee, the first users' countries); a working lending market on mainnet (Blend's is frozen).

@@ -179,6 +179,8 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 22 Dec | Stella's option cards (built, tested, on branch feat/stella-v2-s1) are held unreleased for the grant, with the other deliverable-1 candidates | Owner |
 | 22 Dec | Until the grant starts (4 Jan): non-grant work only (step-19 switch-on, fixes, open issues, polish, user conversations). Grant deliverables 2 and 3 are not built before then | Owner |
 | 22 Dec | The grant budget needs a full rework around a mainnet product: every service and launch cost audited and calculated (service names stay out of the form, per the mentor), before the SOW is final | Owner |
+| 23 Dec | Mainnet belongs in the grant, with at least one asset besides USDC. Nothing is removed for mainnet: each asset and feature gets a per-network switch | Owner |
+| 23 Dec | Grant draft v3: a capped, invite-only, clearly unaudited mainnet beta with USDC and USTRY; CETES is the next asset (table in OPEN-ISSUES, "Mainnet: which assets are ready"). It changes STEP-20's "mainnet only after an outside audit" for this small beta only | Proposed, owner reviewing |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
@@ -212,6 +214,9 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 - **21-22 Dec, night:** STEP-20 phase 2 released (PRs #19-#22). **New baskets are made on stack 2:** Stella knows gold, bitcoin
   and Mexican and Brazilian bonds, and shows each basket's past range before signing. A new user built and funded a world basket live
   (STEP-20 log). Next: Stella v2's options and cards (`docs/plans/STELLA-V2.md`).
+- **23 Dec:** the mid-program build update is submitted (owner). Grant draft v3 is with the owner for review, not sent. Mainnet
+  findings and the asset table are in OPEN-ISSUES. Waiting: a second price source for USTRY; the owner's yes to a pull request for
+  `ops/rent-safety` (rent monitoring and renewal, built and tested, not released); the deliverable 1 video (25 Dec).
 - **21 Dec, evening:** STEP-20 phase 1 is live on testnet.
   - Stack 2 (bonds of three countries, labelled test gold and bitcoin, and who can freeze each) and the World Reserve, its first
     shared basket. The keeper filled it in 6 minutes.
