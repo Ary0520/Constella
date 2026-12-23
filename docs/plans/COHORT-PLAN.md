@@ -182,6 +182,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 23 Dec | Mainnet belongs in the grant, with at least one asset besides USDC. Nothing is removed for mainnet: each asset and feature gets a per-network switch | Owner |
 | 23 Dec | Grant draft v3: a capped, invite-only, clearly unaudited mainnet beta with USDC and USTRY; CETES is the next asset (table in OPEN-ISSUES, "Mainnet: which assets are ready"). It changes STEP-20's "mainnet only after an outside audit" for this small beta only | Proposed, owner reviewing |
 | 23 Dec | USTRY relies on one price source (RedStone) for now, in the small capped beta: an exception to the two-source rule | Owner |
+| 23 Dec | Grant deliverable 2 also covers Stella's option cards (built, to be finished and released) and building a basket by hand, on testnet with every asset, switched off on mainnet until personal baskets open there. Total stays $3,000 with a detailed breakdown; sprint start 30 Dec | Owner |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |
