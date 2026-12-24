@@ -137,3 +137,13 @@ def test_a_broken_number_is_a_refusal_not_a_crash():
         etherfuse.parse_token_cost(edited("CETES", nan), "CETES")
     with pytest.raises(etherfuse.EtherfuseError):
         etherfuse.parse_token_cost(edited("CETES", lambda d: d.update(token_cost_in_usd="NaN")), "CETES")
+
+
+def test_a_relayed_bitcoin_price_uses_the_bitcoin_profile():
+    leg = lambda price: {"price": price, "package_timestamp": 1797842867000}
+    assert redstone_cross_usdc(leg(4_925_541_090_000), leg(99_970_000), profile_for("BTC")).price == 492_701_919_575
+    with pytest.raises(GateRejected):
+        redstone_cross_usdc(leg(4_925_541_090_000), leg(99_970_000), profile_for("GOLD"))
+    now = 1797842900
+    with pytest.raises(GateRejected, match="jump"):
+        decide(Update(price=5_600_000, timestamp=now - 60), OnChain(price=5_000_000, timestamp=now - 600), now, profile_for("BTC").max_jump_bps)

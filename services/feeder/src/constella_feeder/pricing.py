@@ -78,6 +78,8 @@ PROFILES = {
     "CETES": Profile(Decimal("0.03"), Decimal("0.12"), 300),
     "TESOURO": Profile(Decimal("0.10"), Decimal("0.50"), 300),
     "GOLD": Profile(Decimal("1000"), Decimal("10000"), 400),
+    # Bitcoin (24 Dec 2026, about $49,000) is relayed every 5 minutes; 10% between two runs needs a human.
+    "BTC": Profile(Decimal("5000"), Decimal("500000"), 1000),
 }
 
 
