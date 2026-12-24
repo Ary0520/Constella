@@ -1,4 +1,6 @@
-"""Reflector FX price read from Reflector's TESTNET contract and relayed by a feeder key (step 20, 21 Dec 2026).
+"""Reflector FX price read from Reflector's MAINNET contract (read only) and relayed by a feeder key (step 20).
+
+It read the testnet contract until 24 Dec 2026, when that feed repeated one gold price for hours with fresh timestamps.
 
 Used for test gold's second price: our oracle reads Reflector directly only through a USDC key in the same feed, and Reflector
 FX quotes in USD with no USDC key. USD is taken 1:1 as USDC (Circle redeems USDC 1:1 for USD), as for the Etherfuse relay.
@@ -9,7 +11,7 @@ from decimal import ROUND_DOWN, Decimal
 
 from .pricing import ORACLE_DECIMALS, GateRejected, Profile, Update
 
-REFLECTOR_FX_TESTNET = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W"   # XAU, MXN, BRL keys (read 21 Dec 2026)
+REFLECTOR_FX_MAINNET = "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"   # XAU key, USD base (read 24 Dec 2026)
 
 
 def reflector_usd(data: dict | None, decimals: int, profile: Profile) -> Update:

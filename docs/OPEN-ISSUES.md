@@ -179,9 +179,13 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
 Without a price, the World Reserve and every basket holding them can't take deposits or trade. The price rules worked as designed;
 do not loosen them.
 - **Gold:** Reflector's testnet gold feed is frozen at 3,570.66 (its mainnet feed moves, about 3,633; RedStone 3,669). The gap passed 3%,
-  so the price contract paused TGOLD until the admin clears it. Fix: relay Reflector's mainnet gold feed, then clear the pause.
+  so the price contract paused TGOLD until the admin clears it. **Fix built 24 Dec:** the feeder reads Reflector's
+  mainnet feed (0.61% from RedStone when tried). Still to do after release: check the new price is on chain, then the admin clears the pause.
 - **Bitcoin:** the RedStone price is converted through RedStone's testnet USDC feed, which can be more than 4 hours old, and the source
-  allows 3 hours (`redstone_live` in `contracts/nav-oracle/src/lib.rs`). So the price drops out for part of each cycle.
+  allows 3 hours (`redstone_live` in `contracts/nav-oracle/src/lib.rs`). So the price dropped out five times
+  between 23 and 24 Dec, for 40 minutes to almost 4 hours. **Proposed:** add a relay of RedStone's mainnet bitcoin price (measured over
+  a day: its bitcoin feed's longest gap was 18 minutes; testnet's USDC feed had gaps up to 6.75 hours) with the same 3-hour and 3% limits, wait the 48-hour notice, then switch the old RedStone source off
+  so there are still two independent sources, not two copies of RedStone.
 - **Fixed 24 Dec: one basket without a price blanked Home for everyone.** The World Reserve couldn't total itself, and Home treated that as
   "could not read the network". Each basket is now read on its own; a missing price shows as "No price" and is left out of the total, never
   counted as $0. The basket page and the Collateral Passport no longer show the raw error (`app/test/unpriced.test.ts`).
