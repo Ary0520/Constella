@@ -43,6 +43,7 @@ export function Vault({ id }: { id: string }) {
   const later = useAsync(async () => {
     if (!q.data) return null;
     const { vault: b, pos } = q.data;
+    if (b.totalAssets === null || pos.value === null || pos.lockedValue === null) return null; // no price: nothing to work out from
     const [rooms, exit] = await Promise.all([readRooms(chain, id, cfg.assets.USDC, b.maxSlippageBps, b.sleeves), readExit(chain, id, me, pos.value - pos.lockedValue, pos.shares, b.sleeves)]);
     return { rooms, exit };
   }, [q.data]);
@@ -75,7 +76,7 @@ export function Vault({ id }: { id: string }) {
         </div>
         <span className="addr">{id}</span>
       </header>
-      {q.error && <div className="c-note c-note-bad">Could not read this basket: {q.error}</div>}
+      {q.error && <div className="c-note c-note-bad">Could not read this basket: {friendlyChainError(q.error)}</div>}
       {!d && !q.error && (
         <div className="c-vgrid" aria-busy="true">
           <div className="c-vmain">
@@ -92,17 +93,19 @@ export function Vault({ id }: { id: string }) {
         <div className="c-vgrid">
           <div className="c-vmain">
             <section className="c-stats c-vstats c-rise">
-              <div className="c-stat2"><span>Your position</span><b className="num" data-pos>{usd(d.pos.value)}</b>
-                <small>{d.pos.locked > 0n ? `${usd(d.pos.lockedValue)} of it is locked for your loan` : `${formatUnits(d.pos.shares, 4)} shares`}</small></div>
+              <div className="c-stat2"><span>Your position</span><b className="num" data-pos>{d.pos.value === null ? "No price" : usd(d.pos.value)}</b>
+                <small>{d.pos.locked > 0n && d.pos.lockedValue !== null ? `${usd(d.pos.lockedValue)} of it is locked for your loan` : `${formatUnits(d.pos.shares, 4)} shares`}</small></div>
               <div className="c-stat2"><span>Value per share</span><b className="num">{v.navConservative !== null ? <Odo text={formatUnits(v.navConservative, 4)} /> : "unpriced"}</b>
                 <small data-change>{v.change ?? "Not enough history yet"}</small></div>
-              <div className="c-stat2"><span>Basket size</span><b className="num">{usd(v.totalAssets)}</b>
+              <div className="c-stat2"><span>Basket size</span><b className="num">{v.totalAssets === null ? "No price" : usd(v.totalAssets)}</b>
                 <small>Everyone's money in it</small></div>
             </section>
 
+            {v.totalAssets === null && <div className="c-note" data-unpriced><span><b>A price is unavailable right now,</b> so this basket can't take deposits or trade until it's back.
+              {d.pos.shares > 0n ? " Your shares are still yours, and Withdraw shows what you can take out meanwhile." : " Nothing in it is lost. Please check again later."}</span></div>}
             {v.paused && <div className="c-note"><Badge kind="warn">Paused</Badge> Its admin paused this basket.</div>}
             {(() => {
-              const outOfBand = v.totalAssets > 0n && v.sleeves.some((s) => s.weight_bps !== null && Math.abs(s.weight_bps - s.target_weight_bps) > s.band_bps);
+              const outOfBand = v.totalAssets !== null && v.totalAssets > 0n && v.sleeves.some((s) => s.weight_bps !== null && Math.abs(s.weight_bps - s.target_weight_bps) > s.band_bps);
               const rs = rebalanceStatus(outOfBand, activity.data?.[0]?.at ?? null);
               if (rs === "ok" || !activity.data) return null;
               return rs === "soon"
@@ -122,7 +125,7 @@ export function Vault({ id }: { id: string }) {
                 {v.sleeves.map((s) => {
                   const now = s.weight_bps ?? 0;
                   const lo = Math.max(0, s.target_weight_bps - s.band_bps), hi = Math.min(10000, s.target_weight_bps + s.band_bps);
-                  const out = s.weight_bps !== null && Math.abs(now - s.target_weight_bps) > s.band_bps && v.totalAssets > 0n;
+                  const out = s.weight_bps !== null && Math.abs(now - s.target_weight_bps) > s.band_bps && v.totalAssets !== null && v.totalAssets > 0n;
                   const cells = 50, cell = 10000 / cells;
                   return (
                     <div key={s.contract_address} className="c-hold">
@@ -222,7 +225,7 @@ export function Vault({ id }: { id: string }) {
                     {most >= 50_000_000n && most < n && <button className="c-btn c-btn-line c-btn-sm" data-act="dep-most" onClick={() => setDep(formatUnits(most).replace(/,/g, ""))}>Deposit {usd(most)} instead</button>}</div>
                     : <p className="c-reassure">You get shares of everything the basket holds. Part of it can always leave in dollars straight away; see Withdraw for how much.</p>;
                 })()}
-                <button className="c-btn c-btn-iris c-move-go" disabled={!!act.busy || v.paused} data-act="deposit"
+                <button className="c-btn c-btn-iris c-move-go" disabled={!!act.busy || v.paused || v.totalAssets === null} data-act="deposit"
                   onClick={() => run("deposit", async () => {
                     const n = parseUnits(dep);
                     if (n > d.usdc) throw new Error(`You have ${usd(d.usdc)} USDC. Get test USDC below or deposit less.`);
@@ -238,7 +241,7 @@ export function Vault({ id }: { id: string }) {
                   <em>shares</em></label>
                 <div className="c-amount-meta"><span>{d.pos.locked > 0n ? `${formatUnits(d.pos.shares, 4)} free, the rest is locked` : `You hold ${formatUnits(d.pos.shares, 4)}`}</span>
                   <button data-act="redeem-all" disabled={d.pos.shares === 0n} onClick={() => setRed(formatUnits(extra.data ? extra.data.exit.freeShares : d.pos.shares, 7).replace(/,/g, ""))}>{extra.data && extra.data.exit.freeShares < d.pos.shares ? "Most" : "All"}</button></div>
-                {extra.data && <p className="c-reassure" data-exit>{exitText(d.pos.value - d.pos.lockedValue, extra.data.exit)}</p>}
+                {extra.data && d.pos.value !== null && d.pos.lockedValue !== null && <p className="c-reassure" data-exit>{exitText(d.pos.value - d.pos.lockedValue, extra.data.exit)}</p>}
                 <button className="c-btn c-btn-dark c-move-go" disabled={!!act.busy} data-act="redeem"
                   onClick={() => run("redeem", async () => {
                     const n = parseUnits(red);

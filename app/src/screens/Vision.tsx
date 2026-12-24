@@ -2,6 +2,7 @@
  * universe every basket is built from) and the Collateral Passport (borrow
  * against a basket token). Live parts read the chain / registry; everything
  * else is visible but disabled with the reason (feature availability list). */
+import { readEach } from "../core/home";
 import { formatUnits, listBaskets, readVault } from "../core/vaults";
 import { engineUrl } from "../core/stack";
 import { capacityRows, ltvText, readPassport } from "../core/passport";
@@ -65,10 +66,10 @@ export function Passport() {
   const me = userAddress(identity);
   const q = useAsync(async () => {
     const baskets = await listBaskets(chain, me);
-    return Promise.all(baskets.map(async (b) => {
+    return readEach(baskets, async (b) => {
       const v = await readVault(chain, b.address);
       return { ...b, name: v.name, nav: v.navConservative, total: v.totalAssets, p: await readPassport(chain, b.address) };
-    }));
+    });
   }, [me]);
   const kit = (b: any) => JSON.stringify({
     basket: b.name, share_token: b.p.kit.share_token, network: "stellar-testnet",
@@ -91,7 +92,8 @@ export function Passport() {
           <div className="c-pp-cap">{[0, 1, 2, 3].map((i) => <div key={i} style={{ display: "grid", gap: 6 }}><Skel w="40%" h={13} /><Skel h={14} r={5} /></div>)}</div>
         </section>
       )}
-      {(q.data ?? []).map((b) => {
+      {!!q.data?.failed.length && <div className="c-note" data-unread>{q.data.failed.length === 1 ? "One basket is" : `${q.data.failed.length} baskets are`} missing here: a price is unavailable or the network didn't answer.</div>}
+      {(q.data?.rows ?? []).map((b) => {
         const rows = capacityRows(b.p.capacity);
         return (
           <section key={b.address} className="c-pp c-rise" data-passport>
@@ -106,7 +108,7 @@ export function Passport() {
               <div className="c-pp-kv">
                 <div><span>Price lenders see</span><b className="num">{b.p.price !== null ? formatUnits(b.p.price, 4) : b.p.listed ? "none: lending stops" : "—"}</b></div>
                 <div><span>Value per share</span><b className="num">{b.nav !== null ? formatUnits(b.nav, 4) : "unpriced"}</b></div>
-                <div><span>Basket size</span><b className="num">${formatUnits(b.total)}</b></div>
+                <div><span>Basket size</span><b className="num">{b.total === null ? "No price" : `$${formatUnits(b.total)}`}</b></div>
               </div>
             </div>
             <div className="c-pp-cap">
