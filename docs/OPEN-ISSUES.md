@@ -182,3 +182,6 @@ do not loosen them.
   so the price contract paused TGOLD until the admin clears it. Fix: relay Reflector's mainnet gold feed, then clear the pause.
 - **Bitcoin:** the RedStone price is converted through RedStone's testnet USDC feed, which can be more than 4 hours old, and the source
   allows 3 hours (`redstone_live` in `contracts/nav-oracle/src/lib.rs`). So the price drops out for part of each cycle.
+- **Fixed 24 Dec: one basket without a price blanked Home for everyone.** The World Reserve couldn't total itself, and Home treated that as
+  "could not read the network". Each basket is now read on its own; a missing price shows as "No price" and is left out of the total, never
+  counted as $0. The basket page and the Collateral Passport no longer show the raw error (`app/test/unpriced.test.ts`).

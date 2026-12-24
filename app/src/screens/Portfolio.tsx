@@ -3,11 +3,11 @@
  * mix and its status against its rules. */
 import { useState } from "react";
 import { useSession } from "../session";
-import { formatUnits, listBaskets, readPosition, readVault, type SleeveView } from "../core/vaults";
+import { basketStatus, formatUnits, listBaskets, readPosition, readVault, type SleeveView } from "../core/vaults";
 import { sv } from "../core/chain";
 import { loanState, myLoan } from "../core/borrow";
 import { friendlyChainError } from "../core/errors";
-import { offerTestMoney } from "../core/home";
+import { homeTotals, offerTestMoney, readEach } from "../core/home";
 import { assetName, COLORS } from "../core/labels";
 import { loadProfile } from "../core/profile";
 import { appPath, navigate } from "../router";
@@ -22,13 +22,7 @@ export function userAddress(id: ReturnType<typeof useSession>["identity"]): stri
 const usd = (u: bigint) => "$" + formatUnits(u);
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
-export function basketStatus(v: { paused: boolean; totalAssets: bigint; sleeves: SleeveView[] }): { kind: "ok" | "busy" | "warn" | "off"; text: string } {
-  if (v.paused) return { kind: "warn", text: "Paused by its admin" };
-  if (v.totalAssets === 0n) return { kind: "off", text: "Empty, ready for a deposit" };
-  if (v.sleeves.some((s) => !s.priced)) return { kind: "warn", text: "A price is unavailable" };
-  if (v.sleeves.some((s) => s.weight_bps !== null && Math.abs(s.weight_bps - s.target_weight_bps) > s.band_bps)) return { kind: "busy", text: "Rebalancing to its rules" };
-  return { kind: "ok", text: "Within its rules" };
-}
+export { basketStatus };
 
 function mix(sleeves: SleeveView[]) {
   const held = sleeves.some((s) => (s.weight_bps ?? 0) > 0);
@@ -44,11 +38,11 @@ export function Portfolio() {
     const baskets = await listBaskets(chain, me);
     const read = await myLoan(chain, baskets.filter((b) => b.shared).map((b) => b.address), me), credit = read === "unreadable" ? null : read;
     const locked = (a: string) => credit?.loan.locked.find((l) => l.basket === a)?.shares ?? 0n;
-    const rows = await Promise.all(baskets.map(async (b) => ({
+    const { rows, failed } = await readEach(baskets, async (b) => ({
       ...b, vault: await readVault(chain, b.address), pos: await readPosition(chain, b.address, me, locked(b.address)),
-    })));
+    }));
     const usdc = BigInt(await chain.view(cfg.assets.USDC, "balance", [sv.addr(me)]).catch(() => 0));
-    return { rows, usdc, loan: credit && credit.loan.debt > 0n ? credit.loan : null, unread: read === "unreadable" };
+    return { rows, failed: failed.length, usdc, loan: credit && credit.loan.debt > 0n ? credit.loan : null, unread: read === "unreadable" };
   }, [me]);
 
   const act = useAction();
@@ -63,10 +57,9 @@ export function Portfolio() {
     return "100 test USDC is in your account. It's test money, not real dollars.";
   });
 
-  const total = q.data?.rows.reduce((n, r) => n + r.pos.value, 0n) ?? 0n;
+  const { total, held: mine, unpriced } = homeTotals(q.data?.rows ?? []);
   const usdc = q.data?.usdc ?? 0n;
   const all = total + usdc;
-  const mine = q.data?.rows.filter((r) => r.pos.value > 0n).length ?? 0;
   const open = (to: string) => (e: React.MouseEvent) => { e.preventDefault(); navigate(to); };
   const goAsk = (t: string) => navigate(`/new${t.trim() ? `?q=${encodeURIComponent(t.trim())}` : ""}`);
   return (
@@ -82,7 +75,7 @@ export function Portfolio() {
             <span>In your baskets</span>
             <b className="num" data-total>{q.data ? <Odo text={usd(total)} /> : <Skel w="70%" h={48} r={12} />}</b>
             <Beads value={Number(total)} max={Number(all) || 1} cells={24} small label="Share of your money in baskets" />
-            <small>{!q.data ? "Reading the network…" : all > 0n ? `${Math.round((Number(total) / Number(all)) * 100)}% of your money is working by your rules` : "Nothing deposited yet"}</small>
+            <small>{!q.data ? "Reading the network…" : all > 0n ? `${Math.round((Number(total) / Number(all)) * 100)}% of your money is working by your rules` : unpriced ? "No price for your baskets right now" : "Nothing deposited yet"}</small>
           </div>
           <div className="c-stat2">
             <span>Ready to invest</span>
@@ -110,13 +103,17 @@ export function Portfolio() {
         </div>
       </section>
 
+      {unpriced > 0 && <div className="c-note" data-unpriced>{unpriced === 1 ? "One of your baskets has" : `${unpriced} of your baskets have`} no price right now, so the total above leaves {unpriced === 1 ? "it" : "them"} out.
+        Your shares are still yours.</div>}
+      {!!q.data?.failed && <div className="c-note" data-unread>We couldn't read {q.data.failed === 1 ? "one basket" : `${q.data.failed} baskets`} just now, so {q.data.failed === 1 ? "it's" : "they're"} missing here.
+        <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Try again</button></div>}
       {q.data?.unread && <div className="c-note" data-loan-unread>We couldn't check your loan just now. If you have one, it's still there, and locked baskets may be missing from the numbers above.
         <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Try again</button></div>}
       {q.data?.loan && (
         <section className="c-loan-strip c-rise" data-loan>
           <div>
             <p><span>You owe</span><b className="num">{q.data.loan.debt < 100_000n ? "less than $0.01" : usd(q.data.loan.debt)}</b></p>
-            <p><span>Locked for it</span><b className="num">{usd(q.data.rows.reduce((n, r) => n + r.pos.lockedValue, 0n))}</b></p>
+            <p><span>Locked for it</span><b className="num">{usd(q.data.rows.reduce((n, r) => n + (r.pos.lockedValue ?? 0n), 0n))}</b></p>
             <p><span>Yours after paying back</span><b className="num">{usd(all > q.data.loan.debt ? all - q.data.loan.debt : 0n)}</b></p>
           </div>
           <Status kind={{ room: "ok", watch: "busy", act: "warn" }[loanState(q.data.loan)] as "ok"}>{{ room: "Plenty of room", watch: "Keep an eye on it", act: "Pay some back now" }[loanState(q.data.loan)]}</Status>
@@ -136,7 +133,7 @@ export function Portfolio() {
       </div>
 
       {q.error && (
-        <div className="c-note c-note-bad">Could not read the network: {q.error}
+        <div className="c-note c-note-bad">Could not read the network: {friendlyChainError(q.error)}
           <button className="c-btn c-btn-line c-btn-sm" onClick={q.reload}>Retry</button></div>
       )}
       {!q.data && !q.error && (
@@ -159,8 +156,8 @@ export function Portfolio() {
                     <span className="c-arrow"><Icon name="out" /></span>
                   </div>
                   <div className="c-bcard-nums">
-                    <div><span>{r.pos.locked > 0n ? "Your position, part locked" : "Your position"}</span><b className="num">{usd(r.pos.value)}</b></div>
-                    <div><span>Basket size</span><b className="num sm">{usd(r.vault.totalAssets)}</b></div>
+                    <div><span>{r.pos.locked > 0n ? "Your position, part locked" : "Your position"}</span><b className="num">{r.pos.value === null ? "No price" : usd(r.pos.value)}</b></div>
+                    <div><span>Basket size</span><b className="num sm">{r.vault.totalAssets === null ? "No price" : usd(r.vault.totalAssets)}</b></div>
                   </div>
                   <MixBeads parts={m} label={m.map((x) => `${assetName(x.id)} ${(x.weight / 100).toFixed(1)}%`).join(", ")} />
                   <ul className="c-mini-legend">{m.map((x) => <li key={x.id}><i style={{ background: x.color }} />{assetName(x.id).replace(/ \(.*\)/, "")}<b>{(x.weight / 100).toFixed(0)}%</b></li>)}</ul>

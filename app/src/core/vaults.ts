@@ -75,6 +75,19 @@ export function changeText(history: NavPoint[]): string | null {
 }
 
 // ------------------------------------------------------------------ reads
+/** The contract refuses to value a basket while one of its holdings has no valid price (OracleUnavailable, #10). That is an unknown
+ * value, not a failed read: the rest of the basket, and every other basket, can still be shown. Any other error is passed on. */
+export const orUnpriced = <T,>(read: Promise<T>): Promise<T | null> =>
+  read.catch((e) => { if (/Error\(Contract, #10\)/.test(String(e?.message ?? e))) return null; throw e; });
+
+export function basketStatus(v: { paused: boolean; totalAssets: bigint | null; sleeves: SleeveView[] }): { kind: "ok" | "busy" | "warn" | "off"; text: string } {
+  if (v.paused) return { kind: "warn", text: "Paused by its admin" };
+  if (v.totalAssets === 0n) return { kind: "off", text: "Empty, ready for a deposit" };
+  if (v.totalAssets === null || v.sleeves.some((s) => !s.priced)) return { kind: "warn", text: "A price is unavailable" };
+  if (v.sleeves.some((s) => s.weight_bps !== null && Math.abs(s.weight_bps - s.target_weight_bps) > s.band_bps)) return { kind: "busy", text: "Rebalancing to its rules" };
+  return { kind: "ok", text: "Within its rules" };
+}
+
 export interface Basket { address: string; shared: boolean }
 
 /** Constella's shared baskets (the Cash Reserve and, where it exists, the Treasury Reserve) plus the user's own. */
@@ -90,7 +103,7 @@ export async function listBaskets(chain: Chain, user: string | null): Promise<Ba
 
 export interface VaultData {
   address: string; name: string; symbol: string; paused: boolean;
-  navConservative: bigint | null; navDeposit: bigint | null; totalAssets: bigint; totalSupply: bigint; highWaterMark: bigint;
+  navConservative: bigint | null; navDeposit: bigint | null; /** null: a holding has no valid price right now */ totalAssets: bigint | null; totalSupply: bigint; highWaterMark: bigint;
   sleeves: SleeveView[]; change: string | null; cash: string;
   /** Step 20: who can freeze each holding, by asset id (only for registries that record it; null = not recorded yet). */
   powers: Record<string, Powers | null>;
@@ -100,7 +113,7 @@ export interface VaultData {
 export async function readVault(chain: Chain, address: string): Promise<VaultData> {
   const v = (fn: string) => chain.view(address, fn);
   const [name, symbol, paused, cons, dep, total, supply, hwm, sleeves, history, config, hash] = await Promise.all([
-    v("name"), v("symbol"), v("is_paused"), v("get_nav_conservative"), v("get_nav_deposit"), v("total_assets"),
+    v("name"), v("symbol"), v("is_paused"), v("get_nav_conservative"), v("get_nav_deposit"), orUnpriced(v("total_assets")),
     v("total_supply"), v("get_high_water_mark"), v("get_sleeves"), v("get_nav_history").catch(() => []), v("get_config"),
     v("get_policy_hash").catch(() => null),
   ]);
@@ -127,7 +140,7 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
   return {
     address, name: String(name), symbol: String(symbol), paused: Boolean(paused),
     navConservative: cons ? BigInt(cons.price) : null, navDeposit: dep ? BigInt(dep.price) : null,
-    totalAssets: BigInt(total), totalSupply: BigInt(supply), highWaterMark: BigInt(hwm),
+    totalAssets: total === null ? null : BigInt(total), totalSupply: BigInt(supply), highWaterMark: BigInt(hwm),
     sleeves: sleeveView(rows, prices, cash), change: changeText(history as NavPoint[]), cash, powers,
     feeBps: Number(config.performance_fee_bps), admin: String(config.admin), policy: String(config.policy_contract),
     maxSlippageBps: pcfg ? Number(pcfg.max_slippage_bps) : null,
@@ -135,14 +148,15 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
   };
 }
 
-/** `shares` are free to cash out; `locked` back a loan (step 18). `value` counts both: locking a basket doesn't make it vanish. */
-export interface Position { shares: bigint; value: bigint; locked: bigint; lockedValue: bigint }
+/** `shares` are free to cash out; `locked` back a loan (step 18). `value` counts both: locking a basket doesn't make it vanish.
+ * null: worth something, but a holding has no valid price right now. */
+export interface Position { shares: bigint; value: bigint | null; locked: bigint; lockedValue: bigint | null }
 
 export async function readPosition(chain: Chain, vault: string, user: string, locked = 0n): Promise<Position> {
   const shares = BigInt(await chain.view(vault, "balance", [sv.addr(user)]).catch(() => 0));
-  const worth = async (n: bigint) => (n > 0n ? BigInt(await chain.view(vault, "convert_to_assets", [sv.i128(n)])) : 0n);
+  const worth = async (n: bigint) => (n > 0n ? orUnpriced(chain.view(vault, "convert_to_assets", [sv.i128(n)]).then((x) => BigInt(x))) : 0n);
   const [free, lockedValue] = await Promise.all([worth(shares), worth(locked)]);
-  return { shares, value: free + lockedValue, locked, lockedValue };
+  return { shares, value: free === null || lockedValue === null ? null : free + lockedValue, locked, lockedValue };
 }
 
 /** What a person typed -> exact units. Positive, at most 7 decimals, commas allowed. */

@@ -43,7 +43,7 @@ export function Facts() {
         {live.error && <p className="small muted">Could not read the chain right now.</p>}
         <div className="c-kvs" data-live>
           <div className="c-kv"><span>Baskets created (current factory)</span><b className="num">{live.data ? live.data.count ?? "—" : "…"}</b></div>
-          <div className="c-kv"><span>Shared Cash Reserve size</span><b className="num">{live.data ? "$" + formatUnits(live.data.shared.totalAssets) : "…"}</b></div>
+          <div className="c-kv"><span>Shared Cash Reserve size</span><b className="num">{live.data ? (live.data.shared.totalAssets === null ? "No price right now" : "$" + formatUnits(live.data.shared.totalAssets)) : "…"}</b></div>
           <div className="c-kv"><span>Its value per share</span><b className="num">{live.data?.shared.navConservative != null ? formatUnits(live.data.shared.navConservative, 4) : "…"}</b></div>
         </div>
         <h3 style={{ margin: "8px 0 10px" }}>Is the shared basket fully backed?</h3>
