@@ -1,7 +1,7 @@
 /** Step 10.3: the numbers the portfolio shows. Valuation mirrors the vault and
  * the keeper planner exactly (cash at face value; other sleeves at units x
  * oracle price / 10^7, rounded down); weights sum to exactly 100 %. */
-import { formatUnits, realisedApr, sleeveView, toBps } from "../src/core/vaults";
+import { formatUnits, changeText, sleeveView, toBps } from "../src/core/vaults";
 
 const ONE = 10_000_000n;
 
@@ -43,16 +43,22 @@ describe("sleeves", () => {
   });
 });
 
-describe("realised return", () => {
-  it("annualises the NAV change between the first and last points", () => {
-    const year = 31_536_000n;
-    expect(realisedApr([{ nav: ONE, timestamp: 0n }, { nav: ONE * 102n / 100n, timestamp: year }])).toBeCloseTo(2.0, 6);
-    expect(realisedApr([{ nav: ONE, timestamp: 0n }, { nav: ONE * 101n / 100n, timestamp: year / 2n }])).toBeCloseTo(2.0, 6);
+describe("change in value per share", () => {
+  const day = 86_400n;
+  it("says the plain change and the days it covers, and never stretches it to a year", () => {
+    // The World Reserve, 23 Dec 2026: two days of history read "-26.19% a year".
+    expect(changeText([{ nav: 1_001_640n, timestamp: 0n }, { nav: 1_000_200n, timestamp: 2n * day }])).toBe("-0.14% over the last 2 days");
+    expect(changeText([{ nav: ONE, timestamp: 0n }, { nav: ONE * 102n / 100n, timestamp: 89n * day }])).toBe("+2.00% over the last 89 days");
+    expect(changeText([{ nav: ONE, timestamp: 0n }, { nav: ONE * 101n / 100n, timestamp: day }])).toBe("+1.00% over the last day");
   });
-  it("needs two points over at least a day, else null", () => {
-    expect(realisedApr([])).toBeNull();
-    expect(realisedApr([{ nav: ONE, timestamp: 0n }])).toBeNull();
-    expect(realisedApr([{ nav: ONE, timestamp: 0n }, { nav: 2n * ONE, timestamp: 3600n }])).toBeNull();
+  it("never shows a signed zero", () => {
+    expect(changeText([{ nav: 1_000_000n, timestamp: 0n }, { nav: 999_990n, timestamp: 3n * day }])).toBe("No change over the last 3 days");
+  });
+  it("needs a day of history and a real first price", () => {
+    expect(changeText([])).toBeNull();
+    expect(changeText([{ nav: ONE, timestamp: 0n }])).toBeNull();
+    expect(changeText([{ nav: ONE, timestamp: 0n }, { nav: 2n * ONE, timestamp: 3600n }])).toBeNull();
+    expect(changeText([{ nav: 0n, timestamp: 0n }, { nav: ONE, timestamp: 5n * day }])).toBeNull();
   });
 });
 

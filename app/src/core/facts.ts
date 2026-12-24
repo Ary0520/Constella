@@ -59,19 +59,21 @@ export const ADMIN_POWERS = {
     "Lower its deposit caps.",
     "Choose the keeper that proposes rebalances (every rebalance is still checked against the signed rules).",
     "Propose a new trading route or a code upgrade, effective only after 48 hours in public.",
+    "Choose who else can pause the basket.",
+    "Update the basket's list of assets, but only to match its signed rules, and never to drop an asset it still holds.",
   ],
   cannot: [
     "Withdraw or move anyone's money: there is no such function in the basket contract.",
-    "Change a basket's signed rules: only the rules' owner can, and loosening them waits 48 hours.",
+    "Change your own basket's signed rules: only you can, and loosening them waits 48 hours.",
     "Skip the 48-hour wait on upgrades and trading routes.",
   ],
-  who: "For your own basket, the admin is you. For the shared baskets (the Cash Reserve and the Treasury Reserve), the admin is Constella.",
+  who: "For your own basket, the admin is you. For the shared baskets (the Cash Reserve, the Treasury Reserve and the World Reserve), the admin is Constella. It also owns their signed rules: it can tighten them at once, and loosen them only after 48 hours in public.",
 };
 
 export const FAQ: { q: string; a: string }[] = [
   { q: "Can I lose money?", a: "Yes. An issuer can fail or freeze, a stablecoin can lose its peg, a lending market can take a loss, and smart contracts can have bugs. The rules limit how much sits with any one issuer or asset and keep a slice in instant cash; they don't remove risk." },
-  { q: "What are the US Treasuries in my basket?", a: "USTRY is a token issued by Etherfuse, backed by US Treasury notes held at regulated custodians; its value grows slowly as interest builds up. Its price comes from two sources, Etherfuse's published value and RedStone's price feed, and never from exchange trades (thin exchange markets are how a Stellar lending pool lost about $10.8M in Feb 2026). If the two disagree or go stale, the price is treated as unavailable and nothing trades. On testnet, Constella relays both prices because contracts can't read mainnet and RedStone has no testnet USTRY feed; on mainnet, RedStone is read directly on chain. Etherfuse can freeze or claw back USTRY tokens, and USTRY is not offered to US persons. Testnet USTRY tokens are test tokens priced at the real bond's value." },
-  { q: "Is Constella audited?", a: "Not yet. An external audit comes before mainnet. Everything today runs on Stellar testnet with test money." },
+  { q: "What are the US Treasuries in my basket?", a: "USTRY is a token issued by Etherfuse, backed by US Treasury notes held at regulated custodians; its value grows slowly as interest builds up. Its price comes from two feeds, Etherfuse's published value and RedStone's, and both follow the issuer's own price. The price is never from exchange trades (thin exchange markets are how a Stellar lending pool lost about $10.8M in Feb 2026). If the two disagree or go stale, the price is treated as unavailable and nothing trades. On testnet, Constella relays both prices because contracts can't read mainnet and RedStone has no testnet USTRY feed; on mainnet, RedStone is read directly on chain. Etherfuse can freeze or claw back USTRY tokens, and USTRY is not offered to US persons. Testnet USTRY tokens are test tokens priced at the real bond's value." },
+  { q: "Is Constella audited?", a: "Not yet. An outside audit comes before any public launch. Everything today runs on Stellar testnet with test money." },
   { q: "Who holds my money?", a: "The basket's smart contract. Only you can redeem your shares. Constella cannot withdraw your funds (see the admin powers above)." },
   { q: "What does the AI decide?", a: "Nothing that moves money. It reads your thesis and drafts a basket; you review and sign; from then on the contracts check every trade against your signed rules, not against the AI." },
   { q: "What if a price freezes?", a: "You can still redeem: you get the cash part immediately and a claim for the frozen part, which the keeper pays in USDC once the price returns." },

@@ -167,10 +167,18 @@ Two bugs found in the first hour were fixed and released the same hour (PR #16 k
   price from Bloomberg's rate, whose terms were not found. Covered by the same paid licence before mainnet.
 
 ## Found 23 Dec 2026 while refreshing the README (open)
-- **A new basket shows a frightening yearly return.** The World Reserve page said "Realised -26.19% a year" two days after launch, with
+- **Fixed 24 Dec (plain change and days, never a yearly figure; the contract keeps only 90 daily points): a new basket showed a frightening yearly return.** The World Reserve page said "Realised -26.19% a year" two days after launch, with
   a share worth 1.0002. `realisedApr` (`app/src/core/vaults.ts:65`) stretches any history of one day or more to a full year. Show the plain
   change since the start until there is enough history (suggested: 90 days), and test it with a two-day history. App change, not deployed.
-- **The facts page is behind.** It leaves the World Reserve out of the baskets Constella runs, omits two admin powers (`set_pause_authority`,
+- **Fixed 24 Dec: the facts page was behind.** It leaves the World Reserve out of the baskets Constella runs, omits two admin powers (`set_pause_authority`,
   `set_sleeves`), and says an audit comes before mainnet, while the plan is a capped, unaudited beta first (`app/src/core/facts.ts`).
 - **No on-chain limit on sudden price jumps.** Only our feeders have one, and test bitcoin is read without a feeder. The hourly price-move
   limit in the grant plan covers this.
+
+## Found 24 Dec 2026: test gold and test bitcoin lose their price (open)
+Without a price, the World Reserve and every basket holding them can't take deposits or trade. The price rules worked as designed;
+do not loosen them.
+- **Gold:** Reflector's testnet gold feed is frozen at 3,570.66 (its mainnet feed moves, about 3,633; RedStone 3,669). The gap passed 3%,
+  so the price contract paused TGOLD until the admin clears it. Fix: relay Reflector's mainnet gold feed, then clear the pause.
+- **Bitcoin:** the RedStone price is converted through RedStone's testnet USDC feed, which can be more than 4 hours old, and the source
+  allows 3 hours (`redstone_live` in `contracts/nav-oracle/src/lib.rs`). So the price drops out for part of each cycle.

@@ -61,13 +61,17 @@ export function sleeveView(sleeves: Sleeve[], prices: Record<string, bigint | un
 
 export interface NavPoint { nav: bigint | number; timestamp: bigint | number }
 
-/** Annualised NAV change between the first and last on-chain points (%/yr). */
-export function realisedApr(history: NavPoint[]): number | null {
+/** The plain change in value per share between the first and last daily on-chain points, with the days it covers. Never stretched to
+ * a year: two days of history once read "-26% a year" (23 Dec 2026), and the contract keeps only 90 daily points. */
+export function changeText(history: NavPoint[]): string | null {
   if (history.length < 2) return null;
   const a = history[0], b = history[history.length - 1];
-  const dt = Number(BigInt(b.timestamp) - BigInt(a.timestamp));
-  if (dt < 86_400 || Number(a.nav) <= 0) return null;
-  return (Number(b.nav) / Number(a.nav) - 1) * (31_536_000 / dt) * 100;
+  const days = Math.floor(Number(BigInt(b.timestamp) - BigInt(a.timestamp)) / 86_400);
+  if (days < 1 || Number(a.nav) <= 0) return null;
+  const over = days === 1 ? "over the last day" : `over the last ${days} days`;
+  const pct = ((Number(b.nav) / Number(a.nav) - 1) * 100).toFixed(2);
+  if (Number(pct) === 0) return `No change ${over}`;
+  return `${Number(pct) > 0 ? "+" : ""}${pct}% ${over}`;
 }
 
 // ------------------------------------------------------------------ reads
@@ -87,7 +91,7 @@ export async function listBaskets(chain: Chain, user: string | null): Promise<Ba
 export interface VaultData {
   address: string; name: string; symbol: string; paused: boolean;
   navConservative: bigint | null; navDeposit: bigint | null; totalAssets: bigint; totalSupply: bigint; highWaterMark: bigint;
-  sleeves: SleeveView[]; apr: number | null; cash: string;
+  sleeves: SleeveView[]; change: string | null; cash: string;
   /** Step 20: who can freeze each holding, by asset id (only for registries that record it; null = not recorded yet). */
   powers: Record<string, Powers | null>;
   feeBps: number; admin: string; policy: string; policyHash: string | null; maxSlippageBps: number | null;
@@ -124,7 +128,7 @@ export async function readVault(chain: Chain, address: string): Promise<VaultDat
     address, name: String(name), symbol: String(symbol), paused: Boolean(paused),
     navConservative: cons ? BigInt(cons.price) : null, navDeposit: dep ? BigInt(dep.price) : null,
     totalAssets: BigInt(total), totalSupply: BigInt(supply), highWaterMark: BigInt(hwm),
-    sleeves: sleeveView(rows, prices, cash), apr: realisedApr(history as NavPoint[]), cash, powers,
+    sleeves: sleeveView(rows, prices, cash), change: changeText(history as NavPoint[]), cash, powers,
     feeBps: Number(config.performance_fee_bps), admin: String(config.admin), policy: String(config.policy_contract),
     maxSlippageBps: pcfg ? Number(pcfg.max_slippage_bps) : null,
     policyHash: hash ? Array.from(hash as Uint8Array, (b: number) => b.toString(16).padStart(2, "0")).join("") : null,
