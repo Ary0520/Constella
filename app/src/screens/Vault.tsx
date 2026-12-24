@@ -95,9 +95,9 @@ export function Vault({ id }: { id: string }) {
               <div className="c-stat2"><span>Your position</span><b className="num" data-pos>{usd(d.pos.value)}</b>
                 <small>{d.pos.locked > 0n ? `${usd(d.pos.lockedValue)} of it is locked for your loan` : `${formatUnits(d.pos.shares, 4)} shares`}</small></div>
               <div className="c-stat2"><span>Value per share</span><b className="num">{v.navConservative !== null ? <Odo text={formatUnits(v.navConservative, 4)} /> : "unpriced"}</b>
-                <small>Conservative price</small></div>
+                <small data-change>{v.change ?? "Not enough history yet"}</small></div>
               <div className="c-stat2"><span>Basket size</span><b className="num">{usd(v.totalAssets)}</b>
-                <small>{v.apr !== null ? `Realised ${v.apr.toFixed(2)}% a year` : "Return: not enough history yet"}</small></div>
+                <small>Everyone's money in it</small></div>
             </section>
 
             {v.paused && <div className="c-note"><Badge kind="warn">Paused</Badge> Its admin paused this basket.</div>}
