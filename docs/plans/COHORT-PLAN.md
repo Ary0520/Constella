@@ -186,6 +186,7 @@ Dropped on 21 Dec: the payday split ("nobody would give it", owner).
 | 23 Dec | USTRY relies on one price source (RedStone) for now, in the small capped beta: an exception to the two-source rule | Owner |
 | 23 Dec | Grant deliverable 2 also covers Stella's option cards (built, to be finished and released) and building a basket by hand, on testnet with every asset, switched off on mainnet until personal baskets open there. Total stays $3,000 with a detailed breakdown; sprint start 30 Dec | Owner |
 | 23 Dec | A simple testnet/mainnet switch inside the app, so people can still try everything that isn't ready for mainnet. Planned for the grant sprint, not built before it (MAINNET-BETA.md) | Owner |
+| 24 Dec | The Instawards program is reported paused for months (the devrel told the group; owner passed it on, no written notice seen). The grant sprint of 30 Dec has no funding date. What to do with the work held for it is an open owner decision | Reported |
 
 ## Older documents: what is stale
 | Document | Trust it for | Don't trust it for |

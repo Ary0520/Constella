@@ -1,5 +1,7 @@
 # The grant sprint: a guarded mainnet beta (plan)
 
+**24 Dec: the grant program is reported paused for months, so the 30 Dec start is on hold until the owner decides.**
+
 **Status: plan only. Nothing here is built before the sprint starts (suggested 30 Dec 2026).** Written 23 Dec 2026. The grant form
 (version 3) was sent to the mentor on 23 Dec; if the mentor changes the scope, change this file too. Asset status and known gaps are
 in [OPEN-ISSUES](../OPEN-ISSUES.md), "Mainnet: which assets are ready".
