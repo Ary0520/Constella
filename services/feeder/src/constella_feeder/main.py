@@ -26,7 +26,7 @@ from stellar_sdk import Keypair
 
 from . import ecb, etherfuse
 from .redstone import MAINNET_ADAPTER, redstone_cross_usdc
-from .reflector import REFLECTOR_FX_TESTNET, reflector_usd
+from .reflector import REFLECTOR_FX_MAINNET, reflector_usd
 from .chain import NETWORKS, OracleClient
 from .pricing import MAX_JUMP_BPS, USTRY_MAX_JUMP_BPS, GateRejected, Update, decide, eurc_in_usdc, in_usdc, profile_for, ustry_in_usdc
 
@@ -69,8 +69,8 @@ def derive(env: dict[str, str]) -> tuple[Update, str, int]:
     if kind == "reflector_fx":
         asset = env["REFLECTOR_ASSET"]
         profile = profile_for(profile_name(env))
-        data, decimals = read_reflector_testnet(asset, env)
-        return reflector_usd(data, decimals, profile), f"Reflector testnet FX {asset}/USD", profile.max_jump_bps
+        data, decimals = read_reflector_mainnet(asset, env)
+        return reflector_usd(data, decimals, profile), f"Reflector mainnet FX {asset}/USD", profile.max_jump_bps
     if kind == "redstone_mainnet":
         feed = env.get("REDSTONE_FEED", "USTRY")
         profile = profile_for(profile_name(env))
@@ -96,16 +96,16 @@ def read_redstone_mainnet(feed: str, env: dict[str, str]) -> dict | None:
     return scval.to_native(SCVal.from_xdr(sim.results[0].xdr))
 
 
-def read_reflector_testnet(asset: str, env: dict[str, str]) -> tuple[dict | None, int]:
-    """Read-only simulation of Reflector FX's lastprice(Other(asset)) and decimals() on testnet."""
+def read_reflector_mainnet(asset: str, env: dict[str, str]) -> tuple[dict | None, int]:
+    """Read-only simulation of Reflector FX's lastprice(Other(asset)) and decimals() on mainnet."""
     from stellar_sdk import Account, Network, SorobanServer, TransactionBuilder, scval
     from stellar_sdk.xdr import SCVal
-    server = SorobanServer(env.get("REFLECTOR_TESTNET_RPC", NETWORKS["testnet"].rpc_url))
-    # any existing testnet account works as a simulation source (nothing is signed or sent); default: Circle's testnet USDC issuer
-    source = Account(env.get("REFLECTOR_READ_SOURCE", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"), 0)
+    server = SorobanServer(env.get("REFLECTOR_MAINNET_RPC", NETWORKS["mainnet"].rpc_url))
+    # any existing mainnet account works as a simulation source (nothing is signed or sent); default: Circle's USDC issuer
+    source = Account(env.get("REFLECTOR_READ_SOURCE", "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"), 0)
     def call(fn, args):
-        tx = (TransactionBuilder(source, Network.TESTNET_NETWORK_PASSPHRASE, base_fee=100)
-              .append_invoke_contract_function_op(env.get("REFLECTOR_FX_CONTRACT", REFLECTOR_FX_TESTNET), fn, args).set_timeout(60).build())
+        tx = (TransactionBuilder(source, Network.PUBLIC_NETWORK_PASSPHRASE, base_fee=100)
+              .append_invoke_contract_function_op(env.get("REFLECTOR_FX_CONTRACT", REFLECTOR_FX_MAINNET), fn, args).set_timeout(60).build())
         sim = server.simulate_transaction(tx)
         if sim.error or not sim.results:
             raise GateRejected(f"Reflector {fn} unreadable")
